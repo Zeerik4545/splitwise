@@ -1,0 +1,366 @@
+package com.example.splitwise.data
+
+import com.example.splitwise.data.model.Debt
+import com.example.splitwise.data.model.Expense
+import com.example.splitwise.data.model.ExpenseCategory
+import com.example.splitwise.data.model.Group
+import com.example.splitwise.data.model.GroupCategory
+import com.example.splitwise.data.model.Member
+import com.example.splitwise.data.model.Settlement
+import com.example.splitwise.data.model.Split
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.util.UUID
+import kotlin.math.abs
+import kotlin.math.min
+import kotlin.math.round
+
+interface SplitwiseRepository {
+    val members: StateFlow<List<Member>>
+    val groups: StateFlow<List<Group>>
+    val expenses: StateFlow<List<Expense>>
+    val settlements: StateFlow<List<Settlement>>
+
+    val currentUser: Member
+
+    fun addGroup(name: String, category: GroupCategory, memberIds: List<String>): Group
+    fun addMember(name: String, email: String = ""): Member
+    fun addExpense(
+        title: String,
+        amount: Double,
+        paidById: String,
+        splits: List<Split>,
+        category: ExpenseCategory,
+        groupId: String? = null,
+        notes: String = ""
+    ): Expense
+    fun deleteExpense(expenseId: String)
+    fun addSettlement(fromMemberId: String, toMemberId: String, amount: Double, groupId: String? = null): Settlement
+
+    fun getMember(id: String): Member?
+    fun getGroup(id: String): Group?
+    fun calculateBalances(groupId: String? = null): Map<String, Double>
+    fun calculateSimplifiedDebts(groupId: String? = null): List<Debt>
+}
+
+class DefaultSplitwiseRepository : SplitwiseRepository {
+
+    private val userMe = Member(
+        id = "user_me",
+        name = "Alex (You)",
+        email = "alex@example.com",
+        avatarColorHex = 0xFF1CC29F,
+        isCurrentUser = true
+    )
+
+    private val memberSarah = Member(
+        id = "user_sarah",
+        name = "Sarah Chen",
+        email = "sarah.chen@example.com",
+        avatarColorHex = 0xFFE91E63
+    )
+
+    private val memberDavid = Member(
+        id = "user_david",
+        name = "David Kim",
+        email = "david.kim@example.com",
+        avatarColorHex = 0xFF3F51B5
+    )
+
+    private val memberEmma = Member(
+        id = "user_emma",
+        name = "Emma Watson",
+        email = "emma.w@example.com",
+        avatarColorHex = 0xFFFF9800
+    )
+
+    private val memberMichael = Member(
+        id = "user_michael",
+        name = "Michael Brown",
+        email = "michael.b@example.com",
+        avatarColorHex = 0xFF9C27B0
+    )
+
+    private val initialMembers = listOf(userMe, memberSarah, memberDavid, memberEmma, memberMichael)
+
+    private val initialGroups = listOf(
+        Group(
+            id = "group_tokyo",
+            name = "Trip to Tokyo 🇯🇵",
+            category = GroupCategory.TRIP,
+            memberIds = listOf(userMe.id, memberSarah.id, memberDavid.id)
+        ),
+        Group(
+            id = "group_apt",
+            name = "Apartment 4B 🏠",
+            category = GroupCategory.HOME,
+            memberIds = listOf(userMe.id, memberDavid.id, memberEmma.id)
+        ),
+        Group(
+            id = "group_bbq",
+            name = "Weekend BBQ 🍖",
+            category = GroupCategory.OTHER,
+            memberIds = listOf(userMe.id, memberSarah.id, memberEmma.id, memberMichael.id)
+        )
+    )
+
+    private val initialExpenses = listOf(
+        Expense(
+            id = "exp_1",
+            groupId = "group_tokyo",
+            title = "Sushi Dinner at Shibuya",
+            totalAmount = 120.0,
+            paidById = userMe.id,
+            splits = listOf(
+                Split(userMe.id, 40.0),
+                Split(memberSarah.id, 40.0),
+                Split(memberDavid.id, 40.0)
+            ),
+            category = ExpenseCategory.FOOD_AND_DRINKS,
+            timestamp = System.currentTimeMillis() - 86400000L * 2
+        ),
+        Expense(
+            id = "exp_2",
+            groupId = "group_tokyo",
+            title = "Bullet Train to Kyoto",
+            totalAmount = 210.0,
+            paidById = memberSarah.id,
+            splits = listOf(
+                Split(userMe.id, 70.0),
+                Split(memberSarah.id, 70.0),
+                Split(memberDavid.id, 70.0)
+            ),
+            category = ExpenseCategory.TRANSPORT,
+            timestamp = System.currentTimeMillis() - 86400000L
+        ),
+        Expense(
+            id = "exp_3",
+            groupId = "group_apt",
+            title = "High-speed Fiber Internet",
+            totalAmount = 90.0,
+            paidById = memberDavid.id,
+            splits = listOf(
+                Split(userMe.id, 30.0),
+                Split(memberDavid.id, 30.0),
+                Split(memberEmma.id, 30.0)
+            ),
+            category = ExpenseCategory.RENT_AND_UTILITIES,
+            timestamp = System.currentTimeMillis() - 86400000L * 3
+        ),
+        Expense(
+            id = "exp_4",
+            groupId = "group_apt",
+            title = "Trader Joe's Grocery Run",
+            totalAmount = 75.0,
+            paidById = userMe.id,
+            splits = listOf(
+                Split(userMe.id, 25.0),
+                Split(memberDavid.id, 25.0),
+                Split(memberEmma.id, 25.0)
+            ),
+            category = ExpenseCategory.GROCERIES,
+            timestamp = System.currentTimeMillis() - 86400000L * 4
+        ),
+        Expense(
+            id = "exp_5",
+            groupId = "group_bbq",
+            title = "BBQ Ribs & Grill Charcoal",
+            totalAmount = 88.0,
+            paidById = memberMichael.id,
+            splits = listOf(
+                Split(userMe.id, 22.0),
+                Split(memberSarah.id, 22.0),
+                Split(memberEmma.id, 22.0),
+                Split(memberMichael.id, 22.0)
+            ),
+            category = ExpenseCategory.FOOD_AND_DRINKS,
+            timestamp = System.currentTimeMillis() - 3600000L * 5
+        )
+    )
+
+    private val _members = MutableStateFlow(initialMembers)
+    override val members: StateFlow<List<Member>> = _members.asStateFlow()
+
+    private val _groups = MutableStateFlow(initialGroups)
+    override val groups: StateFlow<List<Group>> = _groups.asStateFlow()
+
+    private val _expenses = MutableStateFlow(initialExpenses)
+    override val expenses: StateFlow<List<Expense>> = _expenses.asStateFlow()
+
+    private val _settlements = MutableStateFlow<List<Settlement>>(emptyList())
+    override val settlements: StateFlow<List<Settlement>> = _settlements.asStateFlow()
+
+    override val currentUser: Member
+        get() = userMe
+
+    override fun addGroup(name: String, category: GroupCategory, memberIds: List<String>): Group {
+        val allMemberIds = (memberIds + userMe.id).distinct()
+        val newGroup = Group(
+            id = "group_" + UUID.randomUUID().toString().take(8),
+            name = name,
+            category = category,
+            memberIds = allMemberIds
+        )
+        _groups.value = listOf(newGroup) + _groups.value
+        return newGroup
+    }
+
+    override fun addMember(name: String, email: String): Member {
+        val colors = listOf(0xFF009688, 0xFF4CAF50, 0xFF00BCD4, 0xFF673AB7, 0xFFE91E63, 0xFFFF5722)
+        val newMember = Member(
+            id = "user_" + UUID.randomUUID().toString().take(8),
+            name = name,
+            email = email,
+            avatarColorHex = colors.random()
+        )
+        _members.value = _members.value + newMember
+        return newMember
+    }
+
+    override fun addExpense(
+        title: String,
+        amount: Double,
+        paidById: String,
+        splits: List<Split>,
+        category: ExpenseCategory,
+        groupId: String?,
+        notes: String
+    ): Expense {
+        val newExpense = Expense(
+            id = "exp_" + UUID.randomUUID().toString().take(8),
+            groupId = groupId,
+            title = title,
+            totalAmount = round(amount * 100.0) / 100.0,
+            paidById = paidById,
+            splits = splits,
+            category = category,
+            timestamp = System.currentTimeMillis(),
+            notes = notes
+        )
+        _expenses.value = listOf(newExpense) + _expenses.value
+        return newExpense
+    }
+
+    override fun deleteExpense(expenseId: String) {
+        _expenses.value = _expenses.value.filterNot { it.id == expenseId }
+    }
+
+    override fun addSettlement(
+        fromMemberId: String,
+        toMemberId: String,
+        amount: Double,
+        groupId: String?
+    ): Settlement {
+        val newSettlement = Settlement(
+            id = "settle_" + UUID.randomUUID().toString().take(8),
+            groupId = groupId,
+            fromMemberId = fromMemberId,
+            toMemberId = toMemberId,
+            amount = round(amount * 100.0) / 100.0,
+            timestamp = System.currentTimeMillis()
+        )
+        _settlements.value = listOf(newSettlement) + _settlements.value
+        return newSettlement
+    }
+
+    override fun getMember(id: String): Member? {
+        return _members.value.find { it.id == id }
+    }
+
+    override fun getGroup(id: String): Group? {
+        return _groups.value.find { it.id == id }
+    }
+
+    override fun calculateBalances(groupId: String?): Map<String, Double> {
+        val balances = mutableMapOf<String, Double>()
+        _members.value.forEach { balances[it.id] = 0.0 }
+
+        val filteredExpenses = if (groupId != null) {
+            _expenses.value.filter { it.groupId == groupId }
+        } else {
+            _expenses.value
+        }
+
+        for (expense in filteredExpenses) {
+            val payerCurrent = balances.getOrDefault(expense.paidById, 0.0)
+            balances[expense.paidById] = payerCurrent + expense.totalAmount
+
+            for (split in expense.splits) {
+                val current = balances.getOrDefault(split.memberId, 0.0)
+                balances[split.memberId] = current - split.amount
+            }
+        }
+
+        val filteredSettlements = if (groupId != null) {
+            _settlements.value.filter { it.groupId == groupId }
+        } else {
+            _settlements.value
+        }
+
+        for (settlement in filteredSettlements) {
+            val fromBalance = balances.getOrDefault(settlement.fromMemberId, 0.0)
+            balances[settlement.fromMemberId] = fromBalance + settlement.amount
+
+            val toBalance = balances.getOrDefault(settlement.toMemberId, 0.0)
+            balances[settlement.toMemberId] = toBalance - settlement.amount
+        }
+
+        // Round to 2 decimal places to avoid floating point inaccuracies
+        return balances.mapValues { round(it.value * 100.0) / 100.0 }
+    }
+
+    override fun calculateSimplifiedDebts(groupId: String?): List<Debt> {
+        val balances = calculateBalances(groupId)
+
+        data class BalanceItem(val memberId: String, var amount: Double)
+
+        val debtors = mutableListOf<BalanceItem>()
+        val creditors = mutableListOf<BalanceItem>()
+
+        for ((memberId, net) in balances) {
+            if (net < -0.01) {
+                debtors.add(BalanceItem(memberId, -net))
+            } else if (net > 0.01) {
+                creditors.add(BalanceItem(memberId, net))
+            }
+        }
+
+        debtors.sortByDescending { it.amount }
+        creditors.sortByDescending { it.amount }
+
+        val simplifiedDebts = mutableListOf<Debt>()
+
+        var debtorIndex = 0
+        var creditorIndex = 0
+
+        while (debtorIndex < debtors.size && creditorIndex < creditors.size) {
+            val debtor = debtors[debtorIndex]
+            val creditor = creditors[creditorIndex]
+
+            val settleAmount = min(debtor.amount, creditor.amount)
+            if (settleAmount > 0.01) {
+                simplifiedDebts.add(
+                    Debt(
+                        fromMemberId = debtor.memberId,
+                        toMemberId = creditor.memberId,
+                        amount = round(settleAmount * 100.0) / 100.0,
+                        groupId = groupId
+                    )
+                )
+            }
+
+            debtor.amount -= settleAmount
+            creditor.amount -= settleAmount
+
+            if (debtor.amount < 0.01) {
+                debtorIndex++
+            }
+            if (creditor.amount < 0.01) {
+                creditorIndex++
+            }
+        }
+
+        return simplifiedDebts
+    }
+}

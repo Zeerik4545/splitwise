@@ -1,0 +1,20 @@
+package com.example.splitwise.data.model
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class Member(
+    val id: String,
+    val name: String,
+    val email: String = "",
+    val avatarColorHex: Long = 0xFF1CC29F,
+    val isCurrentUser: Boolean = false
+) {
+    val initials: String
+        get() = name.split(" ")
+            .filter { it.isNotBlank() }
+            .take(2)
+            .map { it.first().uppercase() }
+            .joinToString("")
+            .ifEmpty { "?" }
+}
