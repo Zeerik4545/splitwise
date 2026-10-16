@@ -68,7 +68,7 @@ import com.example.splitwise.ui.dialogs.SettleUpDialog
 @Composable
 fun MainScreen(
     modifier: Modifier = Modifier,
-    viewModel: SplitwiseViewModel = viewModel { SplitwiseViewModel(DefaultSplitwiseRepository()) }
+    viewModel: SplitwiseViewModel = viewModel { SplitwiseViewModel(com.example.splitwise.data.SplitwiseRepositoryProvider.instance) }
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
