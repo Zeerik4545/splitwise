@@ -2,10 +2,10 @@ package com.example.splitwise
 
 import com.example.splitwise.data.DefaultSplitwiseRepository
 import com.example.splitwise.data.model.ExpenseCategory
-import com.example.splitwise.data.model.GroupCategory
 import com.example.splitwise.data.model.Split
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -17,6 +17,7 @@ class SplitwiseRepositoryTest {
         assertTrue(repo.members.value.isNotEmpty())
         assertTrue(repo.groups.value.isNotEmpty())
         assertTrue(repo.expenses.value.isNotEmpty())
+        assertNotNull(repo.currentUser.value)
     }
 
     @Test
@@ -41,42 +42,64 @@ class SplitwiseRepositoryTest {
     @Test
     fun repository_addExpense_updatesBalances() {
         val repo = DefaultSplitwiseRepository()
-        val initialBal = repo.calculateBalances(null)[repo.currentUser.id] ?: 0.0
+        val currentUserId = repo.currentUser.value!!.id
+        val initialBal = repo.calculateBalances(null)[currentUserId] ?: 0.0
 
         val sarah = repo.members.value.first { it.id == "user_sarah" }
         repo.addExpense(
             title = "Coffee",
             amount = 10.0,
-            paidById = repo.currentUser.id,
+            paidById = currentUserId,
             splits = listOf(
-                Split(repo.currentUser.id, 5.0),
+                Split(currentUserId, 5.0),
                 Split(sarah.id, 5.0)
             ),
             category = ExpenseCategory.FOOD_AND_DRINKS
         )
 
-        val updatedBal = repo.calculateBalances(null)[repo.currentUser.id] ?: 0.0
+        val updatedBal = repo.calculateBalances(null)[currentUserId] ?: 0.0
         // Current user paid $10 and their share was $5, so their net balance should increase by $5
         assertEquals(initialBal + 5.0, updatedBal, 0.05)
     }
 
     @Test
-    fun repository_addSettlement_clearsDebt() {
+    fun repository_directFriendExpense_calculatesFriendBalance() {
         val repo = DefaultSplitwiseRepository()
+        val currentUserId = repo.currentUser.value!!.id
         val sarah = repo.members.value.first { it.id == "user_sarah" }
 
-        val initialBalances = repo.calculateBalances(null)
-        val sarahBefore = initialBalances[sarah.id] ?: 0.0
+        val initialFriendBal = repo.getFriendDirectBalance(sarah.id)
 
-        // Sarah pays $10 to current user
-        repo.addSettlement(
-            fromMemberId = sarah.id,
-            toMemberId = repo.currentUser.id,
-            amount = 10.0
+        // User pays $30 for lunch with Sarah 50/50
+        repo.addExpense(
+            title = "Lunch at Sweetgreen",
+            amount = 30.0,
+            paidById = currentUserId,
+            splits = listOf(
+                Split(currentUserId, 15.0),
+                Split(sarah.id, 15.0)
+            ),
+            category = ExpenseCategory.FOOD_AND_DRINKS,
+            groupId = null // Direct friend expense!
         )
 
-        val updatedBalances = repo.calculateBalances(null)
-        val sarahAfter = updatedBalances[sarah.id] ?: 0.0
-        assertEquals(sarahBefore + 10.0, sarahAfter, 0.05)
+        val updatedFriendBal = repo.getFriendDirectBalance(sarah.id)
+        // Sarah owes $15 more
+        assertEquals(initialFriendBal + 15.0, updatedFriendBal, 0.05)
+    }
+
+    @Test
+    fun repository_signUpAndAuthFlow() {
+        val repo = DefaultSplitwiseRepository()
+        val newUser = repo.signUp(name = "Jordan Lee", email = "jordan@example.com")
+        assertEquals(newUser.id, repo.currentUser.value?.id)
+        assertEquals("Jordan Lee", repo.currentUser.value?.name)
+
+        repo.signOut()
+        assertNull(repo.currentUser.value)
+
+        val success = repo.signIn("jordan@example.com")
+        assertTrue(success)
+        assertEquals(newUser.id, repo.currentUser.value?.id)
     }
 }

@@ -1,6 +1,6 @@
 package com.example.splitwise.ui.main
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +33,7 @@ import com.example.splitwise.data.model.Debt
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.theme.OwedGreen
 import com.example.splitwise.theme.OwesOrange
+import com.example.splitwise.ui.FriendUiModel
 import com.example.splitwise.ui.UserSummary
 import com.example.splitwise.ui.components.AvatarBadge
 import com.example.splitwise.ui.components.BalanceSummaryCard
@@ -43,9 +44,11 @@ import java.util.Locale
 fun BalancesTab(
     summary: UserSummary,
     debts: List<Debt>,
+    friends: List<FriendUiModel>,
     members: List<Member>,
     currentUserId: String,
     onSettleDebt: (Debt) -> Unit,
+    onFriendClick: (String) -> Unit,
     onAddFriendClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -71,7 +74,7 @@ fun BalancesTab(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "Splitwise automatically simplifies debts so everyone settles with the fewest payments.",
+                    text = "Splitwise simplifies debts across groups and friends so you settle in the fewest steps.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -112,7 +115,7 @@ fun BalancesTab(
             }
         }
 
-        // Friends Section
+        // Friends Section (Clickable with direct 1-on-1 balances)
         item {
             Row(
                 modifier = Modifier
@@ -121,12 +124,19 @@ fun BalancesTab(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Friends",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                Column {
+                    Text(
+                        text = "Friends",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Tap a friend to view shared bills or split 1-on-1",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
 
                 FilledTonalButton(
                     onClick = onAddFriendClick,
@@ -142,10 +152,15 @@ fun BalancesTab(
             }
         }
 
-        val otherMembers = members.filter { it.id != currentUserId }
-        items(otherMembers, key = { it.id }) { friend ->
+        items(friends, key = { it.member.id }) { friendUi ->
+            val friend = friendUi.member
+            val bal = friendUi.balanceWithUser
+
             Card(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { onFriendClick(friend.id) },
                 shape = RoundedCornerShape(14.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
@@ -175,6 +190,45 @@ fun BalancesTab(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                    }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    val absBal = String.format(Locale.US, "%.2f", kotlin.math.abs(bal))
+                    if (bal > 0.01) {
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = "owes you",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = OwedGreen
+                            )
+                            Text(
+                                text = "$$absBal",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = OwedGreen
+                            )
+                        }
+                    } else if (bal < -0.01) {
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = "you owe",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = OwesOrange
+                            )
+                            Text(
+                                text = "$$absBal",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = OwesOrange
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = "settled",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }

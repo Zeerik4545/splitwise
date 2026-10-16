@@ -22,7 +22,12 @@ interface SplitwiseRepository {
     val expenses: StateFlow<List<Expense>>
     val settlements: StateFlow<List<Settlement>>
 
-    val currentUser: Member
+    val currentUser: StateFlow<Member?>
+
+    fun signUp(name: String, email: String): Member
+    fun signIn(email: String): Boolean
+    fun signOut()
+    fun switchUser(memberId: String): Boolean
 
     fun addGroup(name: String, category: GroupCategory, memberIds: List<String>): Group
     fun addMember(name: String, email: String = ""): Member
@@ -42,13 +47,16 @@ interface SplitwiseRepository {
     fun getGroup(id: String): Group?
     fun calculateBalances(groupId: String? = null): Map<String, Double>
     fun calculateSimplifiedDebts(groupId: String? = null): List<Debt>
+    fun getSharedExpensesWithFriend(friendId: String): List<Expense>
+    fun getFriendDirectBalance(friendId: String): Double
+    fun getSharedSettlementsWithFriend(friendId: String): List<Settlement>
 }
 
 class DefaultSplitwiseRepository : SplitwiseRepository {
 
     private val userMe = Member(
         id = "user_me",
-        name = "Alex (You)",
+        name = "Alex",
         email = "alex@example.com",
         avatarColorHex = 0xFF1CC29F,
         isCurrentUser = true
@@ -176,6 +184,20 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
             ),
             category = ExpenseCategory.FOOD_AND_DRINKS,
             timestamp = System.currentTimeMillis() - 3600000L * 5
+        ),
+        // Direct 1-on-1 expense with friend Sarah
+        Expense(
+            id = "exp_6",
+            groupId = null, // Direct friend expense
+            title = "Blue Bottle Coffee",
+            totalAmount = 14.0,
+            paidById = userMe.id,
+            splits = listOf(
+                Split(userMe.id, 7.0),
+                Split(memberSarah.id, 7.0)
+            ),
+            category = ExpenseCategory.FOOD_AND_DRINKS,
+            timestamp = System.currentTimeMillis() - 3600000L * 2
         )
     )
 
@@ -191,11 +213,54 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
     private val _settlements = MutableStateFlow<List<Settlement>>(emptyList())
     override val settlements: StateFlow<List<Settlement>> = _settlements.asStateFlow()
 
-    override val currentUser: Member
-        get() = userMe
+    private val _currentUser = MutableStateFlow<Member?>(userMe)
+    override val currentUser: StateFlow<Member?> = _currentUser.asStateFlow()
+
+    override fun signUp(name: String, email: String): Member {
+        val colors = listOf(0xFF009688, 0xFF4CAF50, 0xFF00BCD4, 0xFF673AB7, 0xFFE91E63, 0xFFFF5722, 0xFF3F51B5)
+        val newMember = Member(
+            id = "user_" + UUID.randomUUID().toString().take(8),
+            name = name,
+            email = email,
+            avatarColorHex = colors.random(),
+            isCurrentUser = true
+        )
+        _members.value = _members.value + newMember
+        _currentUser.value = newMember
+        return newMember
+    }
+
+    override fun signIn(email: String): Boolean {
+        val existing = _members.value.find { it.email.equals(email.trim(), ignoreCase = true) }
+        return if (existing != null) {
+            _currentUser.value = existing.copy(isCurrentUser = true)
+            true
+        } else {
+            false
+        }
+    }
+
+    override fun signOut() {
+        _currentUser.value = null
+    }
+
+    override fun switchUser(memberId: String): Boolean {
+        val found = _members.value.find { it.id == memberId }
+        return if (found != null) {
+            _currentUser.value = found.copy(isCurrentUser = true)
+            true
+        } else {
+            false
+        }
+    }
 
     override fun addGroup(name: String, category: GroupCategory, memberIds: List<String>): Group {
-        val allMemberIds = (memberIds + userMe.id).distinct()
+        val currentId = _currentUser.value?.id
+        val allMemberIds = if (currentId != null) {
+            (memberIds + currentId).distinct()
+        } else {
+            memberIds.distinct()
+        }
         val newGroup = Group(
             id = "group_" + UUID.randomUUID().toString().take(8),
             name = name,
@@ -306,7 +371,6 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
             balances[settlement.toMemberId] = toBalance - settlement.amount
         }
 
-        // Round to 2 decimal places to avoid floating point inaccuracies
         return balances.mapValues { round(it.value * 100.0) / 100.0 }
     }
 
@@ -362,5 +426,47 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         }
 
         return simplifiedDebts
+    }
+
+    override fun getSharedExpensesWithFriend(friendId: String): List<Expense> {
+        val currentUserId = _currentUser.value?.id ?: return emptyList()
+        return _expenses.value.filter { expense ->
+            val involvedIds = (expense.splits.map { it.memberId } + expense.paidById).toSet()
+            involvedIds.contains(currentUserId) && involvedIds.contains(friendId)
+        }
+    }
+
+    override fun getSharedSettlementsWithFriend(friendId: String): List<Settlement> {
+        val currentUserId = _currentUser.value?.id ?: return emptyList()
+        return _settlements.value.filter { s ->
+            (s.fromMemberId == currentUserId && s.toMemberId == friendId) ||
+            (s.fromMemberId == friendId && s.toMemberId == currentUserId)
+        }
+    }
+
+    override fun getFriendDirectBalance(friendId: String): Double {
+        val currentUserId = _currentUser.value?.id ?: return 0.0
+        var balance = 0.0
+
+        for (expense in _expenses.value) {
+            val userSplit = expense.splits.find { it.memberId == currentUserId }?.amount ?: 0.0
+            val friendSplit = expense.splits.find { it.memberId == friendId }?.amount ?: 0.0
+
+            if (expense.paidById == currentUserId && friendSplit > 0.0) {
+                balance += friendSplit
+            } else if (expense.paidById == friendId && userSplit > 0.0) {
+                balance -= userSplit
+            }
+        }
+
+        for (s in _settlements.value) {
+            if (s.fromMemberId == friendId && s.toMemberId == currentUserId) {
+                balance -= s.amount
+            } else if (s.fromMemberId == currentUserId && s.toMemberId == friendId) {
+                balance += s.amount
+            }
+        }
+
+        return round(balance * 100.0) / 100.0
     }
 }
