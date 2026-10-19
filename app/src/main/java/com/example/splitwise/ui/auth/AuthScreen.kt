@@ -1,6 +1,9 @@
 package com.example.splitwise.ui.auth
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.res.painterResource
+import com.example.splitwise.R
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -73,18 +76,13 @@ fun AuthScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // App Logo
-            Box(
+            Image(
+                painter = painterResource(id = R.drawable.app_logo),
+                contentDescription = "Splitwise Logo",
                 modifier = Modifier
-                    .size(72.dp)
-                    .clip(CircleShape)
-                    .background(SplitwiseTeal),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "💸",
-                    fontSize = 36.sp
-                )
-            }
+                    .size(80.dp)
+                    .clip(RoundedCornerShape(20.dp))
+            )
 
             Spacer(modifier = Modifier.height(16.dp))
 
