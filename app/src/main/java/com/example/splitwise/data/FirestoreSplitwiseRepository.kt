@@ -84,8 +84,10 @@ class FirestoreSplitwiseRepository : SplitwiseRepository {
                         val name = doc.getString("name") ?: return@mapNotNull null
                         val email = doc.getString("email") ?: ""
                         val color = doc.getLong("avatarColorHex") ?: 0xFF1CC29F
+                        @Suppress("UNCHECKED_CAST")
+                        val friendIds = (doc.get("friendIds") as? List<String>) ?: emptyList()
                         val isCurrent = _currentUser.value?.id == id
-                        Member(id = id, name = name, email = email, avatarColorHex = color, isCurrentUser = isCurrent)
+                        Member(id = id, name = name, email = email, avatarColorHex = color, isCurrentUser = isCurrent, friendIds = friendIds)
                     } catch (e: Exception) {
                         null
                     }
@@ -205,27 +207,37 @@ class FirestoreSplitwiseRepository : SplitwiseRepository {
     }
 
     override fun signUp(name: String, email: String): Member {
-        val existing = _members.value.find { it.email.equals(email.trim(), ignoreCase = true) }
+        val cleanEmail = email.trim().lowercase()
+        val existing = _members.value.find { it.email.trim().lowercase() == cleanEmail }
         if (existing != null) {
+            val updated = existing.copy(
+                name = if (name.isNotBlank()) name.trim() else existing.name,
+                isCurrentUser = true
+            )
+            if (name.isNotBlank() && name.trim() != existing.name) {
+                firestore.collection("users").document(existing.id).update("name", name.trim())
+            }
             saveUserId(existing.id)
-            _currentUser.value = existing.copy(isCurrentUser = true)
-            return existing
+            _currentUser.value = updated
+            return updated
         }
 
         val colors = listOf(0xFF009688, 0xFF4CAF50, 0xFF00BCD4, 0xFF673AB7, 0xFFE91E63, 0xFFFF5722, 0xFF3F51B5)
         val newMember = Member(
             id = "user_" + UUID.randomUUID().toString().take(8),
-            name = name,
-            email = email,
+            name = name.trim(),
+            email = cleanEmail,
             avatarColorHex = colors.random(),
-            isCurrentUser = true
+            isCurrentUser = true,
+            friendIds = emptyList()
         )
 
         val map = hashMapOf(
             "id" to newMember.id,
             "name" to newMember.name,
             "email" to newMember.email,
-            "avatarColorHex" to newMember.avatarColorHex
+            "avatarColorHex" to newMember.avatarColorHex,
+            "friendIds" to newMember.friendIds
         )
         firestore.collection("users").document(newMember.id).set(map)
         saveUserId(newMember.id)
@@ -234,7 +246,8 @@ class FirestoreSplitwiseRepository : SplitwiseRepository {
     }
 
     override fun signIn(email: String): Boolean {
-        val existing = _members.value.find { it.email.equals(email.trim(), ignoreCase = true) }
+        val cleanEmail = email.trim().lowercase()
+        val existing = _members.value.find { it.email.trim().lowercase() == cleanEmail }
         return if (existing != null) {
             saveUserId(existing.id)
             _currentUser.value = existing.copy(isCurrentUser = true)
@@ -285,21 +298,93 @@ class FirestoreSplitwiseRepository : SplitwiseRepository {
     }
 
     override fun addMember(name: String, email: String): Member {
+        val current = _currentUser.value
+        val cleanEmail = email.trim().lowercase()
         val colors = listOf(0xFF009688, 0xFF4CAF50, 0xFF00BCD4, 0xFF673AB7, 0xFFE91E63, 0xFFFF5722)
         val newMember = Member(
             id = "user_" + UUID.randomUUID().toString().take(8),
-            name = name,
-            email = email,
-            avatarColorHex = colors.random()
+            name = name.trim(),
+            email = cleanEmail,
+            avatarColorHex = colors.random(),
+            friendIds = if (current != null) listOf(current.id) else emptyList()
         )
         val map = hashMapOf(
             "id" to newMember.id,
             "name" to newMember.name,
             "email" to newMember.email,
-            "avatarColorHex" to newMember.avatarColorHex
+            "avatarColorHex" to newMember.avatarColorHex,
+            "friendIds" to newMember.friendIds
         )
         firestore.collection("users").document(newMember.id).set(map)
+        if (current != null) {
+            val updatedFriendIds = (current.friendIds + newMember.id).distinct()
+            firestore.collection("users").document(current.id).update("friendIds", updatedFriendIds)
+            _currentUser.value = current.copy(friendIds = updatedFriendIds)
+        }
         return newMember
+    }
+
+    override fun addFriendByEmail(email: String, nameIfNew: String): AddFriendResult {
+        val current = _currentUser.value ?: return AddFriendResult.Error("No user logged in")
+        val cleanEmail = email.trim().lowercase()
+        if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
+            return AddFriendResult.InvalidEmail
+        }
+        if (cleanEmail == current.email.trim().lowercase()) {
+            return AddFriendResult.CannotAddSelf
+        }
+
+        val existing = _members.value.find { it.email.trim().lowercase() == cleanEmail }
+        return if (existing != null) {
+            if (current.friendIds.contains(existing.id)) {
+                AddFriendResult.AlreadyFriends(existing)
+            } else {
+                val updatedCurrentFriendIds = (current.friendIds + existing.id).distinct()
+                val updatedFriendFriendIds = (existing.friendIds + current.id).distinct()
+
+                firestore.collection("users").document(current.id).update("friendIds", updatedCurrentFriendIds)
+                firestore.collection("users").document(existing.id).update("friendIds", updatedFriendFriendIds)
+
+                val updatedCurrent = current.copy(friendIds = updatedCurrentFriendIds)
+                val updatedFriend = existing.copy(friendIds = updatedFriendFriendIds)
+                _currentUser.value = updatedCurrent
+                _members.value = _members.value.map { m ->
+                    when (m.id) {
+                        current.id -> updatedCurrent
+                        existing.id -> updatedFriend
+                        else -> m
+                    }
+                }
+                AddFriendResult.Success(existing, isNewUser = false)
+            }
+        } else {
+            val friendName = if (nameIfNew.isNotBlank()) nameIfNew.trim() else cleanEmail.substringBefore("@").replaceFirstChar { it.uppercase() }
+            val colors = listOf(0xFF009688, 0xFF4CAF50, 0xFF00BCD4, 0xFF673AB7, 0xFFE91E63, 0xFFFF5722)
+            val newMember = Member(
+                id = "user_" + UUID.randomUUID().toString().take(8),
+                name = friendName,
+                email = cleanEmail,
+                avatarColorHex = colors.random(),
+                friendIds = listOf(current.id)
+            )
+            val map = hashMapOf(
+                "id" to newMember.id,
+                "name" to newMember.name,
+                "email" to newMember.email,
+                "avatarColorHex" to newMember.avatarColorHex,
+                "friendIds" to newMember.friendIds
+            )
+            firestore.collection("users").document(newMember.id).set(map)
+
+            val updatedCurrentFriendIds = (current.friendIds + newMember.id).distinct()
+            firestore.collection("users").document(current.id).update("friendIds", updatedCurrentFriendIds)
+
+            val updatedCurrent = current.copy(friendIds = updatedCurrentFriendIds)
+            _currentUser.value = updatedCurrent
+            _members.value = _members.value.map { if (it.id == current.id) updatedCurrent else it } + newMember
+
+            AddFriendResult.Success(newMember, isNewUser = true)
+        }
     }
 
     override fun addExpense(

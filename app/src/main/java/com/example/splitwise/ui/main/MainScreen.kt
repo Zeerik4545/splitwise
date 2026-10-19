@@ -99,6 +99,7 @@ fun MainScreen(
     var showProfileDialog by remember { mutableStateOf(false) }
     var newFriendName by remember { mutableStateOf("") }
     var newFriendEmail by remember { mutableStateOf("") }
+    var addFriendError by remember { mutableStateOf<String?>(null) }
 
     // Friend detail navigation
     val selectedFriend = uiState.members.find { it.id == uiState.selectedFriendId }
@@ -343,37 +344,96 @@ fun MainScreen(
     }
 
     // Add Friend Dialog
+    // Add Friend Dialog (Email-based Multi-Tenant Friend Discovery)
     if (showAddFriendDialog) {
         AlertDialog(
-            onDismissRequest = { showAddFriendDialog = false },
-            title = { Text("Add a Friend", fontWeight = FontWeight.Bold) },
+            onDismissRequest = {
+                showAddFriendDialog = false
+                addFriendError = null
+            },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.Person,
+                        contentDescription = null,
+                        tint = SplitwiseTeal,
+                        modifier = Modifier.size(26.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Add a Friend", fontWeight = FontWeight.Bold)
+                }
+            },
             text = {
                 Column {
+                    Text(
+                        text = "Enter your friend's email address. If they already use Splitwise, they will be linked instantly. If not, they can see shared expenses as soon as they sign up.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
                     OutlinedTextField(
-                        value = newFriendName,
-                        onValueChange = { newFriendName = it },
-                        label = { Text("Friend's Name") },
+                        value = newFriendEmail,
+                        onValueChange = {
+                            newFriendEmail = it
+                            addFriendError = null
+                        },
+                        label = { Text("Friend's Email *") },
+                        placeholder = { Text("friend@example.com") },
                         singleLine = true,
+                        isError = addFriendError != null,
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     OutlinedTextField(
-                        value = newFriendEmail,
-                        onValueChange = { newFriendEmail = it },
-                        label = { Text("Email (optional)") },
+                        value = newFriendName,
+                        onValueChange = {
+                            newFriendName = it
+                            addFriendError = null
+                        },
+                        label = { Text("Friend's Name (optional)") },
+                        placeholder = { Text("Used if friend hasn't signed up yet") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
+
+                    if (addFriendError != null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = addFriendError ?: "",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        if (newFriendName.isNotBlank()) {
-                            viewModel.addMember(newFriendName.trim(), newFriendEmail.trim())
-                            newFriendName = ""
-                            newFriendEmail = ""
-                            showAddFriendDialog = false
+                        val email = newFriendEmail.trim()
+                        if (email.isBlank()) {
+                            addFriendError = "Please enter an email address"
+                        } else {
+                            val result = viewModel.addFriendByEmail(email, newFriendName.trim())
+                            when (result) {
+                                is com.example.splitwise.data.AddFriendResult.Success -> {
+                                    newFriendName = ""
+                                    newFriendEmail = ""
+                                    addFriendError = null
+                                    showAddFriendDialog = false
+                                }
+                                is com.example.splitwise.data.AddFriendResult.AlreadyFriends -> {
+                                    addFriendError = "${result.friend.name} is already in your friends list"
+                                }
+                                is com.example.splitwise.data.AddFriendResult.CannotAddSelf -> {
+                                    addFriendError = "You cannot add yourself as a friend"
+                                }
+                                is com.example.splitwise.data.AddFriendResult.InvalidEmail -> {
+                                    addFriendError = "Please enter a valid email address (e.g. friend@example.com)"
+                                }
+                                is com.example.splitwise.data.AddFriendResult.Error -> {
+                                    addFriendError = result.message
+                                }
+                            }
                         }
                     }
                 ) {
@@ -381,14 +441,19 @@ fun MainScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showAddFriendDialog = false }) {
+                TextButton(
+                    onClick = {
+                        showAddFriendDialog = false
+                        addFriendError = null
+                    }
+                ) {
                     Text("Cancel")
                 }
             }
         )
     }
 
-    // User Profile / Account Switcher Dialog
+    // User Profile Dialog (Secure Multi-Tenant Profile & Sign Out)
     if (showProfileDialog) {
         AlertDialog(
             onDismissRequest = { showProfileDialog = false },
@@ -408,38 +473,28 @@ fun MainScreen(
             },
             text = {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = "Switch Account:",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    uiState.members.filter { it.id != currentUser.id }.forEach { otherMember ->
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable {
-                                    viewModel.switchUser(otherMember.id)
-                                    showProfileDialog = false
-                                },
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                AvatarBadge(initials = otherMember.initials, colorHex = otherMember.avatarColorHex, size = 30.dp)
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(otherMember.name, style = MaterialTheme.typography.bodyMedium)
-                            }
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Text(
+                                text = "🔒 Private Account",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Your groups, expenses, and balances are private to you. Friends can find and split with you using your email: ${currentUser.email}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(18.dp))
 
                     OutlinedButton(
                         onClick = {

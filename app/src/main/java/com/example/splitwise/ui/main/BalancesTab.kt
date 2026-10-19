@@ -152,9 +152,38 @@ fun BalancesTab(
             }
         }
 
-        items(friends, key = { it.member.id }) { friendUi ->
-            val friend = friendUi.member
-            val bal = friendUi.balanceWithUser
+        if (friends.isEmpty()) {
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "👋 No friends added yet",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Tap 'Add Friend' above and enter your friend's email to start splitting bills and tracking debts together.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    }
+                }
+            }
+        } else {
+            items(friends, key = { it.member.id }) { friendUi ->
+                val friend = friendUi.member
+                val bal = friendUi.balanceWithUser
 
             Card(
                 modifier = Modifier
@@ -233,6 +262,7 @@ fun BalancesTab(
                 }
             }
         }
+    }
 
         item {
             Spacer(modifier = Modifier.height(64.dp))

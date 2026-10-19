@@ -45,4 +45,20 @@ class MainScreenViewModelTest {
         viewModel.selectFriend(null)
         assertEquals(null, viewModel.selectedFriendId.value)
     }
+
+    @Test
+    fun viewModel_multiTenantIsolation_newUserDoesNotSeeOtherUsersOrGroups() = runTest {
+        val repo = DefaultSplitwiseRepository()
+        val viewModel = SplitwiseViewModel(repo)
+
+        // Sign up as a fresh user
+        viewModel.signUp("Maya", "maya@example.com")
+        val state = viewModel.uiState.filter { it.currentUser?.name == "Maya" }.first()
+
+        // Maya has not joined any groups yet and has not added any friends
+        assertTrue("Maya should not see other users' groups", state.groups.isEmpty())
+        assertTrue("Maya should not see other users as friends", state.friends.isEmpty())
+        assertTrue("Maya should not see other users' expenses", state.allExpenses.isEmpty())
+        assertTrue("Maya should not have debts from others", state.overallDebts.isEmpty())
+    }
 }

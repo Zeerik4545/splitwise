@@ -8,7 +8,8 @@ data class Member(
     val name: String,
     val email: String = "",
     val avatarColorHex: Long = 0xFF1CC29F,
-    val isCurrentUser: Boolean = false
+    val isCurrentUser: Boolean = false,
+    val friendIds: List<String> = emptyList()
 ) {
     val initials: String
         get() = name.split(" ")

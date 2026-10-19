@@ -216,31 +216,6 @@ fun AuthScreen(
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // Demo accounts quick sign in
-            if (members.isNotEmpty()) {
-                Text(
-                    text = "Or quick switch / sign in as demo user:",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    members.take(4).forEach { member ->
-                        FilterChip(
-                            selected = false,
-                            onClick = { onQuickSignIn(member.id) },
-                            label = { Text(member.name.split(" ").first()) },
-                            modifier = Modifier.padding(horizontal = 4.dp)
-                        )
-                    }
-                }
-            }
         }
     }
 }

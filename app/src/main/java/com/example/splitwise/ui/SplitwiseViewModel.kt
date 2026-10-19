@@ -86,13 +86,17 @@ class SplitwiseViewModel(
         if (currentUser == null) {
             SplitwiseUiState(
                 currentUser = null,
-                members = repo.members
+                members = emptyList()
             )
         } else {
             val memberMap = repo.members.associateBy { it.id }
             val currentUserId = currentUser.id
 
-            val groupUiModels = repo.groups.map { group ->
+            // Multi-tenant: Only include groups where currentUser is a member
+            val userGroups = repo.groups.filter { it.memberIds.contains(currentUserId) }
+            val userGroupIds = userGroups.map { it.id }.toSet()
+
+            val groupUiModels = userGroups.map { group ->
                 val groupExpenses = repo.expenses.filter { it.groupId == group.id }
                 val totalSpend = groupExpenses.sumOf { it.totalAmount }
                 val balances = repository.calculateBalances(group.id)
@@ -106,16 +110,49 @@ class SplitwiseViewModel(
                 )
             }
 
-            val friendUiModels = repo.members.filter { it.id != currentUserId }.map { friend ->
-                FriendUiModel(
-                    member = friend,
-                    balanceWithUser = repository.getFriendDirectBalance(friend.id)
-                )
+            // Multi-tenant: Friends are users in friendIds, or who added current user, or direct 1-on-1 expense partners
+            val directFriendIdsFromExpenses = repo.expenses
+                .filter { (it.groupId == null || it.groupId.isEmpty()) && (it.paidById == currentUserId || it.splits.any { s -> s.memberId == currentUserId }) }
+                .flatMap { it.splits.map { s -> s.memberId } + it.paidById }
+                .filter { it != currentUserId }
+
+            val friendIdsSet = (
+                currentUser.friendIds +
+                repo.members.filter { it.friendIds.contains(currentUserId) }.map { it.id } +
+                directFriendIdsFromExpenses
+            ).filter { it != currentUserId }.distinct().toSet()
+
+            val friendUiModels = friendIdsSet.mapNotNull { friendId ->
+                memberMap[friendId]?.let { friend ->
+                    FriendUiModel(
+                        member = friend,
+                        balanceWithUser = repository.getFriendDirectBalance(friend.id)
+                    )
+                }
             }
+
+            // Multi-tenant: Only include expenses belonging to user groups or directly involving user
+            val userExpenses = repo.expenses.filter { exp ->
+                (exp.groupId != null && userGroupIds.contains(exp.groupId)) ||
+                exp.paidById == currentUserId ||
+                exp.splits.any { it.memberId == currentUserId }
+            }
+
+            // Multi-tenant: Only include settlements in user groups or involving user
+            val userSettlements = repo.settlements.filter { s ->
+                (s.groupId != null && userGroupIds.contains(s.groupId)) ||
+                s.fromMemberId == currentUserId ||
+                s.toMemberId == currentUserId
+            }
+
+            // Multi-tenant: Allowed members for UI dropdowns/dialogs (user + friends + co-members in groups)
+            val allowedMemberIds = (friendIdsSet + userGroups.flatMap { it.memberIds } + currentUserId).distinct()
+            val visibleMembers = allowedMemberIds.mapNotNull { memberMap[it] }
 
             val allBalances = repository.calculateBalances(null)
             val userNetBalance = allBalances[currentUserId] ?: 0.0
             val simplifiedDebts = repository.calculateSimplifiedDebts(null)
+                .filter { it.fromMemberId == currentUserId || it.toMemberId == currentUserId }
 
             var totalYouAreOwed = 0.0
             var totalYouOwe = 0.0
@@ -130,11 +167,11 @@ class SplitwiseViewModel(
 
             SplitwiseUiState(
                 currentUser = currentUser,
-                members = repo.members,
+                members = visibleMembers,
                 friends = friendUiModels,
                 groups = groupUiModels,
-                allExpenses = repo.expenses,
-                allSettlements = repo.settlements,
+                allExpenses = userExpenses,
+                allSettlements = userSettlements,
                 overallDebts = simplifiedDebts,
                 summary = UserSummary(
                     netBalance = round(userNetBalance * 100.0) / 100.0,
@@ -157,6 +194,10 @@ class SplitwiseViewModel(
 
     fun signIn(email: String): Boolean {
         return repository.signIn(email)
+    }
+
+    fun addFriendByEmail(email: String, nameIfNew: String = ""): com.example.splitwise.data.AddFriendResult {
+        return repository.addFriendByEmail(email, nameIfNew)
     }
 
     fun signOut() {

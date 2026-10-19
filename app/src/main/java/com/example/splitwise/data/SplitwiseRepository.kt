@@ -16,6 +16,14 @@ import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.round
 
+sealed class AddFriendResult {
+    data class Success(val friend: Member, val isNewUser: Boolean) : AddFriendResult()
+    data class AlreadyFriends(val friend: Member) : AddFriendResult()
+    object CannotAddSelf : AddFriendResult()
+    object InvalidEmail : AddFriendResult()
+    data class Error(val message: String) : AddFriendResult()
+}
+
 interface SplitwiseRepository {
     val members: StateFlow<List<Member>>
     val groups: StateFlow<List<Group>>
@@ -31,6 +39,7 @@ interface SplitwiseRepository {
 
     fun addGroup(name: String, category: GroupCategory, memberIds: List<String>): Group
     fun addMember(name: String, email: String = ""): Member
+    fun addFriendByEmail(email: String, nameIfNew: String = ""): AddFriendResult
     fun addExpense(
         title: String,
         amount: Double,
@@ -59,35 +68,40 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         name = "Alex",
         email = "alex@example.com",
         avatarColorHex = 0xFF1CC29F,
-        isCurrentUser = true
+        isCurrentUser = true,
+        friendIds = listOf("user_sarah", "user_david", "user_emma", "user_michael")
     )
 
     private val memberSarah = Member(
         id = "user_sarah",
         name = "Sarah Chen",
         email = "sarah.chen@example.com",
-        avatarColorHex = 0xFFE91E63
+        avatarColorHex = 0xFFE91E63,
+        friendIds = listOf("user_me")
     )
 
     private val memberDavid = Member(
         id = "user_david",
         name = "David Kim",
         email = "david.kim@example.com",
-        avatarColorHex = 0xFF3F51B5
+        avatarColorHex = 0xFF3F51B5,
+        friendIds = listOf("user_me")
     )
 
     private val memberEmma = Member(
         id = "user_emma",
         name = "Emma Watson",
         email = "emma.w@example.com",
-        avatarColorHex = 0xFFFF9800
+        avatarColorHex = 0xFFFF9800,
+        friendIds = listOf("user_me")
     )
 
     private val memberMichael = Member(
         id = "user_michael",
         name = "Michael Brown",
         email = "michael.b@example.com",
-        avatarColorHex = 0xFF9C27B0
+        avatarColorHex = 0xFF9C27B0,
+        friendIds = listOf("user_me")
     )
 
     private val initialMembers = listOf(userMe, memberSarah, memberDavid, memberEmma, memberMichael)
@@ -281,6 +295,49 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         )
         _members.value = _members.value + newMember
         return newMember
+    }
+
+    override fun addFriendByEmail(email: String, nameIfNew: String): AddFriendResult {
+        val current = _currentUser.value ?: return AddFriendResult.Error("No user logged in")
+        val cleanEmail = email.trim().lowercase()
+        if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
+            return AddFriendResult.InvalidEmail
+        }
+        if (cleanEmail == current.email.trim().lowercase()) {
+            return AddFriendResult.CannotAddSelf
+        }
+        val existing = _members.value.find { it.email.trim().lowercase() == cleanEmail }
+        return if (existing != null) {
+            if (current.friendIds.contains(existing.id)) {
+                AddFriendResult.AlreadyFriends(existing)
+            } else {
+                val updatedCurrent = current.copy(friendIds = (current.friendIds + existing.id).distinct())
+                val updatedFriend = existing.copy(friendIds = (existing.friendIds + current.id).distinct())
+                _currentUser.value = updatedCurrent
+                _members.value = _members.value.map { m ->
+                    when (m.id) {
+                        current.id -> updatedCurrent
+                        existing.id -> updatedFriend
+                        else -> m
+                    }
+                }
+                AddFriendResult.Success(existing, isNewUser = false)
+            }
+        } else {
+            val friendName = if (nameIfNew.isNotBlank()) nameIfNew.trim() else cleanEmail.substringBefore("@").replaceFirstChar { it.uppercase() }
+            val colors = listOf(0xFF009688, 0xFF4CAF50, 0xFF00BCD4, 0xFF673AB7, 0xFFE91E63, 0xFFFF5722)
+            val newMember = Member(
+                id = "user_" + UUID.randomUUID().toString().take(8),
+                name = friendName,
+                email = cleanEmail,
+                avatarColorHex = colors.random(),
+                friendIds = listOf(current.id)
+            )
+            val updatedCurrent = current.copy(friendIds = (current.friendIds + newMember.id).distinct())
+            _currentUser.value = updatedCurrent
+            _members.value = _members.value.map { if (it.id == current.id) updatedCurrent else it } + newMember
+            AddFriendResult.Success(newMember, isNewUser = true)
+        }
     }
 
     override fun addExpense(

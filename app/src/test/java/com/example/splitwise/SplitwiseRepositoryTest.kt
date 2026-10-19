@@ -102,4 +102,35 @@ class SplitwiseRepositoryTest {
         assertTrue(success)
         assertEquals(newUser.id, repo.currentUser.value?.id)
     }
+
+    @Test
+    fun repository_addFriendByEmail_existingUser_addsToFriends() {
+        val repo = DefaultSplitwiseRepository()
+        val userMe = repo.currentUser.value!!
+
+        // Sign in as a brand-new user with no friends
+        val newUser = repo.signUp(name = "Zack", email = "zack@example.com")
+        assertTrue(newUser.friendIds.isEmpty())
+
+        // Add Alex (alex@example.com) by email
+        val result = repo.addFriendByEmail("alex@example.com")
+        assertTrue(result is com.example.splitwise.data.AddFriendResult.Success)
+        val successResult = result as com.example.splitwise.data.AddFriendResult.Success
+        assertEquals("user_me", successResult.friend.id)
+        assertTrue(repo.currentUser.value!!.friendIds.contains("user_me"))
+    }
+
+    @Test
+    fun repository_addFriendByEmail_self_returnsCannotAddSelf() {
+        val repo = DefaultSplitwiseRepository()
+        val result = repo.addFriendByEmail(repo.currentUser.value!!.email)
+        assertTrue(result is com.example.splitwise.data.AddFriendResult.CannotAddSelf)
+    }
+
+    @Test
+    fun repository_addFriendByEmail_alreadyFriends_returnsAlreadyFriends() {
+        val repo = DefaultSplitwiseRepository()
+        val result = repo.addFriendByEmail("sarah.chen@example.com")
+        assertTrue(result is com.example.splitwise.data.AddFriendResult.AlreadyFriends)
+    }
 }
