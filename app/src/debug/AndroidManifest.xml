@@ -1,5 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application
-        android:usesCleartextTraffic="true" />
+        android:usesCleartextTraffic="true">
+        <!-- Usability-test seeder; debug builds only (docs/beta/USABILITY_TEST_KIT.md). -->
+        <activity
+            android:name=".debug.DemoDataActivity"
+            android:exported="true"
+            android:label="Demo data"
+            android:theme="@style/Theme.Splitwise">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
 </manifest>
