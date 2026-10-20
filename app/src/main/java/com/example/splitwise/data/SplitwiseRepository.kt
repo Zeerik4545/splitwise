@@ -98,6 +98,11 @@ interface SplitwiseRepository : AuthenticationRepository, LedgerRepository {
     fun close() = Unit
 }
 
+private val plausibleEmail = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
+
+/** Basic shape check (x@y.z) shared by both repositories; the backend is the real validator. */
+internal fun isPlausibleEmail(email: String): Boolean = plausibleEmail.matches(email)
+
 class DefaultSplitwiseRepository : SplitwiseRepository {
 
     private val ledgerCalculator = LedgerCalculator()
@@ -269,15 +274,51 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
     private val _currentUser = MutableStateFlow<Member?>(userMe)
     override val currentUser: StateFlow<Member?> = _currentUser.asStateFlow()
 
-    // M1 scaffold: real derivation from _currentUser is implemented by the auth-data agent.
-    override val sessionState: StateFlow<SessionState> =
-        MutableStateFlow<SessionState>(SessionState.SignedIn(userMe, isEmailVerified = true)).asStateFlow()
+    private val _sessionState = MutableStateFlow<SessionState>(SessionState.SignedIn(userMe, isEmailVerified = true))
+    override val sessionState: StateFlow<SessionState> = _sessionState.asStateFlow()
 
-    // M1 scaffold: implemented by the auth-data agent.
-    override suspend fun signInWithGoogle(idToken: String): AuthResult = TODO("M1 auth-data")
-    override suspend fun sendPasswordReset(email: String): Result<Unit> = TODO("M1 auth-data")
-    override suspend fun resendVerificationEmail(): Result<Unit> = TODO("M1 auth-data")
-    override suspend fun refreshEmailVerification(): Result<Boolean> = TODO("M1 auth-data")
+    /** Single write path so [currentUser] and [sessionState] never disagree. Keeps the verified flag unless given. */
+    private fun setCurrentUser(
+        member: Member?,
+        verified: Boolean = (_sessionState.value as? SessionState.SignedIn)?.isEmailVerified ?: true
+    ) {
+        _currentUser.value = member
+        _sessionState.value = if (member == null) SessionState.SignedOut else SessionState.SignedIn(member, verified)
+    }
+
+    /** Fake convention: [idToken] is the Google account's email address. */
+    override suspend fun signInWithGoogle(idToken: String): AuthResult {
+        val cleanEmail = idToken.trim().lowercase()
+        if (!isPlausibleEmail(cleanEmail)) {
+            return AuthResult.Error("Google sign-in failed. Please try again.")
+        }
+        val existing = _members.value.find { it.email.equals(cleanEmail, ignoreCase = true) }
+        val member = existing?.copy(isCurrentUser = true) ?: Member(
+            id = "user_" + UUID.randomUUID().toString().take(8),
+            name = cleanEmail.substringBefore("@").replaceFirstChar { it.uppercase() },
+            email = cleanEmail,
+            avatarColorHex = 0xFF3F51B5,
+            isCurrentUser = true
+        ).also { _members.value = _members.value + it }
+        setCurrentUser(member, verified = true)
+        return AuthResult.Success(member)
+    }
+
+    /** Succeeds for any well-formed email so the result never reveals whether an account exists. */
+    override suspend fun sendPasswordReset(email: String): Result<Unit> =
+        if (isPlausibleEmail(email.trim().lowercase())) Result.success(Unit)
+        else Result.failure(IllegalArgumentException("Please enter a valid email address"))
+
+    override suspend fun resendVerificationEmail(): Result<Unit> =
+        if (_currentUser.value != null) Result.success(Unit)
+        else Result.failure(IllegalStateException("No user logged in"))
+
+    /** Simulates the user having clicked the verification link. */
+    override suspend fun refreshEmailVerification(): Result<Boolean> {
+        val current = _currentUser.value ?: return Result.failure(IllegalStateException("No user logged in"))
+        setCurrentUser(current, verified = true)
+        return Result.success(true)
+    }
 
     override suspend fun signUp(name: String, email: String, password: String): AuthResult {
         val cleanName = name.trim()
@@ -285,7 +326,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         if (cleanName.isBlank()) {
             return AuthResult.Error("Please enter your name")
         }
-        if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
+        if (!isPlausibleEmail(cleanEmail)) {
             return AuthResult.Error("Please enter a valid email address")
         }
         if (password.length < 6) {
@@ -305,13 +346,13 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
             isCurrentUser = true
         )
         _members.value = _members.value + newMember
-        _currentUser.value = newMember
+        setCurrentUser(newMember, verified = false)
         return AuthResult.Success(newMember)
     }
 
     override suspend fun signIn(email: String, password: String): AuthResult {
         val cleanEmail = email.trim().lowercase()
-        if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
+        if (!isPlausibleEmail(cleanEmail)) {
             return AuthResult.Error("Please enter a valid email address")
         }
         if (password.length < 6) {
@@ -320,7 +361,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         val existing = _members.value.find { it.email.equals(cleanEmail, ignoreCase = true) }
         return if (existing != null) {
             val updated = existing.copy(isCurrentUser = true)
-            _currentUser.value = updated
+            setCurrentUser(updated, verified = true)
             AuthResult.Success(updated)
         } else {
             AuthResult.Error("No account found with this email")
@@ -328,7 +369,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
     }
 
     override fun signOut() {
-        _currentUser.value = null
+        setCurrentUser(null)
     }
 
     override suspend fun addGroup(
@@ -366,7 +407,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         _members.value = _members.value + newMember
         if (current != null) {
             val updated = current.copy(friendIds = (current.friendIds + newMember.id).distinct())
-            _currentUser.value = updated
+            setCurrentUser(updated)
             _members.value = _members.value.map { if (it.id == current.id) updated else it }
         }
         newMember
@@ -388,7 +429,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
             } else {
                 val updatedCurrent = current.copy(friendIds = (current.friendIds + existing.id).distinct())
                 val updatedFriend = existing.copy(friendIds = (existing.friendIds + current.id).distinct())
-                _currentUser.value = updatedCurrent
+                setCurrentUser(updatedCurrent)
                 _members.value = _members.value.map { m ->
                     when (m.id) {
                         current.id -> updatedCurrent
@@ -409,7 +450,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
                 friendIds = listOf(current.id)
             )
             val updatedCurrent = current.copy(friendIds = (current.friendIds + newMember.id).distinct())
-            _currentUser.value = updatedCurrent
+            setCurrentUser(updatedCurrent)
             _members.value = _members.value.map { if (it.id == current.id) updatedCurrent else it } + newMember
             AddFriendResult.Success(newMember, isNewUser = true)
         }
