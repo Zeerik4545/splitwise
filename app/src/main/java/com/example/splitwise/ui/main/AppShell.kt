@@ -282,7 +282,8 @@ private fun ShellNavDisplay(
                 route = key,
                 viewModel = viewModel,
                 // Saved: show the expense instead of the composer (back returns to where "Add" was tapped).
-                onSaved = { expenseId -> nav.replaceTop(ExpenseDetail(expenseId)) },
+                // New expense: show it in place of the composer. Edit: the detail it came from is underneath.
+                onSaved = { expenseId -> if (key.expenseId != null) nav.goBack() else nav.replaceTop(ExpenseDetail(expenseId)) },
                 onCancel = nav::goBack,
             )
         }

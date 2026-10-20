@@ -99,9 +99,6 @@
     <!-- Shell dialogs -->
     <string name="settle_context_group">Group</string>
     <string name="settle_context_friend">Friend</string>
-    <string name="expense_deleted">Deleted \"%1$s\" (%2$s)</string>
-    <string name="expense_deleted_undo">Undo</string>
-    <string name="expense_delete_failed">Failed to delete expense: %1$s</string>
     <string name="error_unknown">Unknown error</string>
     <string name="add_friend_title">Add a Friend</string>
     <string name="add_friend_body">Enter your friend\'s email address. If they already use Splitwise, you\'re linked right away. If not, we\'ll send them an invitation.</string>

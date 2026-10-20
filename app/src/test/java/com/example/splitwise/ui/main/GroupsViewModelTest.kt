@@ -38,8 +38,13 @@ class GroupsViewModelTest {
         val invitation = viewModel.loaded().incomingInvitations.single()
 
         viewModel.acceptInvitation(invitation.id).getOrThrow()
-        val state = viewModel.uiState.filter { s -> s.groups.any { it.group.id == "group_ski" } }.first()
+        // Groups and invitations are separate flows, so wait for the state where both have caught up
+        // (an intermediate emission can show the group while the invite still looks pending).
+        val state = viewModel.uiState.filter { s ->
+            s.groups.any { it.group.id == "group_ski" } && s.incomingInvitations.none { it.id == invitation.id }
+        }.first()
 
+        assertTrue(state.groups.any { it.group.id == "group_ski" })
         assertTrue(state.incomingInvitations.isEmpty())
     }
 
