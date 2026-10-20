@@ -29,6 +29,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -61,7 +63,8 @@ fun GroupDetailScreen(
     onBack: () -> Unit,
     onAddExpense: () -> Unit,
     onSettleUp: (Debt?) -> Unit,
-    onDeleteExpense: (String) -> Unit,
+    onDeleteExpense: (Expense) -> Unit,
+    snackbarHostState: SnackbarHostState? = null,
     modifier: Modifier = Modifier
 ) {
     val memberMap = groupUi.members.associateBy { it.id }
@@ -74,6 +77,11 @@ fun GroupDetailScreen(
     }
 
     Scaffold(
+        snackbarHost = {
+            if (snackbarHostState != null) {
+                SnackbarHost(snackbarHostState)
+            }
+        },
         topBar = {
             TopAppBar(
                 title = {
@@ -172,7 +180,11 @@ fun GroupDetailScreen(
                             }
 
                             OutlinedButton(
-                                onClick = { onSettleUp(debts.firstOrNull()) },
+                                onClick = {
+                                    val userDebt = debts.find { it.fromMemberId == currentUserId }
+                                        ?: debts.find { it.toMemberId == currentUserId }
+                                    onSettleUp(userDebt)
+                                },
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
@@ -297,7 +309,7 @@ fun GroupDetailScreen(
                                 payer = memberMap[expense.paidById],
                                 currentUserId = currentUserId,
                                 groupName = null,
-                                onDelete = { onDeleteExpense(expense.id) }
+                                onDelete = { onDeleteExpense(expense) }
                             )
                         }
                     }

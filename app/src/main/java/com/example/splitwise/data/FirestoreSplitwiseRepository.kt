@@ -9,42 +9,31 @@ import com.example.splitwise.data.model.GroupCategory
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.model.Settlement
 import com.example.splitwise.data.model.Split
-import com.example.splitwise.SplitwiseApp
+import com.example.splitwise.domain.financial.CurrencyUtils
+import com.example.splitwise.domain.ledger.LedgerCalculator
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import com.google.firebase.auth.FirebaseAuthUserCollisionException
+import com.google.firebase.auth.FirebaseAuthWeakPasswordException
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
-import kotlin.math.min
 import kotlin.math.round
 
-class FirestoreSplitwiseRepository : SplitwiseRepository {
+class FirestoreSplitwiseRepository(
+    private val auth: FirebaseAuth,
+    private val firestore: FirebaseFirestore
+) : SplitwiseRepository {
 
     private val TAG = "FirestoreSplitwise"
-    private val firestore = FirebaseFirestore.getInstance()
-
-    private val prefs by lazy {
-        try {
-            SplitwiseApp.appContext.getSharedPreferences("splitwise_prefs", android.content.Context.MODE_PRIVATE)
-        } catch (e: Exception) {
-            null
-        }
-    }
-
-    private fun getSavedUserId(): String? = prefs?.getString("current_user_id", null)
-
-    private fun saveUserId(userId: String?) {
-        try {
-            prefs?.edit()?.apply {
-                if (userId != null) putString("current_user_id", userId)
-                else remove("current_user_id")
-                apply()
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error saving user id", e)
-        }
-    }
+    private val ledgerCalculator = LedgerCalculator()
 
     private val _members = MutableStateFlow<List<Member>>(emptyList())
     override val members: StateFlow<List<Member>> = _members.asStateFlow()
@@ -65,12 +54,63 @@ class FirestoreSplitwiseRepository : SplitwiseRepository {
     private var groupsListener: ListenerRegistration? = null
     private var expensesListener: ListenerRegistration? = null
     private var settlementsListener: ListenerRegistration? = null
+    private var activeUserId: String? = null
+
+    private val authStateListener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+        handleAuthState(firebaseAuth.currentUser)
+    }
 
     init {
-        listenToFirestoreRealtime()
+        auth.addAuthStateListener(authStateListener)
+    }
+
+    private fun handleAuthState(user: FirebaseUser?) {
+        if (user == null) {
+            activeUserId = null
+            stopRealtimeListeners()
+            clearLedgerState()
+            return
+        }
+
+        if (activeUserId != user.uid) {
+            stopRealtimeListeners()
+            clearLedgerState()
+            activeUserId = user.uid
+            listenToFirestoreRealtime()
+        }
+
+        val found = _members.value.find { it.id == user.uid }
+        if (found != null) {
+            _currentUser.value = found.copy(isCurrentUser = true)
+            return
+        }
+
+        firestore.collection("users").document(user.uid).get()
+            .addOnSuccessListener { doc ->
+                if (auth.currentUser?.uid != user.uid) return@addOnSuccessListener
+                val name = (if (doc.exists()) doc.getString("name") else null) ?: (user.displayName ?: user.email?.substringBefore("@") ?: "User")
+                val email = (if (doc.exists()) doc.getString("email") else null) ?: (user.email ?: "")
+                val color = (if (doc.exists()) doc.getLong("avatarColorHex") else null) ?: 0xFF155EEF
+                @Suppress("UNCHECKED_CAST")
+                val friendIds = (if (doc.exists()) doc.get("friendIds") as? List<String> else null) ?: emptyList()
+                _currentUser.value = Member(
+                    id = user.uid,
+                    name = name,
+                    email = email,
+                    avatarColorHex = color,
+                    isCurrentUser = true,
+                    friendIds = friendIds
+                )
+            }
+            .addOnFailureListener { error ->
+                Log.e(TAG, "Unable to load authenticated user profile", error)
+            }
     }
 
     private fun listenToFirestoreRealtime() {
+        val userId = activeUserId ?: error("Realtime listeners require an authenticated user")
+        if (membersListener != null) return
+
         // 1. Members
         membersListener = firestore.collection("users").addSnapshotListener { snapshot, error ->
             if (error != null) {
@@ -86,7 +126,7 @@ class FirestoreSplitwiseRepository : SplitwiseRepository {
                         val color = doc.getLong("avatarColorHex") ?: 0xFF1CC29F
                         @Suppress("UNCHECKED_CAST")
                         val friendIds = (doc.get("friendIds") as? List<String>) ?: emptyList()
-                        val isCurrent = _currentUser.value?.id == id
+                        val isCurrent = auth.currentUser?.uid == id
                         Member(id = id, name = name, email = email, avatarColorHex = color, isCurrentUser = isCurrent, friendIds = friendIds)
                     } catch (e: Exception) {
                         null
@@ -94,186 +134,274 @@ class FirestoreSplitwiseRepository : SplitwiseRepository {
                 }
                 _members.value = list
 
-                // Resolve current user based on device preference
-                val savedId = getSavedUserId()
-                if (savedId != null) {
-                    val found = list.find { it.id == savedId }
+                // Resolve current user based on active Firebase Auth session
+                val currentUid = auth.currentUser?.uid
+                if (currentUid != null) {
+                    val found = list.find { it.id == currentUid }
                     if (found != null) {
                         _currentUser.value = found.copy(isCurrentUser = true)
                     }
-                } else if (_currentUser.value != null) {
-                    val updatedCurrent = list.find { it.id == _currentUser.value?.id }
-                    if (updatedCurrent != null) {
-                        _currentUser.value = updatedCurrent.copy(isCurrentUser = true)
-                    }
+                } else {
+                    _currentUser.value = null
                 }
             }
         }
 
-        // 2. Groups
-        groupsListener = firestore.collection("groups").addSnapshotListener { snapshot, error ->
-            if (error != null) {
-                Log.e(TAG, "Error listening to groups", error)
-                return@addSnapshotListener
-            }
-            if (snapshot != null) {
-                val list = snapshot.documents.mapNotNull { doc ->
-                    try {
-                        val id = doc.getString("id") ?: doc.id
-                        val name = doc.getString("name") ?: return@mapNotNull null
-                        val catStr = doc.getString("category") ?: GroupCategory.OTHER.name
-                        val category = try { GroupCategory.valueOf(catStr) } catch (e: Exception) { GroupCategory.OTHER }
-                        @Suppress("UNCHECKED_CAST")
-                        val memberIds = (doc.get("memberIds") as? List<String>) ?: emptyList()
-                        val createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis()
-                        Group(id = id, name = name, category = category, memberIds = memberIds, createdAt = createdAt)
-                    } catch (e: Exception) {
-                        null
-                    }
+        // 2. Groups (scoped to groups where current user is a member)
+        groupsListener = firestore.collection("groups")
+            .whereArrayContains("memberIds", userId)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    Log.e(TAG, "Error listening to groups", error)
+                    return@addSnapshotListener
                 }
-                _groups.value = list
-            }
-        }
-
-        // 3. Expenses
-        expensesListener = firestore.collection("expenses").addSnapshotListener { snapshot, error ->
-            if (error != null) {
-                Log.e(TAG, "Error listening to expenses", error)
-                return@addSnapshotListener
-            }
-            if (snapshot != null) {
-                val list = snapshot.documents.mapNotNull { doc ->
-                    try {
-                        val id = doc.getString("id") ?: doc.id
-                        val groupId = doc.getString("groupId")
-                        val title = doc.getString("title") ?: return@mapNotNull null
-                        val totalAmount = doc.getDouble("totalAmount") ?: 0.0
-                        val paidById = doc.getString("paidById") ?: return@mapNotNull null
-                        val catStr = doc.getString("category") ?: ExpenseCategory.OTHER.name
-                        val category = try { ExpenseCategory.valueOf(catStr) } catch (e: Exception) { ExpenseCategory.OTHER }
-                        val timestamp = doc.getLong("timestamp") ?: System.currentTimeMillis()
-                        val notes = doc.getString("notes") ?: ""
-
-                        @Suppress("UNCHECKED_CAST")
-                        val rawSplits = doc.get("splits") as? List<Map<String, Any>> ?: emptyList()
-                        val splits = rawSplits.mapNotNull { s ->
-                            val mId = s["memberId"] as? String ?: return@mapNotNull null
-                            val amt = (s["amount"] as? Number)?.toDouble() ?: 0.0
-                            Split(memberId = mId, amount = amt)
+                if (snapshot != null) {
+                    val list = snapshot.documents.mapNotNull { doc ->
+                        try {
+                            val id = doc.getString("id") ?: doc.id
+                            val name = doc.getString("name") ?: return@mapNotNull null
+                            val catStr = doc.getString("category") ?: GroupCategory.OTHER.name
+                            val category = try { GroupCategory.valueOf(catStr) } catch (e: Exception) { GroupCategory.OTHER }
+                            @Suppress("UNCHECKED_CAST")
+                            val memberIds = (doc.get("memberIds") as? List<String>) ?: emptyList()
+                            val createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis()
+                            Group(id = id, name = name, category = category, memberIds = memberIds, createdAt = createdAt)
+                        } catch (e: Exception) {
+                            null
                         }
-
-                        Expense(
-                            id = id,
-                            groupId = groupId,
-                            title = title,
-                            totalAmount = totalAmount,
-                            paidById = paidById,
-                            splits = splits,
-                            category = category,
-                            timestamp = timestamp,
-                            notes = notes
-                        )
-                    } catch (e: Exception) {
-                        null
                     }
-                }.sortedByDescending { it.timestamp }
-                _expenses.value = list
+                    _groups.value = list
+                }
             }
-        }
 
-        // 4. Settlements
-        settlementsListener = firestore.collection("settlements").addSnapshotListener { snapshot, error ->
-            if (error != null) {
-                Log.e(TAG, "Error listening to settlements", error)
-                return@addSnapshotListener
+        // 3. Expenses (scoped to expenses where current user is a participant)
+        expensesListener = firestore.collection("expenses")
+            .whereArrayContains("participantIds", userId)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    Log.e(TAG, "Error listening to expenses", error)
+                    return@addSnapshotListener
+                }
+                if (snapshot != null) {
+                    val list = snapshot.documents.mapNotNull { doc ->
+                        try {
+                            val id = doc.getString("id") ?: doc.id
+                            val groupId = doc.getString("groupId")
+                            val title = doc.getString("title") ?: return@mapNotNull null
+                            val totalAmount = doc.getDouble("totalAmount") ?: 0.0
+                            val paidById = doc.getString("paidById") ?: return@mapNotNull null
+                            val catStr = doc.getString("category") ?: ExpenseCategory.OTHER.name
+                            val category = try { ExpenseCategory.valueOf(catStr) } catch (e: Exception) { ExpenseCategory.OTHER }
+                            val timestamp = doc.getLong("timestamp") ?: System.currentTimeMillis()
+                            val notes = doc.getString("notes") ?: ""
+
+                            @Suppress("UNCHECKED_CAST")
+                            val rawSplits = doc.get("splits") as? List<Map<String, Any>> ?: emptyList()
+                            val splits = rawSplits.mapNotNull { s ->
+                                val mId = s["memberId"] as? String ?: return@mapNotNull null
+                                val amt = (s["amount"] as? Number)?.toDouble() ?: 0.0
+                                Split(memberId = mId, amount = amt)
+                            }
+
+                            Expense(
+                                id = id,
+                                groupId = groupId,
+                                title = title,
+                                totalAmount = totalAmount,
+                                paidById = paidById,
+                                splits = splits,
+                                category = category,
+                                timestamp = timestamp,
+                                notes = notes
+                            )
+                        } catch (e: Exception) {
+                            null
+                        }
+                    }.sortedByDescending { it.timestamp }
+                    _expenses.value = list
+                }
             }
-            if (snapshot != null) {
-                val list = snapshot.documents.mapNotNull { doc ->
-                    try {
-                        val id = doc.getString("id") ?: doc.id
-                        val groupId = doc.getString("groupId")
-                        val fromId = doc.getString("fromMemberId") ?: return@mapNotNull null
-                        val toId = doc.getString("toMemberId") ?: return@mapNotNull null
-                        val amount = doc.getDouble("amount") ?: 0.0
-                        val timestamp = doc.getLong("timestamp") ?: System.currentTimeMillis()
-                        Settlement(id = id, groupId = groupId, fromMemberId = fromId, toMemberId = toId, amount = amount, timestamp = timestamp)
-                    } catch (e: Exception) {
-                        null
-                    }
-                }.sortedByDescending { it.timestamp }
-                _settlements.value = list
+
+        // 4. Settlements (scoped to settlements where current user is a participant)
+        settlementsListener = firestore.collection("settlements")
+            .whereArrayContains("participantIds", userId)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    Log.e(TAG, "Error listening to settlements", error)
+                    return@addSnapshotListener
+                }
+                if (snapshot != null) {
+                    val list = snapshot.documents.mapNotNull { doc ->
+                        try {
+                            val id = doc.getString("id") ?: doc.id
+                            val groupId = doc.getString("groupId")
+                            val fromId = doc.getString("fromMemberId") ?: return@mapNotNull null
+                            val toId = doc.getString("toMemberId") ?: return@mapNotNull null
+                            val amount = doc.getDouble("amount") ?: 0.0
+                            val timestamp = doc.getLong("timestamp") ?: System.currentTimeMillis()
+                            Settlement(id = id, groupId = groupId, fromMemberId = fromId, toMemberId = toId, amount = amount, timestamp = timestamp)
+                        } catch (e: Exception) {
+                            null
+                        }
+                    }.sortedByDescending { it.timestamp }
+                    _settlements.value = list
+                }
             }
-        }
     }
 
-    override fun signUp(name: String, email: String): Member {
+    private fun stopRealtimeListeners() {
+        membersListener?.remove()
+        groupsListener?.remove()
+        expensesListener?.remove()
+        settlementsListener?.remove()
+        membersListener = null
+        groupsListener = null
+        expensesListener = null
+        settlementsListener = null
+    }
+
+    private fun clearLedgerState() {
+        _currentUser.value = null
+        _members.value = emptyList()
+        _groups.value = emptyList()
+        _expenses.value = emptyList()
+        _settlements.value = emptyList()
+    }
+
+    override fun close() {
+        stopRealtimeListeners()
+        auth.removeAuthStateListener(authStateListener)
+        activeUserId = null
+        clearLedgerState()
+    }
+
+    override suspend fun signUp(name: String, email: String, password: String): AuthResult {
+        val cleanName = name.trim()
         val cleanEmail = email.trim().lowercase()
-        val existing = _members.value.find { it.email.trim().lowercase() == cleanEmail }
-        if (existing != null) {
-            val updated = existing.copy(
-                name = if (name.isNotBlank()) name.trim() else existing.name,
-                isCurrentUser = true
+        if (cleanName.isBlank()) {
+            return AuthResult.Error("Please enter your full name")
+        }
+        if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
+            return AuthResult.Error("Please enter a valid email address")
+        }
+        if (password.length < 6) {
+            return AuthResult.Error("Password must be at least 6 characters")
+        }
+
+        return try {
+            val authResult = auth.createUserWithEmailAndPassword(cleanEmail, password).await()
+            val user = authResult.user ?: return AuthResult.Error("Failed to create user account")
+
+            try {
+                val profileUpdates = UserProfileChangeRequest.Builder()
+                    .setDisplayName(cleanName)
+                    .build()
+                user.updateProfile(profileUpdates).await()
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not update display name in Firebase Auth", e)
+            }
+
+            val colors = listOf(0xFF009688, 0xFF4CAF50, 0xFF00BCD4, 0xFF673AB7, 0xFFE91E63, 0xFFFF5722, 0xFF155EEF)
+            val newMember = Member(
+                id = user.uid,
+                name = cleanName,
+                email = cleanEmail,
+                avatarColorHex = colors.random(),
+                isCurrentUser = true,
+                friendIds = emptyList()
             )
-            if (name.isNotBlank() && name.trim() != existing.name) {
-                firestore.collection("users").document(existing.id).update("name", name.trim())
-            }
-            saveUserId(existing.id)
-            _currentUser.value = updated
-            return updated
+
+            val map = hashMapOf(
+                "id" to newMember.id,
+                "name" to newMember.name,
+                "email" to newMember.email,
+                "avatarColorHex" to newMember.avatarColorHex,
+                "friendIds" to newMember.friendIds,
+                "createdAt" to System.currentTimeMillis()
+            )
+            firestore.collection("users").document(newMember.id).set(map).await()
+
+            _currentUser.value = newMember
+            AuthResult.Success(newMember)
+        } catch (e: FirebaseAuthWeakPasswordException) {
+            AuthResult.Error(e.reason ?: "Password is too weak. Please use at least 6 characters.")
+        } catch (e: FirebaseAuthUserCollisionException) {
+            AuthResult.Error("An account with this email already exists. Please log in instead.")
+        } catch (e: FirebaseAuthInvalidCredentialsException) {
+            AuthResult.Error("The email address is improperly formatted.")
+        } catch (e: Exception) {
+            Log.e(TAG, "Signup failed", e)
+            AuthResult.Error(e.localizedMessage ?: "Failed to create account. Please try again.")
         }
-
-        val colors = listOf(0xFF009688, 0xFF4CAF50, 0xFF00BCD4, 0xFF673AB7, 0xFFE91E63, 0xFFFF5722, 0xFF3F51B5)
-        val newMember = Member(
-            id = "user_" + UUID.randomUUID().toString().take(8),
-            name = name.trim(),
-            email = cleanEmail,
-            avatarColorHex = colors.random(),
-            isCurrentUser = true,
-            friendIds = emptyList()
-        )
-
-        val map = hashMapOf(
-            "id" to newMember.id,
-            "name" to newMember.name,
-            "email" to newMember.email,
-            "avatarColorHex" to newMember.avatarColorHex,
-            "friendIds" to newMember.friendIds
-        )
-        firestore.collection("users").document(newMember.id).set(map)
-        saveUserId(newMember.id)
-        _currentUser.value = newMember
-        return newMember
     }
 
-    override fun signIn(email: String): Boolean {
+    override suspend fun signIn(email: String, password: String): AuthResult {
         val cleanEmail = email.trim().lowercase()
-        val existing = _members.value.find { it.email.trim().lowercase() == cleanEmail }
-        return if (existing != null) {
-            saveUserId(existing.id)
-            _currentUser.value = existing.copy(isCurrentUser = true)
-            true
-        } else {
-            false
+        if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
+            return AuthResult.Error("Please enter a valid email address")
+        }
+        if (password.isBlank()) {
+            return AuthResult.Error("Please enter your password")
+        }
+
+        return try {
+            val authResult = auth.signInWithEmailAndPassword(cleanEmail, password).await()
+            val user = authResult.user ?: return AuthResult.Error("Authentication failed")
+
+            val doc = firestore.collection("users").document(user.uid).get().await()
+            val member = if (doc.exists()) {
+                val id = doc.getString("id") ?: user.uid
+                val name = doc.getString("name") ?: (user.displayName ?: cleanEmail.substringBefore("@"))
+                val userEmail = doc.getString("email") ?: cleanEmail
+                val color = doc.getLong("avatarColorHex") ?: 0xFF155EEF
+                @Suppress("UNCHECKED_CAST")
+                val friendIds = (doc.get("friendIds") as? List<String>) ?: emptyList()
+                Member(id = id, name = name, email = userEmail, avatarColorHex = color, isCurrentUser = true, friendIds = friendIds)
+            } else {
+                val name = user.displayName?.ifBlank { null } ?: cleanEmail.substringBefore("@").replaceFirstChar { it.uppercase() }
+                val newMember = Member(
+                    id = user.uid,
+                    name = name,
+                    email = cleanEmail,
+                    avatarColorHex = 0xFF155EEF,
+                    isCurrentUser = true,
+                    friendIds = emptyList()
+                )
+                firestore.collection("users").document(user.uid).set(
+                    mapOf(
+                        "id" to newMember.id,
+                        "name" to newMember.name,
+                        "email" to newMember.email,
+                        "avatarColorHex" to newMember.avatarColorHex,
+                        "friendIds" to emptyList<String>(),
+                        "createdAt" to System.currentTimeMillis()
+                    )
+                ).await()
+                newMember
+            }
+
+            _currentUser.value = member
+            AuthResult.Success(member)
+        } catch (e: FirebaseAuthInvalidCredentialsException) {
+            AuthResult.Error("Incorrect email or password. Please try again.")
+        } catch (e: FirebaseAuthInvalidUserException) {
+            AuthResult.Error("No account found with this email. Please sign up.")
+        } catch (e: Exception) {
+            Log.e(TAG, "Sign-in failed", e)
+            AuthResult.Error(e.localizedMessage ?: "Failed to log in. Please check your credentials.")
         }
     }
 
     override fun signOut() {
-        saveUserId(null)
+        try {
+            auth.signOut()
+        } catch (e: Exception) {
+            Log.e(TAG, "Error signing out", e)
+        }
         _currentUser.value = null
     }
 
-    override fun switchUser(memberId: String): Boolean {
-        val found = _members.value.find { it.id == memberId }
-        return if (found != null) {
-            saveUserId(found.id)
-            _currentUser.value = found.copy(isCurrentUser = true)
-            true
-        } else {
-            false
-        }
-    }
-
-    override fun addGroup(name: String, category: GroupCategory, memberIds: List<String>): Group {
+    override suspend fun addGroup(name: String, category: GroupCategory, memberIds: List<String>): Result<Group> = runCatching {
         val currentId = _currentUser.value?.id
         val allMemberIds = if (currentId != null) {
             (memberIds + currentId).distinct()
@@ -293,11 +421,11 @@ class FirestoreSplitwiseRepository : SplitwiseRepository {
             "memberIds" to newGroup.memberIds,
             "createdAt" to newGroup.createdAt
         )
-        firestore.collection("groups").document(newGroup.id).set(map)
-        return newGroup
+        firestore.collection("groups").document(newGroup.id).set(map).await()
+        newGroup
     }
 
-    override fun addMember(name: String, email: String): Member {
+    override suspend fun addMember(name: String, email: String): Result<Member> = runCatching {
         val current = _currentUser.value
         val cleanEmail = email.trim().lowercase()
         val colors = listOf(0xFF009688, 0xFF4CAF50, 0xFF00BCD4, 0xFF673AB7, 0xFFE91E63, 0xFFFF5722)
@@ -313,18 +441,19 @@ class FirestoreSplitwiseRepository : SplitwiseRepository {
             "name" to newMember.name,
             "email" to newMember.email,
             "avatarColorHex" to newMember.avatarColorHex,
-            "friendIds" to newMember.friendIds
+            "friendIds" to newMember.friendIds,
+            "creatorId" to (current?.id ?: "")
         )
-        firestore.collection("users").document(newMember.id).set(map)
+        firestore.collection("users").document(newMember.id).set(map).await()
         if (current != null) {
             val updatedFriendIds = (current.friendIds + newMember.id).distinct()
-            firestore.collection("users").document(current.id).update("friendIds", updatedFriendIds)
+            firestore.collection("users").document(current.id).update("friendIds", updatedFriendIds).await()
             _currentUser.value = current.copy(friendIds = updatedFriendIds)
         }
-        return newMember
+        newMember
     }
 
-    override fun addFriendByEmail(email: String, nameIfNew: String): AddFriendResult {
+    override suspend fun addFriendByEmail(email: String, nameIfNew: String): AddFriendResult {
         val current = _currentUser.value ?: return AddFriendResult.Error("No user logged in")
         val cleanEmail = email.trim().lowercase()
         if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
@@ -334,60 +463,58 @@ class FirestoreSplitwiseRepository : SplitwiseRepository {
             return AddFriendResult.CannotAddSelf
         }
 
-        val existing = _members.value.find { it.email.trim().lowercase() == cleanEmail }
-        return if (existing != null) {
-            if (current.friendIds.contains(existing.id)) {
-                AddFriendResult.AlreadyFriends(existing)
-            } else {
-                val updatedCurrentFriendIds = (current.friendIds + existing.id).distinct()
-                val updatedFriendFriendIds = (existing.friendIds + current.id).distinct()
+        return try {
+            val existing = _members.value.find { it.email.trim().lowercase() == cleanEmail }
+            if (existing != null) {
+                if (current.friendIds.contains(existing.id)) {
+                    AddFriendResult.AlreadyFriends(existing)
+                } else {
+                    val updatedCurrentFriendIds = (current.friendIds + existing.id).distinct()
+                    firestore.collection("users").document(current.id).update("friendIds", updatedCurrentFriendIds).await()
 
-                firestore.collection("users").document(current.id).update("friendIds", updatedCurrentFriendIds)
-                firestore.collection("users").document(existing.id).update("friendIds", updatedFriendFriendIds)
+                    val updatedCurrent = current.copy(friendIds = updatedCurrentFriendIds)
+                    _currentUser.value = updatedCurrent
+                    _members.value = _members.value.map { m ->
+                        if (m.id == current.id) updatedCurrent else m
+                    }
+                    AddFriendResult.Success(existing, isNewUser = false)
+                }
+            } else {
+                val friendName = if (nameIfNew.isNotBlank()) nameIfNew.trim() else cleanEmail.substringBefore("@").replaceFirstChar { it.uppercase() }
+                val colors = listOf(0xFF009688, 0xFF4CAF50, 0xFF00BCD4, 0xFF673AB7, 0xFFE91E63, 0xFFFF5722)
+                val newMember = Member(
+                    id = "user_" + UUID.randomUUID().toString().take(8),
+                    name = friendName,
+                    email = cleanEmail,
+                    avatarColorHex = colors.random(),
+                    friendIds = listOf(current.id)
+                )
+                val map = hashMapOf(
+                    "id" to newMember.id,
+                    "name" to newMember.name,
+                    "email" to newMember.email,
+                    "avatarColorHex" to newMember.avatarColorHex,
+                    "friendIds" to newMember.friendIds,
+                    "creatorId" to current.id
+                )
+                firestore.collection("users").document(newMember.id).set(map).await()
+
+                val updatedCurrentFriendIds = (current.friendIds + newMember.id).distinct()
+                firestore.collection("users").document(current.id).update("friendIds", updatedCurrentFriendIds).await()
 
                 val updatedCurrent = current.copy(friendIds = updatedCurrentFriendIds)
-                val updatedFriend = existing.copy(friendIds = updatedFriendFriendIds)
                 _currentUser.value = updatedCurrent
-                _members.value = _members.value.map { m ->
-                    when (m.id) {
-                        current.id -> updatedCurrent
-                        existing.id -> updatedFriend
-                        else -> m
-                    }
-                }
-                AddFriendResult.Success(existing, isNewUser = false)
+                _members.value = _members.value.map { if (it.id == current.id) updatedCurrent else it } + newMember
+
+                AddFriendResult.Success(newMember, isNewUser = true)
             }
-        } else {
-            val friendName = if (nameIfNew.isNotBlank()) nameIfNew.trim() else cleanEmail.substringBefore("@").replaceFirstChar { it.uppercase() }
-            val colors = listOf(0xFF009688, 0xFF4CAF50, 0xFF00BCD4, 0xFF673AB7, 0xFFE91E63, 0xFFFF5722)
-            val newMember = Member(
-                id = "user_" + UUID.randomUUID().toString().take(8),
-                name = friendName,
-                email = cleanEmail,
-                avatarColorHex = colors.random(),
-                friendIds = listOf(current.id)
-            )
-            val map = hashMapOf(
-                "id" to newMember.id,
-                "name" to newMember.name,
-                "email" to newMember.email,
-                "avatarColorHex" to newMember.avatarColorHex,
-                "friendIds" to newMember.friendIds
-            )
-            firestore.collection("users").document(newMember.id).set(map)
-
-            val updatedCurrentFriendIds = (current.friendIds + newMember.id).distinct()
-            firestore.collection("users").document(current.id).update("friendIds", updatedCurrentFriendIds)
-
-            val updatedCurrent = current.copy(friendIds = updatedCurrentFriendIds)
-            _currentUser.value = updatedCurrent
-            _members.value = _members.value.map { if (it.id == current.id) updatedCurrent else it } + newMember
-
-            AddFriendResult.Success(newMember, isNewUser = true)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to add friend by email", e)
+            AddFriendResult.Error(e.localizedMessage ?: "Failed to add friend")
         }
     }
 
-    override fun addExpense(
+    override suspend fun addExpense(
         title: String,
         amount: Double,
         paidById: String,
@@ -395,12 +522,16 @@ class FirestoreSplitwiseRepository : SplitwiseRepository {
         category: ExpenseCategory,
         groupId: String?,
         notes: String
-    ): Expense {
+    ): Result<Expense> = runCatching {
+        val validation = CurrencyUtils.validateSplits(amount, splits)
+        require(validation.isSuccess) { validation.exceptionOrNull()?.message ?: "Invalid expense splits" }
+        require(title.isNotBlank()) { "Expense title cannot be blank" }
+
         val newExpense = Expense(
             id = "exp_" + UUID.randomUUID().toString().take(8),
             groupId = groupId,
-            title = title,
-            totalAmount = round(amount * 100.0) / 100.0,
+            title = title.trim(),
+            totalAmount = CurrencyUtils.toDecimal(CurrencyUtils.toCents(amount)),
             paidById = paidById,
             splits = splits,
             category = category,
@@ -410,6 +541,7 @@ class FirestoreSplitwiseRepository : SplitwiseRepository {
         val splitMaps = splits.map {
             hashMapOf("memberId" to it.memberId, "amount" to it.amount)
         }
+        val participantIds = (splits.map { it.memberId } + paidById).distinct()
         val map = hashMapOf(
             "id" to newExpense.id,
             "groupId" to (groupId ?: ""),
@@ -417,42 +549,48 @@ class FirestoreSplitwiseRepository : SplitwiseRepository {
             "totalAmount" to newExpense.totalAmount,
             "paidById" to newExpense.paidById,
             "splits" to splitMaps,
+            "participantIds" to participantIds,
             "category" to newExpense.category.name,
             "timestamp" to newExpense.timestamp,
             "notes" to newExpense.notes
         )
-        firestore.collection("expenses").document(newExpense.id).set(map)
-        return newExpense
+        firestore.collection("expenses").document(newExpense.id).set(map).await()
+        newExpense
     }
 
-    override fun deleteExpense(expenseId: String) {
-        firestore.collection("expenses").document(expenseId).delete()
+    override suspend fun deleteExpense(expenseId: String): Result<Unit> = runCatching {
+        firestore.collection("expenses").document(expenseId).delete().await()
     }
 
-    override fun addSettlement(
+    override suspend fun addSettlement(
         fromMemberId: String,
         toMemberId: String,
         amount: Double,
         groupId: String?
-    ): Settlement {
+    ): Result<Settlement> = runCatching {
+        require(amount > 0.0 && !amount.isNaN() && !amount.isInfinite()) { "Settlement amount must be greater than zero" }
+        require(fromMemberId != toMemberId) { "Cannot settle up with oneself" }
+
         val newSettlement = Settlement(
             id = "settle_" + UUID.randomUUID().toString().take(8),
             groupId = groupId,
             fromMemberId = fromMemberId,
             toMemberId = toMemberId,
-            amount = round(amount * 100.0) / 100.0,
+            amount = CurrencyUtils.toDecimal(CurrencyUtils.toCents(amount)),
             timestamp = System.currentTimeMillis()
         )
+        val participantIds = listOf(fromMemberId, toMemberId).distinct()
         val map = hashMapOf(
             "id" to newSettlement.id,
             "groupId" to (groupId ?: ""),
             "fromMemberId" to newSettlement.fromMemberId,
             "toMemberId" to newSettlement.toMemberId,
+            "participantIds" to participantIds,
             "amount" to newSettlement.amount,
             "timestamp" to newSettlement.timestamp
         )
-        firestore.collection("settlements").document(newSettlement.id).set(map)
-        return newSettlement
+        firestore.collection("settlements").document(newSettlement.id).set(map).await()
+        newSettlement
     }
 
     override fun getMember(id: String): Member? {
@@ -464,94 +602,21 @@ class FirestoreSplitwiseRepository : SplitwiseRepository {
     }
 
     override fun calculateBalances(groupId: String?): Map<String, Double> {
-        val balances = mutableMapOf<String, Double>()
-        _members.value.forEach { balances[it.id] = 0.0 }
-
-        val filteredExpenses = if (groupId != null) {
-            _expenses.value.filter { it.groupId == groupId }
-        } else {
-            _expenses.value
-        }
-
-        for (expense in filteredExpenses) {
-            val payerCurrent = balances.getOrDefault(expense.paidById, 0.0)
-            balances[expense.paidById] = payerCurrent + expense.totalAmount
-
-            for (split in expense.splits) {
-                val current = balances.getOrDefault(split.memberId, 0.0)
-                balances[split.memberId] = current - split.amount
-            }
-        }
-
-        val filteredSettlements = if (groupId != null) {
-            _settlements.value.filter { it.groupId == groupId }
-        } else {
-            _settlements.value
-        }
-
-        for (settlement in filteredSettlements) {
-            val fromBalance = balances.getOrDefault(settlement.fromMemberId, 0.0)
-            balances[settlement.fromMemberId] = fromBalance + settlement.amount
-
-            val toBalance = balances.getOrDefault(settlement.toMemberId, 0.0)
-            balances[settlement.toMemberId] = toBalance - settlement.amount
-        }
-
-        return balances.mapValues { round(it.value * 100.0) / 100.0 }
+        return ledgerCalculator.calculateBalances(
+            memberIds = _members.value.map { it.id },
+            expenses = _expenses.value,
+            settlements = _settlements.value,
+            groupId = groupId
+        )
     }
 
     override fun calculateSimplifiedDebts(groupId: String?): List<Debt> {
-        val balances = calculateBalances(groupId)
-
-        data class BalanceItem(val memberId: String, var amount: Double)
-
-        val debtors = mutableListOf<BalanceItem>()
-        val creditors = mutableListOf<BalanceItem>()
-
-        for ((memberId, net) in balances) {
-            if (net < -0.01) {
-                debtors.add(BalanceItem(memberId, -net))
-            } else if (net > 0.01) {
-                creditors.add(BalanceItem(memberId, net))
-            }
-        }
-
-        debtors.sortByDescending { it.amount }
-        creditors.sortByDescending { it.amount }
-
-        val simplifiedDebts = mutableListOf<Debt>()
-
-        var debtorIndex = 0
-        var creditorIndex = 0
-
-        while (debtorIndex < debtors.size && creditorIndex < creditors.size) {
-            val debtor = debtors[debtorIndex]
-            val creditor = creditors[creditorIndex]
-
-            val settleAmount = min(debtor.amount, creditor.amount)
-            if (settleAmount > 0.01) {
-                simplifiedDebts.add(
-                    Debt(
-                        fromMemberId = debtor.memberId,
-                        toMemberId = creditor.memberId,
-                        amount = round(settleAmount * 100.0) / 100.0,
-                        groupId = groupId
-                    )
-                )
-            }
-
-            debtor.amount -= settleAmount
-            creditor.amount -= settleAmount
-
-            if (debtor.amount < 0.01) {
-                debtorIndex++
-            }
-            if (creditor.amount < 0.01) {
-                creditorIndex++
-            }
-        }
-
-        return simplifiedDebts
+        return ledgerCalculator.calculateSimplifiedDebts(
+            memberIds = _members.value.map { it.id },
+            expenses = _expenses.value,
+            settlements = _settlements.value,
+            groupId = groupId
+        )
     }
 
     override fun getSharedExpensesWithFriend(friendId: String): List<Expense> {
@@ -572,27 +637,11 @@ class FirestoreSplitwiseRepository : SplitwiseRepository {
 
     override fun getFriendDirectBalance(friendId: String): Double {
         val currentUserId = _currentUser.value?.id ?: return 0.0
-        var balance = 0.0
-
-        for (expense in _expenses.value) {
-            val userSplit = expense.splits.find { it.memberId == currentUserId }?.amount ?: 0.0
-            val friendSplit = expense.splits.find { it.memberId == friendId }?.amount ?: 0.0
-
-            if (expense.paidById == currentUserId && friendSplit > 0.0) {
-                balance += friendSplit
-            } else if (expense.paidById == friendId && userSplit > 0.0) {
-                balance -= userSplit
-            }
-        }
-
-        for (s in _settlements.value) {
-            if (s.fromMemberId == friendId && s.toMemberId == currentUserId) {
-                balance -= s.amount
-            } else if (s.fromMemberId == currentUserId && s.toMemberId == friendId) {
-                balance += s.amount
-            }
-        }
-
-        return round(balance * 100.0) / 100.0
+        return ledgerCalculator.calculateDirectBalance(
+            currentUserId = currentUserId,
+            friendId = friendId,
+            expenses = _expenses.value,
+            settlements = _settlements.value
+        )
     }
 }

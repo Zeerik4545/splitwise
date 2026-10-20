@@ -153,11 +153,12 @@ fun ExpenseItemRow(
             }
         }
 
-        if (onDelete != null) {
+        val isAuthorized = expense.paidById == currentUserId || expense.splits.any { it.memberId == currentUserId }
+        if (onDelete != null && isAuthorized) {
             IconButton(onClick = onDelete) {
                 Icon(
                     imageVector = Icons.Default.Delete,
-                    contentDescription = "Delete",
+                    contentDescription = "Delete Expense",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                     modifier = Modifier.size(20.dp)
                 )

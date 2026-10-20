@@ -29,6 +29,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -65,13 +67,19 @@ fun FriendDetailScreen(
     onBack: () -> Unit,
     onAddExpenseWithFriend: () -> Unit,
     onSettleUp: (Debt) -> Unit,
-    onDeleteExpense: (String) -> Unit,
+    onDeleteExpense: (Expense) -> Unit,
+    snackbarHostState: SnackbarHostState? = null,
     modifier: Modifier = Modifier
 ) {
     val memberMap = allMembers.associateBy { it.id }
     val groupMap = allGroups.associateBy { it.id }
 
     Scaffold(
+        snackbarHost = {
+            if (snackbarHostState != null) {
+                SnackbarHost(snackbarHostState)
+            }
+        },
         topBar = {
             TopAppBar(
                 title = {
@@ -228,7 +236,7 @@ fun FriendDetailScreen(
                                 payer = memberMap[expense.paidById],
                                 currentUserId = currentUserId,
                                 groupName = group?.name,
-                                onDelete = { onDeleteExpense(expense.id) }
+                                onDelete = { onDeleteExpense(expense) }
                             )
                         }
                     }

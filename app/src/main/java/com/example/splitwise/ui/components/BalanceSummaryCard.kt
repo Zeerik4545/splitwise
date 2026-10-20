@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -19,37 +18,47 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.splitwise.theme.OwedGreen
-import com.example.splitwise.theme.OwesOrange
+import com.example.splitwise.theme.AzureBright
+import com.example.splitwise.theme.AzureDeep
+import com.example.splitwise.theme.InkNavy
+import com.example.splitwise.theme.OwedGreenOnDark
+import com.example.splitwise.theme.OwesOrangeOnDark
 import com.example.splitwise.ui.UserSummary
 import java.util.Locale
 
 @Composable
 fun BalanceSummaryCard(
     summary: UserSummary,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
+    val heroShape = RoundedCornerShape(28.dp)
+
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-        )
+        shape = heroShape,
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
     ) {
         Column(
             modifier = Modifier
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(InkNavy, AzureDeep, AzureBright),
+                    ),
+                )
                 .fillMaxWidth()
-                .padding(20.dp)
+                .padding(22.dp),
         ) {
             Text(
                 text = "TOTAL BALANCE",
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                letterSpacing = 1.2.sp
+                color = Color.White.copy(alpha = 0.74f),
+                letterSpacing = 1.2.sp,
             )
 
             Spacer(modifier = Modifier.height(6.dp))
@@ -57,106 +66,78 @@ fun BalanceSummaryCard(
             val net = summary.netBalance
             val netFormatted = String.format(Locale.US, "%.2f", kotlin.math.abs(net))
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (net > 0.01) {
-                    Text(
-                        text = "+$$netFormatted",
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = OwedGreen
-                    )
-                    Spacer(modifier = Modifier.padding(start = 8.dp))
-                    Text(
-                        text = "you are owed",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = OwedGreen
-                    )
-                } else if (net < -0.01) {
-                    Text(
-                        text = "-$$netFormatted",
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = OwesOrange
-                    )
-                    Spacer(modifier = Modifier.padding(start = 8.dp))
-                    Text(
-                        text = "you owe",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = OwesOrange
-                    )
-                } else {
-                    Text(
-                        text = "$0.00",
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.padding(start = 8.dp))
-                    Text(
-                        text = "settled up",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    text = when {
+                        net > 0.01 -> "+$$netFormatted"
+                        net < -0.01 -> "-$$netFormatted"
+                        else -> "$0.00"
+                    },
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                )
+                Text(
+                    text = when {
+                        net > 0.01 -> "  you are owed"
+                        net < -0.01 -> "  you owe"
+                        else -> "  settled up"
+                    },
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Color.White.copy(alpha = 0.78f),
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
-            // Two-column breakdown
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                // You are owed box
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surface)
-                        .padding(12.dp)
-                ) {
-                    Column {
-                        Text(
-                            text = "You are owed",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "$" + String.format(Locale.US, "%.2f", summary.totalYouAreOwed),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = OwedGreen
-                        )
-                    }
-                }
-
-                // You owe box
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surface)
-                        .padding(12.dp)
-                ) {
-                    Column {
-                        Text(
-                            text = "You owe",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "$" + String.format(Locale.US, "%.2f", summary.totalYouOwe),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = OwesOrange
-                        )
-                    }
-                }
+                BalanceMetric(
+                    label = "You are owed",
+                    amount = summary.totalYouAreOwed,
+                    amountColor = OwedGreenOnDark,
+                    modifier = Modifier.weight(1f),
+                )
+                BalanceMetric(
+                    label = "You owe",
+                    amount = summary.totalYouOwe,
+                    amountColor = OwesOrangeOnDark,
+                    modifier = Modifier.weight(1f),
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun BalanceMetric(
+    label: String,
+    amount: Double,
+    amountColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White.copy(alpha = 0.12f))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        Column {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.72f),
+            )
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = "$" + String.format(Locale.US, "%.2f", amount),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = amountColor,
+            )
         }
     }
 }

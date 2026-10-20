@@ -2,6 +2,7 @@ package com.example.splitwise.ui.main
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.res.painterResource
 import com.example.splitwise.R
@@ -28,6 +29,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
@@ -39,6 +41,10 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -48,6 +54,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,22 +63,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.splitwise.data.DefaultSplitwiseRepository
 import com.example.splitwise.data.model.Debt
+import com.example.splitwise.data.model.Expense
+import com.example.splitwise.domain.financial.CurrencyUtils
 import com.example.splitwise.theme.SplitwiseTeal
 import com.example.splitwise.ui.SplitwiseViewModel
 import com.example.splitwise.ui.auth.AuthScreen
 import com.example.splitwise.ui.components.AvatarBadge
 import com.example.splitwise.ui.dialogs.AddExpenseDialog
 import com.example.splitwise.ui.dialogs.CreateGroupDialog
+import com.example.splitwise.ui.dialogs.DeleteExpenseConfirmationDialog
 import com.example.splitwise.ui.dialogs.SettleUpDialog
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(
+    viewModel: SplitwiseViewModel,
     modifier: Modifier = Modifier,
-    viewModel: SplitwiseViewModel = viewModel { SplitwiseViewModel(com.example.splitwise.data.SplitwiseRepositoryProvider.instance) }
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -79,16 +88,16 @@ fun MainScreen(
     if (currentUser == null) {
         // Show Sign Up / Sign In Screen
         AuthScreen(
-            members = uiState.members,
-            onSignUp = { name, email -> viewModel.signUp(name, email) },
-            onSignIn = { email -> viewModel.signIn(email) },
-            onQuickSignIn = { id -> viewModel.switchUser(id) },
+            onSignUp = { name, email, password -> viewModel.signUp(name, email, password) },
+            onSignIn = { email, password -> viewModel.signIn(email, password) },
             modifier = modifier
         )
         return
     }
 
     var selectedTabIndex by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
 
     // Dialog state
     var showAddExpenseDialog by remember { mutableStateOf(false) }
@@ -96,10 +105,15 @@ fun MainScreen(
     var showSettleUpDialog by remember { mutableStateOf(false) }
     var selectedDebtForSettlement by remember { mutableStateOf<Debt?>(null) }
     var showAddFriendDialog by remember { mutableStateOf(false) }
+    var isAddingFriend by remember { mutableStateOf(false) }
     var showProfileDialog by remember { mutableStateOf(false) }
     var newFriendName by remember { mutableStateOf("") }
     var newFriendEmail by remember { mutableStateOf("") }
     var addFriendError by remember { mutableStateOf<String?>(null) }
+
+    // Destructive deletion state (UX-04, MF-05)
+    var expenseToDelete by remember { mutableStateOf<Expense?>(null) }
+    var isDeletingExpense by remember { mutableStateOf(false) }
 
     // Friend detail navigation
     val selectedFriend = uiState.members.find { it.id == uiState.selectedFriendId }
@@ -129,7 +143,8 @@ fun MainScreen(
                 selectedDebtForSettlement = debt
                 showSettleUpDialog = true
             },
-            onDeleteExpense = { id -> viewModel.deleteExpense(id) }
+            onDeleteExpense = { expense -> expenseToDelete = expense },
+            snackbarHostState = snackbarHostState
         )
     } else if (selectedGroup != null) {
         BackHandler {
@@ -152,20 +167,21 @@ fun MainScreen(
                 selectedDebtForSettlement = debt
                 showSettleUpDialog = true
             },
-            onDeleteExpense = { id -> viewModel.deleteExpense(id) }
+            onDeleteExpense = { expense -> expenseToDelete = expense },
+            snackbarHostState = snackbarHostState
         )
     } else {
         Scaffold(
+            snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
                 TopAppBar(
                     title = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Image(
-                                painter = painterResource(id = R.drawable.app_logo),
+                                painter = painterResource(id = R.drawable.app_logo_azure),
                                 contentDescription = "Splitwise Logo",
                                 modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .size(38.dp)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
@@ -182,8 +198,9 @@ fun MainScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(20.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f))
                                 .clickable { showProfileDialog = true }
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .padding(horizontal = 9.dp, vertical = 7.dp)
                         ) {
                             AvatarBadge(
                                 initials = currentUser.initials,
@@ -199,14 +216,14 @@ fun MainScreen(
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface
+                        containerColor = MaterialTheme.colorScheme.background
                     )
                 )
             },
             bottomBar = {
                 NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 8.dp
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    tonalElevation = 0.dp
                 ) {
                     NavigationBarItem(
                         selected = selectedTabIndex == 0,
@@ -214,8 +231,9 @@ fun MainScreen(
                         icon = { Icon(Icons.Default.Home, contentDescription = "Groups") },
                         label = { Text("Groups") },
                         colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = SplitwiseTeal,
-                            indicatorColor = SplitwiseTeal.copy(alpha = 0.15f)
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                         )
                     )
                     NavigationBarItem(
@@ -224,8 +242,9 @@ fun MainScreen(
                         icon = { Icon(Icons.Default.Person, contentDescription = "Friends & Balances") },
                         label = { Text("Friends") },
                         colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = SplitwiseTeal,
-                            indicatorColor = SplitwiseTeal.copy(alpha = 0.15f)
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                         )
                     )
                     NavigationBarItem(
@@ -234,8 +253,9 @@ fun MainScreen(
                         icon = { Icon(Icons.Default.Notifications, contentDescription = "Activity") },
                         label = { Text("Activity") },
                         colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = SplitwiseTeal,
-                            indicatorColor = SplitwiseTeal.copy(alpha = 0.15f)
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                         )
                     )
                 }
@@ -243,7 +263,7 @@ fun MainScreen(
             floatingActionButton = {
                 FloatingActionButton(
                     onClick = { showAddExpenseDialog = true },
-                    containerColor = SplitwiseTeal,
+                    containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                     shape = CircleShape
                 ) {
@@ -286,7 +306,7 @@ fun MainScreen(
                         members = uiState.members,
                         groups = uiState.groups.map { it.group },
                         currentUserId = currentUser.id,
-                        onDeleteExpense = { id -> viewModel.deleteExpense(id) }
+                        onDeleteExpense = { expense -> expenseToDelete = expense }
                     )
                 }
             }
@@ -304,7 +324,6 @@ fun MainScreen(
             onDismiss = { showAddExpenseDialog = false },
             onConfirm = { title, amount, paidById, splits, category, groupId, notes ->
                 viewModel.addExpense(title, amount, paidById, splits, category, groupId, notes)
-                showAddExpenseDialog = false
             }
         )
     }
@@ -317,7 +336,6 @@ fun MainScreen(
             onDismiss = { showCreateGroupDialog = false },
             onConfirm = { name, category, memberIds ->
                 viewModel.addGroup(name, category, memberIds)
-                showCreateGroupDialog = false
             },
             onAddNewMember = { name ->
                 viewModel.addMember(name)
@@ -325,20 +343,107 @@ fun MainScreen(
         )
     }
 
-    // Settle Up Dialog
+    // Settle Up Dialog (UX-05, MF-14 Context-Safe Settlement)
     if (showSettleUpDialog) {
+        val selectedGroupId = uiState.selectedGroupId
+        val selectedFriendId = uiState.selectedFriendId
+
+        val (contextMembers, contextName, contextDebts) = when {
+            selectedGroupId != null -> {
+                val group = uiState.groups.find { it.group.id == selectedGroupId }
+                Triple(
+                    group?.members ?: uiState.members,
+                    group?.group?.name ?: "Group",
+                    viewModel.getGroupDebts(selectedGroupId)
+                )
+            }
+            selectedFriendId != null -> {
+                val friend = uiState.members.find { it.id == selectedFriendId }
+                val friendBal = viewModel.getFriendBalance(selectedFriendId)
+                val friendDebt = if (friendBal < -0.01) {
+                    listOf(Debt(fromMemberId = currentUser.id, toMemberId = selectedFriendId, amount = -friendBal))
+                } else if (friendBal > 0.01) {
+                    listOf(Debt(fromMemberId = selectedFriendId, toMemberId = currentUser.id, amount = friendBal))
+                } else {
+                    emptyList()
+                }
+                Triple(
+                    listOfNotNull(currentUser, friend),
+                    friend?.name ?: "Friend",
+                    friendDebt
+                )
+            }
+            else -> {
+                Triple(
+                    listOf(currentUser) + uiState.friends.map { it.member },
+                    null,
+                    uiState.overallDebts
+                )
+            }
+        }
+
         SettleUpDialog(
-            members = uiState.members,
+            members = contextMembers,
             currentUserId = currentUser.id,
             prefilledDebt = selectedDebtForSettlement,
+            contextName = contextName,
+            debts = contextDebts,
             onDismiss = {
                 showSettleUpDialog = false
                 selectedDebtForSettlement = null
             },
             onConfirm = { fromId, toId, amount ->
-                viewModel.settleUp(fromId, toId, amount, uiState.selectedGroupId)
-                showSettleUpDialog = false
-                selectedDebtForSettlement = null
+                viewModel.settleUp(fromId, toId, amount, selectedGroupId)
+            }
+        )
+    }
+
+    // Delete Expense Confirmation Dialog (UX-04, MF-05)
+    val toDelete = expenseToDelete
+    if (toDelete != null) {
+        val payerName = if (toDelete.paidById == currentUser.id) "You" else uiState.members.find { it.id == toDelete.paidById }?.name ?: "Someone"
+        DeleteExpenseConfirmationDialog(
+            expense = toDelete,
+            payerName = payerName,
+            isDeleting = isDeletingExpense,
+            onDismiss = {
+                if (!isDeletingExpense) {
+                    expenseToDelete = null
+                }
+            },
+            onConfirm = {
+                scope.launch {
+                    isDeletingExpense = true
+                    val result = viewModel.deleteExpense(toDelete.id)
+                    isDeletingExpense = false
+                    expenseToDelete = null
+
+                    if (result.isSuccess) {
+                        val formattedAmount = CurrencyUtils.formatAmount(toDelete.totalAmount)
+                        val snackResult = snackbarHostState.showSnackbar(
+                            message = "Deleted \"${toDelete.title}\" ($formattedAmount)",
+                            actionLabel = "Undo",
+                            duration = SnackbarDuration.Short
+                        )
+                        if (snackResult == SnackbarResult.ActionPerformed) {
+                            // User clicked Undo: restore the deleted expense
+                            viewModel.addExpense(
+                                title = toDelete.title,
+                                amount = toDelete.totalAmount,
+                                paidById = toDelete.paidById,
+                                splits = toDelete.splits,
+                                category = toDelete.category,
+                                groupId = toDelete.groupId,
+                                notes = toDelete.notes
+                            )
+                        }
+                    } else {
+                        snackbarHostState.showSnackbar(
+                            message = "Failed to delete expense: ${result.exceptionOrNull()?.message ?: "Unknown error"}",
+                            duration = SnackbarDuration.Long
+                        )
+                    }
+                }
             }
         )
     }
@@ -408,36 +513,49 @@ fun MainScreen(
             },
             confirmButton = {
                 Button(
+                    enabled = !isAddingFriend,
                     onClick = {
                         val email = newFriendEmail.trim()
                         if (email.isBlank()) {
                             addFriendError = "Please enter an email address"
                         } else {
-                            val result = viewModel.addFriendByEmail(email, newFriendName.trim())
-                            when (result) {
-                                is com.example.splitwise.data.AddFriendResult.Success -> {
-                                    newFriendName = ""
-                                    newFriendEmail = ""
-                                    addFriendError = null
-                                    showAddFriendDialog = false
-                                }
-                                is com.example.splitwise.data.AddFriendResult.AlreadyFriends -> {
-                                    addFriendError = "${result.friend.name} is already in your friends list"
-                                }
-                                is com.example.splitwise.data.AddFriendResult.CannotAddSelf -> {
-                                    addFriendError = "You cannot add yourself as a friend"
-                                }
-                                is com.example.splitwise.data.AddFriendResult.InvalidEmail -> {
-                                    addFriendError = "Please enter a valid email address (e.g. friend@example.com)"
-                                }
-                                is com.example.splitwise.data.AddFriendResult.Error -> {
-                                    addFriendError = result.message
+                            scope.launch {
+                                isAddingFriend = true
+                                val result = viewModel.addFriendByEmail(email, newFriendName.trim())
+                                isAddingFriend = false
+                                when (result) {
+                                    is com.example.splitwise.data.AddFriendResult.Success -> {
+                                        newFriendName = ""
+                                        newFriendEmail = ""
+                                        addFriendError = null
+                                        showAddFriendDialog = false
+                                    }
+                                    is com.example.splitwise.data.AddFriendResult.AlreadyFriends -> {
+                                        addFriendError = "${result.friend.name} is already in your friends list"
+                                    }
+                                    is com.example.splitwise.data.AddFriendResult.CannotAddSelf -> {
+                                        addFriendError = "You cannot add yourself as a friend"
+                                    }
+                                    is com.example.splitwise.data.AddFriendResult.InvalidEmail -> {
+                                        addFriendError = "Please enter a valid email address (e.g. friend@example.com)"
+                                    }
+                                    is com.example.splitwise.data.AddFriendResult.Error -> {
+                                        addFriendError = result.message
+                                    }
                                 }
                             }
                         }
                     }
                 ) {
-                    Text("Add Friend")
+                    if (isAddingFriend) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Text("Add Friend")
+                    }
                 }
             },
             dismissButton = {
@@ -480,14 +598,14 @@ fun MainScreen(
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Text(
-                                text = "🔒 Private Account",
+                                text = "🔒 Protected by Security Rules",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Your groups, expenses, and balances are private to you. Friends can find and split with you using your email: ${currentUser.email}",
+                                text = "Your financial ledger is protected by Firestore Security Rules. Only you, your friends, and co-members of your groups can access shared expenses. Friends can find and split with you using: ${currentUser.email}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

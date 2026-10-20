@@ -8,15 +8,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -26,26 +29,40 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.splitwise.data.model.Group
 import com.example.splitwise.data.model.GroupCategory
 import com.example.splitwise.data.model.Member
+import kotlinx.coroutines.launch
 
+/**
+ * Group creation dialog featuring:
+ * - Atomic member draft creation (UX-09): Quick-added members remain local to the draft
+ *   and are only persisted upon group confirmation, preventing orphan records on cancel.
+ * - Per-field inline error feedback (UX-07).
+ */
 @Composable
 fun CreateGroupDialog(
     availableMembers: List<Member>,
     currentUserId: String,
     onDismiss: () -> Unit,
-    onConfirm: (name: String, category: GroupCategory, memberIds: List<String>) -> Unit,
-    onAddNewMember: (name: String) -> Member
+    onConfirm: suspend (name: String, category: GroupCategory, memberIds: List<String>) -> Result<Group>,
+    onAddNewMember: suspend (name: String) -> Result<Member>
 ) {
+    val scope = rememberCoroutineScope()
+    var isSubmitting by remember { mutableStateOf(false) }
+
     var groupName by remember { mutableStateOf("") }
+    var groupNameError by remember { mutableStateOf<String?>(null) }
     var selectedCategory by remember { mutableStateOf(GroupCategory.TRIP) }
     var newMemberName by remember { mutableStateOf("") }
 
@@ -56,10 +73,15 @@ fun CreateGroupDialog(
         }
     }
 
+    // Pending members kept strictly local to the draft (UX-09)
+    val draftNewMembers = remember { mutableStateListOf<String>() }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            if (!isSubmitting) onDismiss()
+        },
+        shape = RoundedCornerShape(20.dp),
         title = {
             Text(
                 text = "Create a New Group",
@@ -75,14 +97,25 @@ fun CreateGroupDialog(
             ) {
                 OutlinedTextField(
                     value = groupName,
-                    onValueChange = { groupName = it; errorMessage = null },
-                    label = { Text("Group Name (e.g. Summer Vacation)") },
+                    onValueChange = {
+                        groupName = it
+                        groupNameError = null
+                        errorMessage = null
+                    },
+                    label = { Text("Group Name *") },
+                    placeholder = { Text("e.g. Summer Vacation, Apartment 4B") },
+                    isError = groupNameError != null,
+                    supportingText = {
+                        if (groupNameError != null) {
+                            Text(groupNameError!!, color = MaterialTheme.colorScheme.error)
+                        }
+                    },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp)
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
                     text = "Category",
@@ -114,6 +147,15 @@ fun CreateGroupDialog(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
 
+                if (availableMembers.none { it.id != currentUserId }) {
+                    Text(
+                        text = "No friends added yet. Type names below to add them to this group.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    )
+                }
+
                 availableMembers.forEach { member ->
                     if (member.id != currentUserId) {
                         val isChecked = selectedMemberIds[member.id] ?: false
@@ -138,9 +180,48 @@ fun CreateGroupDialog(
                     }
                 }
 
+                // Render draft pending members (UX-09)
+                if (draftNewMembers.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Pending members (will be added with group):",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        draftNewMembers.forEachIndexed { index, name ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 2.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "• $name (new draft)",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                IconButton(
+                                    onClick = { draftNewMembers.removeAt(index) },
+                                    modifier = Modifier.size(24.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Remove $name",
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Quick add a new friend
+                // Quick add a new friend locally to draft (UX-09)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -149,6 +230,7 @@ fun CreateGroupDialog(
                         value = newMemberName,
                         onValueChange = { newMemberName = it },
                         label = { Text("Add new person") },
+                        placeholder = { Text("Friend's name") },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp)
@@ -156,14 +238,14 @@ fun CreateGroupDialog(
                     Spacer(modifier = Modifier.width(8.dp))
                     IconButton(
                         onClick = {
-                            if (newMemberName.isNotBlank()) {
-                                val added = onAddNewMember(newMemberName.trim())
-                                selectedMemberIds[added.id] = true
+                            val cleanName = newMemberName.trim()
+                            if (cleanName.isNotBlank() && !draftNewMembers.contains(cleanName)) {
+                                draftNewMembers.add(cleanName)
                                 newMemberName = ""
                             }
                         }
                     ) {
-                        Icon(imageVector = Icons.Default.Add, contentDescription = "Add Person")
+                        Icon(imageVector = Icons.Default.Add, contentDescription = "Add Person to Draft")
                     }
                 }
 
@@ -172,27 +254,76 @@ fun CreateGroupDialog(
                     Text(
                         text = error,
                         color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium
                     )
                 }
             }
         },
         confirmButton = {
             Button(
+                enabled = !isSubmitting,
+                shape = RoundedCornerShape(10.dp),
                 onClick = {
-                    if (groupName.isBlank()) {
-                        errorMessage = "Please enter a group name"
+                    val cleanGroupName = groupName.trim()
+                    if (cleanGroupName.isBlank()) {
+                        groupNameError = "Please enter a group name"
                         return@Button
                     }
-                    val chosenIds = selectedMemberIds.filter { it.value }.keys.toList()
-                    onConfirm(groupName.trim(), selectedCategory, chosenIds)
+
+                    scope.launch {
+                        isSubmitting = true
+                        // Atomically create any draft new members upon confirmation (UX-09)
+                        val newlyCreatedIds = mutableListOf<String>()
+                        var draftCreationError: String? = null
+
+                        for (name in draftNewMembers) {
+                            val res = onAddNewMember(name)
+                            if (res.isSuccess) {
+                                newlyCreatedIds.add(res.getOrThrow().id)
+                            } else {
+                                draftCreationError = res.exceptionOrNull()?.localizedMessage ?: "Failed to add $name"
+                                break
+                            }
+                        }
+
+                        if (draftCreationError != null) {
+                            errorMessage = draftCreationError
+                            isSubmitting = false
+                            return@launch
+                        }
+
+                        val existingChosenIds = selectedMemberIds.filter { it.value }.keys.toList()
+                        val allMemberIds = (existingChosenIds + newlyCreatedIds).distinct()
+
+                        val result = onConfirm(cleanGroupName, selectedCategory, allMemberIds)
+                        isSubmitting = false
+                        if (result.isSuccess) {
+                            onDismiss()
+                        } else {
+                            errorMessage = result.exceptionOrNull()?.localizedMessage ?: "Failed to create group"
+                        }
+                    }
                 }
             ) {
-                Text("Create Group")
+                if (isSubmitting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        strokeWidth = 2.dp
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Creating...")
+                } else {
+                    Text("Create Group")
+                }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                enabled = !isSubmitting,
+                onClick = onDismiss
+            ) {
                 Text("Cancel")
             }
         }

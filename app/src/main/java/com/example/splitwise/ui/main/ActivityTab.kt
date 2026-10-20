@@ -56,7 +56,7 @@ fun ActivityTab(
     members: List<Member>,
     groups: List<Group>,
     currentUserId: String,
-    onDeleteExpense: (String) -> Unit,
+    onDeleteExpense: (Expense) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val memberMap = members.associateBy { it.id }
@@ -116,7 +116,7 @@ fun ActivityTab(
                                     payer = memberMap[item.expense.paidById],
                                     currentUserId = currentUserId,
                                     groupName = groupMap[item.expense.groupId]?.name,
-                                    onDelete = { onDeleteExpense(item.expense.id) }
+                                    onDelete = { onDeleteExpense(item.expense) }
                                 )
                             }
                         }

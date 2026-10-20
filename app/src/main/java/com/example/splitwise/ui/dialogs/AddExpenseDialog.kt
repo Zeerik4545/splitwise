@@ -1,7 +1,9 @@
 package com.example.splitwise.ui.dialogs
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -10,16 +12,29 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -31,18 +46,29 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.ExpenseCategory
 import com.example.splitwise.data.model.Group
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.model.Split
-import kotlin.math.round
+import com.example.splitwise.domain.financial.CurrencyUtils
+import kotlinx.coroutines.launch
 
+/**
+ * Production-ready Add Expense Dialog featuring:
+ * - Scalable picker controls (UX-06): Replaces unbounded horizontal chips with structured pickers.
+ * - Per-field inline error feedback (UX-07): Highlights specific inputs with supporting text.
+ * - Empty-state validation for groups (UX-08): Prevents recording orphaned multi-user expenses without a group.
+ * - Minor-unit cents precision: Guarantees zero penny loss across all split allocations.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AddExpenseDialog(
@@ -52,7 +78,7 @@ fun AddExpenseDialog(
     preselectedGroupId: String? = null,
     preselectedFriendId: String? = null,
     onDismiss: () -> Unit,
-    onConfirm: (
+    onConfirm: suspend (
         title: String,
         amount: Double,
         paidById: String,
@@ -60,48 +86,77 @@ fun AddExpenseDialog(
         category: ExpenseCategory,
         groupId: String?,
         notes: String
-    ) -> Unit
+    ) -> Result<Expense>
 ) {
+    val scope = rememberCoroutineScope()
+    var isSubmitting by remember { mutableStateOf(false) }
     val friends = members.filter { it.id != currentUserId }
 
     // Mode: 0 = Split with Friend (1-on-1), 1 = Split with Group
-    val initialTab = if (preselectedGroupId != null || friends.isEmpty()) 1 else 0
+    val initialTab = when {
+        preselectedGroupId != null -> 1
+        preselectedFriendId != null -> 0
+        groups.isNotEmpty() -> 1
+        else -> 0
+    }
     var splitModeTab by remember { mutableIntStateOf(initialTab) }
 
+    // Form inputs
     var title by remember { mutableStateOf("") }
+    var titleError by remember { mutableStateOf<String?>(null) }
+
     var amountText by remember { mutableStateOf("") }
+    var amountError by remember { mutableStateOf<String?>(null) }
+
     var selectedCategory by remember { mutableStateOf(ExpenseCategory.FOOD_AND_DRINKS) }
 
     // Friend 1-on-1 mode state
     var selectedFriendId by remember {
         mutableStateOf(preselectedFriendId ?: friends.firstOrNull()?.id ?: "")
     }
+    var friendDropdownExpanded by remember { mutableStateOf(false) }
+    var friendError by remember { mutableStateOf<String?>(null) }
     // 0 = Equal (50/50), 1 = You paid, they owe full, 2 = They paid, you owe full
     var friendSplitOption by remember { mutableIntStateOf(0) }
 
     // Group mode state
     var selectedGroupId by remember { mutableStateOf(preselectedGroupId ?: groups.firstOrNull()?.id) }
+    var groupDropdownExpanded by remember { mutableStateOf(false) }
+    var groupError by remember { mutableStateOf<String?>(null) }
+
     val activeGroup = groups.find { it.id == selectedGroupId }
     val eligibleMembers = remember(selectedGroupId, groups, members) {
         if (activeGroup != null) {
             members.filter { activeGroup.memberIds.contains(it.id) }
         } else {
-            members
+            emptyList()
         }
     }
+
     var paidByIdGroup by remember(eligibleMembers) {
         mutableStateOf(eligibleMembers.find { it.id == currentUserId }?.id ?: eligibleMembers.firstOrNull()?.id ?: currentUserId)
     }
+    var payerDropdownExpanded by remember { mutableStateOf(false) }
+
     val includedMemberIds = remember(eligibleMembers) {
         mutableStateMapOf<String, Boolean>().apply {
             eligibleMembers.forEach { put(it.id, true) }
         }
     }
+    var splitSelectionError by remember { mutableStateOf<String?>(null) }
 
-    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var generalError by remember { mutableStateOf<String?>(null) }
+
+    val canSubmit = when (splitModeTab) {
+        0 -> friends.isNotEmpty() && selectedFriendId.isNotBlank()
+        else -> groups.isNotEmpty() && selectedGroupId != null
+    }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            if (!isSubmitting) onDismiss()
+        },
+        shape = RoundedCornerShape(20.dp),
         title = {
             Text(
                 text = "Add an Expense",
@@ -123,21 +178,62 @@ fun AddExpenseDialog(
                 ) {
                     Tab(
                         selected = splitModeTab == 0,
-                        onClick = { splitModeTab = 0 },
+                        onClick = {
+                            splitModeTab = 0
+                            generalError = null
+                        },
                         text = { Text("With a Friend", fontWeight = FontWeight.SemiBold) }
                     )
                     Tab(
                         selected = splitModeTab == 1,
-                        onClick = { splitModeTab = 1 },
+                        onClick = {
+                            splitModeTab = 1
+                            generalError = null
+                        },
                         text = { Text("With a Group", fontWeight = FontWeight.SemiBold) }
                     )
                 }
 
-                // Description
+                // Description with inline error (UX-07)
                 OutlinedTextField(
                     value = title,
-                    onValueChange = { title = it; errorMessage = null },
-                    label = { Text("Description (e.g. Dinner, Uber, Coffee)") },
+                    onValueChange = {
+                        title = it
+                        titleError = null
+                        generalError = null
+                    },
+                    label = { Text("Description *") },
+                    placeholder = { Text("e.g. Dinner, Uber, Coffee") },
+                    isError = titleError != null,
+                    supportingText = {
+                        if (titleError != null) {
+                            Text(titleError!!, color = MaterialTheme.colorScheme.error)
+                        }
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Amount with inline error (UX-07)
+                OutlinedTextField(
+                    value = amountText,
+                    onValueChange = {
+                        amountText = it
+                        amountError = null
+                        generalError = null
+                    },
+                    label = { Text("Amount ($) *") },
+                    placeholder = { Text("0.00") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    isError = amountError != null,
+                    supportingText = {
+                        if (amountError != null) {
+                            Text(amountError!!, color = MaterialTheme.colorScheme.error)
+                        }
+                    },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp)
@@ -145,27 +241,13 @@ fun AddExpenseDialog(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Amount
-                OutlinedTextField(
-                    value = amountText,
-                    onValueChange = { amountText = it; errorMessage = null },
-                    label = { Text("Amount ($)") },
-                    placeholder = { Text("0.00") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
                 // Category selector
                 Text(
                     text = "Category",
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -184,40 +266,99 @@ fun AddExpenseDialog(
                 if (splitModeTab == 0) {
                     // --- SPLIT WITH FRIEND (1-ON-1) ---
                     if (friends.isEmpty()) {
-                        Text(
-                            text = "No friends found. Please add a friend first from the Balances tab.",
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    } else {
-                        Text(
-                            text = "Choose Friend",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                            ),
+                            shape = RoundedCornerShape(12.dp)
                         ) {
-                            friends.forEach { friend ->
-                                FilterChip(
-                                    selected = selectedFriendId == friend.id,
-                                    onClick = { selectedFriendId = friend.id },
-                                    label = { Text(friend.name) }
+                            Column(modifier = Modifier.padding(14.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Default.Info,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "No Friends Added Yet",
+                                        fontWeight = FontWeight.SemiBold,
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "Add a friend by email from the Friends tab first to split expenses 1-on-1.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
+                    } else {
+                        Text(
+                            text = "Friend to split with *",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
 
-                        val selectedFriend = friends.find { it.id == selectedFriendId } ?: friends.first()
+                        // Scalable friend picker dropdown (UX-06)
+                        val currentSelectedFriend = friends.find { it.id == selectedFriendId } ?: friends.first()
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            OutlinedCard(
+                                onClick = { friendDropdownExpanded = true },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = currentSelectedFriend.name,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Icon(Icons.Default.ArrowDropDown, contentDescription = "Select friend")
+                                }
+                            }
 
-                        Spacer(modifier = Modifier.height(16.dp))
+                            DropdownMenu(
+                                expanded = friendDropdownExpanded,
+                                onDismissRequest = { friendDropdownExpanded = false }
+                            ) {
+                                friends.forEach { friend ->
+                                    DropdownMenuItem(
+                                        text = { Text(friend.name) },
+                                        onClick = {
+                                            selectedFriendId = friend.id
+                                            friendDropdownExpanded = false
+                                            friendError = null
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        if (friendError != null) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = friendError!!,
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
 
                         Text(
-                            text = "How to split with ${selectedFriend.name}?",
-                            style = MaterialTheme.typography.labelLarge,
+                            text = "How to split with ${currentSelectedFriend.name}?",
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold
                         )
                         Spacer(modifier = Modifier.height(6.dp))
@@ -232,197 +373,360 @@ fun AddExpenseDialog(
                             FilterChip(
                                 selected = friendSplitOption == 1,
                                 onClick = { friendSplitOption = 1 },
-                                label = { Text("You paid, ${selectedFriend.name} owes full amount") },
+                                label = { Text("You paid, ${currentSelectedFriend.name} owes full amount") },
                                 modifier = Modifier.fillMaxWidth()
                             )
                             FilterChip(
                                 selected = friendSplitOption == 2,
                                 onClick = { friendSplitOption = 2 },
-                                label = { Text("${selectedFriend.name} paid, you owe full amount") },
+                                label = { Text("${currentSelectedFriend.name} paid, you owe full amount") },
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
                     }
                 } else {
                     // --- SPLIT WITH GROUP ---
-                    if (groups.isNotEmpty()) {
+                    if (groups.isEmpty()) {
+                        // Empty state CTA when no groups exist (UX-08)
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f)
+                            ),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Default.Warning,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "No Groups Found",
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.error,
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "You cannot record a group expense without a group. Please create a group from the Groups tab first, or switch to splitting 1-on-1 with a friend.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.height(10.dp))
+                                OutlinedButton(
+                                    onClick = { splitModeTab = 0 },
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text("Switch to Friend Split")
+                                }
+                            }
+                        }
+                    } else {
+                        // Scalable group selector (UX-06)
                         Text(
-                            text = "Group",
-                            style = MaterialTheme.typography.labelLarge,
+                            text = "Group *",
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            groups.forEach { group ->
-                                FilterChip(
-                                    selected = selectedGroupId == group.id,
-                                    onClick = { selectedGroupId = group.id },
-                                    label = { Text(group.name) }
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        val currentGroupName = activeGroup?.name ?: "Select a group"
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            OutlinedCard(
+                                onClick = { groupDropdownExpanded = true },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = currentGroupName,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Icon(Icons.Default.ArrowDropDown, contentDescription = "Select group")
+                                }
+                            }
+
+                            DropdownMenu(
+                                expanded = groupDropdownExpanded,
+                                onDismissRequest = { groupDropdownExpanded = false }
+                            ) {
+                                groups.forEach { group ->
+                                    DropdownMenuItem(
+                                        text = { Text(group.name) },
+                                        onClick = {
+                                            selectedGroupId = group.id
+                                            groupDropdownExpanded = false
+                                            groupError = null
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        if (groupError != null) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = groupError!!,
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        // Scalable Paid-by selector (UX-06)
+                        Text(
+                            text = "Paid by",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        val payerMember = eligibleMembers.find { it.id == paidByIdGroup }
+                        val payerLabel = if (payerMember?.id == currentUserId) "You" else payerMember?.name ?: "Select payer"
+
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            OutlinedCard(
+                                onClick = { payerDropdownExpanded = true },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = payerLabel,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Icon(Icons.Default.ArrowDropDown, contentDescription = "Select payer")
+                                }
+                            }
+
+                            DropdownMenu(
+                                expanded = payerDropdownExpanded,
+                                onDismissRequest = { payerDropdownExpanded = false }
+                            ) {
+                                eligibleMembers.forEach { member ->
+                                    val label = if (member.id == currentUserId) "${member.name} (You)" else member.name
+                                    DropdownMenuItem(
+                                        text = { Text(label) },
+                                        onClick = {
+                                            paidByIdGroup = member.id
+                                            payerDropdownExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        // Split participants
+                        Text(
+                            text = "Split equally between",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        eligibleMembers.forEach { member ->
+                            val isChecked = includedMemberIds[member.id] ?: true
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = isChecked,
+                                    onCheckedChange = { checked ->
+                                        includedMemberIds[member.id] = checked
+                                        splitSelectionError = null
+                                    }
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (member.id == currentUserId) "${member.name} (You)" else member.name,
+                                    style = MaterialTheme.typography.bodyMedium
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.height(16.dp))
-                    }
 
-                    // Paid By
-                    Text(
-                        text = "Paid by",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        eligibleMembers.forEach { member ->
-                            val label = if (member.id == currentUserId) "You" else member.name
-                            FilterChip(
-                                selected = paidByIdGroup == member.id,
-                                onClick = { paidByIdGroup = member.id },
-                                label = { Text(label) }
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // Split Between
-                    Text(
-                        text = "Split equally between",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    eligibleMembers.forEach { member ->
-                        val isChecked = includedMemberIds[member.id] ?: true
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Checkbox(
-                                checked = isChecked,
-                                onCheckedChange = { checked ->
-                                    includedMemberIds[member.id] = checked
-                                }
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
+                        if (splitSelectionError != null) {
+                            Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = if (member.id == currentUserId) "${member.name} (You)" else member.name,
-                                style = MaterialTheme.typography.bodyMedium
+                                text = splitSelectionError!!,
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall
                             )
                         }
                     }
                 }
 
-                errorMessage?.let { error ->
+                generalError?.let { error ->
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
                         text = error,
                         color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium
                     )
                 }
             }
         },
         confirmButton = {
             Button(
+                enabled = !isSubmitting && canSubmit,
+                shape = RoundedCornerShape(10.dp),
                 onClick = {
+                    val cleanTitle = title.trim()
+                    var hasError = false
+
+                    if (cleanTitle.isBlank()) {
+                        titleError = "Please enter an expense description"
+                        hasError = true
+                    }
+
                     val amount = amountText.toDoubleOrNull()
-                    if (title.isBlank()) {
-                        errorMessage = "Please enter an expense description"
-                        return@Button
+                    if (amount == null || amount <= 0.0 || amount.isNaN() || amount.isInfinite()) {
+                        amountError = "Please enter a valid amount greater than $0.00"
+                        hasError = true
                     }
-                    if (amount == null || amount <= 0.0) {
-                        errorMessage = "Please enter a valid positive amount"
-                        return@Button
-                    }
+
+                    if (hasError || amount == null) return@Button
 
                     if (splitModeTab == 0) {
                         // Friend 1-on-1 split
                         val friend = friends.find { it.id == selectedFriendId }
                         if (friend == null) {
-                            errorMessage = "Please select a friend to split with"
+                            friendError = "Please select a friend to split with"
                             return@Button
                         }
 
                         val (payerId, splits) = when (friendSplitOption) {
                             0 -> {
-                                // 50/50
-                                val half = round((amount / 2.0) * 100.0) / 100.0
-                                val otherHalf = round((amount - half) * 100.0) / 100.0
+                                val shares = CurrencyUtils.splitEquallyDecimal(amount, 2)
                                 currentUserId to listOf(
-                                    Split(currentUserId, half),
-                                    Split(friend.id, otherHalf)
+                                    Split(currentUserId, shares[0]),
+                                    Split(friend.id, shares[1])
                                 )
                             }
                             1 -> {
-                                // You paid, friend owes full amount
                                 currentUserId to listOf(
                                     Split(friend.id, amount)
                                 )
                             }
                             else -> {
-                                // Friend paid, you owe full amount
                                 friend.id to listOf(
                                     Split(currentUserId, amount)
                                 )
                             }
                         }
 
-                        onConfirm(
-                            title.trim(),
-                            amount,
-                            payerId,
-                            splits,
-                            selectedCategory,
-                            null, // null groupId indicates direct friend expense!
-                            ""
-                        )
-                    } else {
-                        // Group split
-                        val selectedSplitMembers = eligibleMembers.filter { includedMemberIds[it.id] == true }
-                        if (selectedSplitMembers.isEmpty()) {
-                            errorMessage = "Select at least one member to split with"
+                        val validation = CurrencyUtils.validateSplits(amount, splits)
+                        if (validation.isFailure) {
+                            generalError = validation.exceptionOrNull()?.message ?: "Invalid expense splits"
                             return@Button
                         }
 
-                        val share = round((amount / selectedSplitMembers.size) * 100.0) / 100.0
-                        val splits = selectedSplitMembers.mapIndexed { index, member ->
-                            val memberShare = if (index == selectedSplitMembers.size - 1) {
-                                round((amount - (share * (selectedSplitMembers.size - 1))) * 100.0) / 100.0
+                        scope.launch {
+                            isSubmitting = true
+                            val result = onConfirm(
+                                cleanTitle,
+                                amount,
+                                payerId,
+                                splits,
+                                selectedCategory,
+                                null,
+                                ""
+                            )
+                            isSubmitting = false
+                            if (result.isSuccess) {
+                                onDismiss()
                             } else {
-                                share
+                                generalError = result.exceptionOrNull()?.localizedMessage ?: "Failed to save expense"
                             }
-                            Split(memberId = member.id, amount = memberShare)
+                        }
+                    } else {
+                        // Group split (UX-08: explicitly block if no group)
+                        if (groups.isEmpty() || selectedGroupId == null) {
+                            groupError = "Please select a group"
+                            return@Button
                         }
 
-                        onConfirm(
-                            title.trim(),
-                            amount,
-                            paidByIdGroup,
-                            splits,
-                            selectedCategory,
-                            selectedGroupId,
-                            ""
-                        )
+                        val selectedSplitMembers = eligibleMembers.filter { includedMemberIds[it.id] == true }
+                        if (selectedSplitMembers.isEmpty()) {
+                            splitSelectionError = "Please select at least one member to split with"
+                            return@Button
+                        }
+
+                        val shares = CurrencyUtils.splitEquallyDecimal(amount, selectedSplitMembers.size)
+                        val splits = selectedSplitMembers.mapIndexed { index, member ->
+                            Split(memberId = member.id, amount = shares[index])
+                        }
+
+                        val validation = CurrencyUtils.validateSplits(amount, splits)
+                        if (validation.isFailure) {
+                            generalError = validation.exceptionOrNull()?.message ?: "Invalid expense splits"
+                            return@Button
+                        }
+
+                        scope.launch {
+                            isSubmitting = true
+                            val result = onConfirm(
+                                cleanTitle,
+                                amount,
+                                paidByIdGroup,
+                                splits,
+                                selectedCategory,
+                                selectedGroupId,
+                                ""
+                            )
+                            isSubmitting = false
+                            if (result.isSuccess) {
+                                onDismiss()
+                            } else {
+                                generalError = result.exceptionOrNull()?.localizedMessage ?: "Failed to save expense"
+                            }
+                        }
                     }
                 }
             ) {
-                Text("Save Expense")
+                if (isSubmitting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        strokeWidth = 2.dp
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Saving...")
+                } else {
+                    Text("Save Expense")
+                }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                enabled = !isSubmitting,
+                onClick = onDismiss
+            ) {
                 Text("Cancel")
             }
         }

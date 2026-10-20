@@ -1,8 +1,262 @@
 rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures:
+//
+// Collection: users
+// Document ID: userId (matches auth.uid for registered users or generated UID for placeholder friends)
+// Fields:
+//   - id: string (required, 1-128 chars, matches document ID)
+//   - name: string (required, 1-100 chars)
+//   - email: string (required, max 100 chars)
+//   - avatarColorHex: number (required, integer/float color representation)
+//   - friendIds: list of strings (required, max 200 items, each item <= 128 chars)
+//   - createdAt: number (optional, timestamp in milliseconds)
+//   - creatorId: string (optional, 1-128 chars, auth UID of user who created placeholder friend)
+//
+// Collection: groups
+// Document ID: groupId (string, 1-128 chars)
+// Fields:
+//   - id: string (required, 1-128 chars, matches document ID)
+//   - name: string (required, 1-100 chars)
+//   - category: string (required, enum: TRIP, HOME, COUPLE, OTHER)
+//   - memberIds: list of strings (required, 1-100 items, each item <= 128 chars)
+//   - createdAt: number (required, timestamp in milliseconds, immutable)
+//
+// Collection: expenses
+// Document ID: expenseId (string, 1-128 chars)
+// Fields:
+//   - id: string (required, 1-128 chars, matches document ID)
+//   - groupId: string (required, max 128 chars, empty string if direct/friend expense)
+//   - title: string (required, 1-100 chars)
+//   - totalAmount: number (required, positive number, max 1,000,000,000)
+//   - paidById: string (required, 1-128 chars)
+//   - splits: list of maps (required, 1-100 items)
+//   - participantIds: list of strings (optional, max 100 items, each item <= 128 chars)
+//   - category: string (required, enum: FOOD_AND_DRINKS, GROCERIES, TRANSPORT, ENTERTAINMENT, RENT_AND_UTILITIES, SHOPPING, OTHER)
+//   - timestamp: number (required, timestamp in milliseconds, immutable)
+//   - notes: string (required, max 1000 chars)
+//
+// Collection: settlements
+// Document ID: settlementId (string, 1-128 chars)
+// Fields:
+//   - id: string (required, 1-128 chars, matches document ID)
+//   - groupId: string (required, max 128 chars, empty string if direct/friend settlement)
+//   - fromMemberId: string (required, 1-128 chars)
+//   - toMemberId: string (required, 1-128 chars)
+//   - participantIds: list of strings (optional, max 20 items, each item <= 128 chars)
+//   - amount: number (required, positive number, max 1,000,000,000)
+//   - timestamp: number (required, timestamp in milliseconds, immutable)
+//
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request is from an authenticated user
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if required fields exist
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    // Check that only allowed fields exist
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    // Ensure specified immutable fields remain unchanged during update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Check if a value is a number (integer or float)
+    function isNumber(val) {
+      return val is int || val is float;
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    // User document validation
+    function isValidUser(data, userId) {
+      return hasRequiredFields(data, ['id', 'name', 'email', 'avatarColorHex', 'friendIds']) &&
+        hasOnlyAllowedFields(data, ['id', 'name', 'email', 'avatarColorHex', 'friendIds', 'createdAt', 'creatorId']) &&
+        data.id is string && data.id == userId && data.id.size() >= 1 && data.id.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.email is string && data.email.size() <= 100 &&
+        isNumber(data.avatarColorHex) &&
+        data.friendIds is list && data.friendIds.size() <= 200 &&
+        (!('createdAt' in data) || isNumber(data.createdAt)) &&
+        (!('creatorId' in data) || (data.creatorId is string && data.creatorId.size() >= 1 && data.creatorId.size() <= 128));
+    }
+
+    function isUserAuthorizedToCreate(userId) {
+      return request.auth.uid == userId ||
+        ('creatorId' in request.resource.data && request.resource.data.creatorId == request.auth.uid);
+    }
+
+    function isUserAuthorizedToUpdate(userId) {
+      return request.auth.uid == userId ||
+        ('creatorId' in resource.data && resource.data.creatorId == request.auth.uid);
+    }
+
+    function isUserAuthorizedToDelete(userId) {
+      return request.auth.uid == userId ||
+        ('creatorId' in resource.data && resource.data.creatorId == request.auth.uid);
+    }
+
+    // Group document validation
+    function isValidGroup(data, groupId) {
+      return hasRequiredFields(data, ['id', 'name', 'category', 'memberIds', 'createdAt']) &&
+        hasOnlyAllowedFields(data, ['id', 'name', 'category', 'memberIds', 'createdAt']) &&
+        data.id is string && data.id == groupId && data.id.size() >= 1 && data.id.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.category is string && data.category in ['TRIP', 'HOME', 'COUPLE', 'OTHER'] &&
+        data.memberIds is list && data.memberIds.size() >= 1 && data.memberIds.size() <= 100 &&
+        isNumber(data.createdAt);
+    }
+
+    // Expense document validation
+    function isValidExpense(data, expenseId) {
+      return hasRequiredFields(data, ['id', 'groupId', 'title', 'totalAmount', 'paidById', 'splits', 'category', 'timestamp', 'notes']) &&
+        hasOnlyAllowedFields(data, ['id', 'groupId', 'title', 'totalAmount', 'paidById', 'splits', 'participantIds', 'category', 'timestamp', 'notes']) &&
+        data.id is string && data.id == expenseId && data.id.size() >= 1 && data.id.size() <= 128 &&
+        data.groupId is string && data.groupId.size() <= 128 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        isNumber(data.totalAmount) && data.totalAmount > 0 && data.totalAmount <= 1000000000 &&
+        data.paidById is string && data.paidById.size() >= 1 && data.paidById.size() <= 128 &&
+        data.splits is list && data.splits.size() >= 1 && data.splits.size() <= 100 &&
+        (!('participantIds' in data) || (data.participantIds is list && data.participantIds.size() <= 100)) &&
+        data.category is string && data.category in ['FOOD_AND_DRINKS', 'GROCERIES', 'TRANSPORT', 'ENTERTAINMENT', 'RENT_AND_UTILITIES', 'SHOPPING', 'OTHER'] &&
+        isNumber(data.timestamp) &&
+        data.notes is string && data.notes.size() <= 1000;
+    }
+
+    function isExpenseParticipant(data) {
+      return ('participantIds' in data && data.participantIds is list && request.auth.uid in data.participantIds) ||
+        ('paidById' in data && request.auth.uid == data.paidById);
+    }
+
+    // Settlement document validation
+    function isValidSettlement(data, settlementId) {
+      return hasRequiredFields(data, ['id', 'groupId', 'fromMemberId', 'toMemberId', 'amount', 'timestamp']) &&
+        hasOnlyAllowedFields(data, ['id', 'groupId', 'fromMemberId', 'toMemberId', 'participantIds', 'amount', 'timestamp']) &&
+        data.id is string && data.id == settlementId && data.id.size() >= 1 && data.id.size() <= 128 &&
+        data.groupId is string && data.groupId.size() <= 128 &&
+        data.fromMemberId is string && data.fromMemberId.size() >= 1 && data.fromMemberId.size() <= 128 &&
+        data.toMemberId is string && data.toMemberId.size() >= 1 && data.toMemberId.size() <= 128 &&
+        (!('participantIds' in data) || (data.participantIds is list && data.participantIds.size() <= 20)) &&
+        isNumber(data.amount) && data.amount > 0 && data.amount <= 1000000000 &&
+        isNumber(data.timestamp);
+    }
+
+    function isSettlementParticipant(data) {
+      return ('participantIds' in data && data.participantIds is list && request.auth.uid in data.participantIds) ||
+        ('fromMemberId' in data && request.auth.uid == data.fromMemberId) ||
+        ('toMemberId' in data && request.auth.uid == data.toMemberId);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // -------------------------------------------------------------
+    // 1. Users Collection
+    // -------------------------------------------------------------
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+
+      allow create: if isAuthenticated() &&
+        isUserAuthorizedToCreate(userId) &&
+        isValidUser(request.resource.data, userId);
+
+      allow update: if isAuthenticated() &&
+        isUserAuthorizedToUpdate(userId) &&
+        isValidUser(request.resource.data, userId) &&
+        areImmutableFieldsUnchanged(['id', 'createdAt', 'creatorId']);
+
+      allow delete: if isAuthenticated() &&
+        isUserAuthorizedToDelete(userId);
+    }
+
+    // -------------------------------------------------------------
+    // 2. Groups Collection
+    // -------------------------------------------------------------
+    match /groups/{groupId} {
+      allow read: if isAuthenticated() &&
+        request.auth.uid in resource.data.memberIds;
+
+      allow create: if isAuthenticated() &&
+        request.auth.uid in request.resource.data.memberIds &&
+        isValidGroup(request.resource.data, groupId);
+
+      allow update: if isAuthenticated() &&
+        request.auth.uid in resource.data.memberIds &&
+        request.auth.uid in request.resource.data.memberIds &&
+        isValidGroup(request.resource.data, groupId) &&
+        areImmutableFieldsUnchanged(['id', 'createdAt']);
+
+      allow delete: if isAuthenticated() &&
+        request.auth.uid in resource.data.memberIds;
+    }
+
+    // -------------------------------------------------------------
+    // 3. Expenses Collection
+    // -------------------------------------------------------------
+    match /expenses/{expenseId} {
+      allow read: if isAuthenticated() &&
+        isExpenseParticipant(resource.data);
+
+      allow create: if isAuthenticated() &&
+        isExpenseParticipant(request.resource.data) &&
+        isValidExpense(request.resource.data, expenseId);
+
+      allow update: if isAuthenticated() &&
+        isExpenseParticipant(resource.data) &&
+        isValidExpense(request.resource.data, expenseId) &&
+        areImmutableFieldsUnchanged(['id', 'timestamp']);
+
+      allow delete: if isAuthenticated() &&
+        isExpenseParticipant(resource.data);
+    }
+
+    // -------------------------------------------------------------
+    // 4. Settlements Collection
+    // -------------------------------------------------------------
+    match /settlements/{settlementId} {
+      allow read: if isAuthenticated() &&
+        isSettlementParticipant(resource.data);
+
+      allow create: if isAuthenticated() &&
+        isSettlementParticipant(request.resource.data) &&
+        isValidSettlement(request.resource.data, settlementId);
+
+      allow update: if isAuthenticated() &&
+        isSettlementParticipant(resource.data) &&
+        isValidSettlement(request.resource.data, settlementId) &&
+        areImmutableFieldsUnchanged(['id', 'timestamp']);
+
+      allow delete: if isAuthenticated() &&
+        isSettlementParticipant(resource.data);
+    }
+
+    // -------------------------------------------------------------
+    // 5. Default Deny Catch-all
+    // -------------------------------------------------------------
     match /{document=**} {
-      allow read, write: if true;
+      allow read, write: if false;
     }
   }
 }

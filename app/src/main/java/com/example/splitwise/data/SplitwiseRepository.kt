@@ -8,12 +8,13 @@ import com.example.splitwise.data.model.GroupCategory
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.model.Settlement
 import com.example.splitwise.data.model.Split
+import com.example.splitwise.domain.financial.CurrencyUtils
+import com.example.splitwise.domain.ledger.LedgerCalculator
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
 import kotlin.math.abs
-import kotlin.math.min
 import kotlin.math.round
 
 sealed class AddFriendResult {
@@ -24,23 +25,31 @@ sealed class AddFriendResult {
     data class Error(val message: String) : AddFriendResult()
 }
 
-interface SplitwiseRepository {
+sealed class AuthResult {
+    data class Success(val member: Member) : AuthResult()
+    data class Error(val message: String) : AuthResult()
+}
+
+/** Identity/session operations. Kept separate from ledger access so auth can evolve independently. */
+interface AuthenticationRepository {
+    val currentUser: StateFlow<Member?>
+
+    suspend fun signUp(name: String, email: String, password: String): AuthResult
+    suspend fun signIn(email: String, password: String): AuthResult
+    fun signOut()
+}
+
+/** Shared-ledger reads, writes, and queries. */
+interface LedgerRepository {
     val members: StateFlow<List<Member>>
     val groups: StateFlow<List<Group>>
     val expenses: StateFlow<List<Expense>>
     val settlements: StateFlow<List<Settlement>>
 
-    val currentUser: StateFlow<Member?>
-
-    fun signUp(name: String, email: String): Member
-    fun signIn(email: String): Boolean
-    fun signOut()
-    fun switchUser(memberId: String): Boolean
-
-    fun addGroup(name: String, category: GroupCategory, memberIds: List<String>): Group
-    fun addMember(name: String, email: String = ""): Member
-    fun addFriendByEmail(email: String, nameIfNew: String = ""): AddFriendResult
-    fun addExpense(
+    suspend fun addGroup(name: String, category: GroupCategory, memberIds: List<String>): Result<Group>
+    suspend fun addMember(name: String, email: String = ""): Result<Member>
+    suspend fun addFriendByEmail(email: String, nameIfNew: String = ""): AddFriendResult
+    suspend fun addExpense(
         title: String,
         amount: Double,
         paidById: String,
@@ -48,9 +57,9 @@ interface SplitwiseRepository {
         category: ExpenseCategory,
         groupId: String? = null,
         notes: String = ""
-    ): Expense
-    fun deleteExpense(expenseId: String)
-    fun addSettlement(fromMemberId: String, toMemberId: String, amount: Double, groupId: String? = null): Settlement
+    ): Result<Expense>
+    suspend fun deleteExpense(expenseId: String): Result<Unit>
+    suspend fun addSettlement(fromMemberId: String, toMemberId: String, amount: Double, groupId: String? = null): Result<Settlement>
 
     fun getMember(id: String): Member?
     fun getGroup(id: String): Group?
@@ -61,7 +70,19 @@ interface SplitwiseRepository {
     fun getSharedSettlementsWithFriend(friendId: String): List<Settlement>
 }
 
+/**
+ * Compatibility facade for the current single-backend implementation.
+ *
+ * Presentation code depends on the focused parent contracts; the facade lets one implementation
+ * provide both until authentication and ledger storage are split into separate adapters.
+ */
+interface SplitwiseRepository : AuthenticationRepository, LedgerRepository {
+    fun close() = Unit
+}
+
 class DefaultSplitwiseRepository : SplitwiseRepository {
+
+    private val ledgerCalculator = LedgerCalculator()
 
     private val userMe = Member(
         id = "user_me",
@@ -230,27 +251,51 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
     private val _currentUser = MutableStateFlow<Member?>(userMe)
     override val currentUser: StateFlow<Member?> = _currentUser.asStateFlow()
 
-    override fun signUp(name: String, email: String): Member {
+    override suspend fun signUp(name: String, email: String, password: String): AuthResult {
+        val cleanName = name.trim()
+        val cleanEmail = email.trim().lowercase()
+        if (cleanName.isBlank()) {
+            return AuthResult.Error("Please enter your name")
+        }
+        if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
+            return AuthResult.Error("Please enter a valid email address")
+        }
+        if (password.length < 6) {
+            return AuthResult.Error("Password must be at least 6 characters")
+        }
+        val existing = _members.value.find { it.email.lowercase() == cleanEmail }
+        if (existing != null) {
+            return AuthResult.Error("An account with this email already exists")
+        }
+
         val colors = listOf(0xFF009688, 0xFF4CAF50, 0xFF00BCD4, 0xFF673AB7, 0xFFE91E63, 0xFFFF5722, 0xFF3F51B5)
         val newMember = Member(
             id = "user_" + UUID.randomUUID().toString().take(8),
-            name = name,
-            email = email,
+            name = cleanName,
+            email = cleanEmail,
             avatarColorHex = colors.random(),
             isCurrentUser = true
         )
         _members.value = _members.value + newMember
         _currentUser.value = newMember
-        return newMember
+        return AuthResult.Success(newMember)
     }
 
-    override fun signIn(email: String): Boolean {
-        val existing = _members.value.find { it.email.equals(email.trim(), ignoreCase = true) }
+    override suspend fun signIn(email: String, password: String): AuthResult {
+        val cleanEmail = email.trim().lowercase()
+        if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
+            return AuthResult.Error("Please enter a valid email address")
+        }
+        if (password.length < 6) {
+            return AuthResult.Error("Password must be at least 6 characters")
+        }
+        val existing = _members.value.find { it.email.equals(cleanEmail, ignoreCase = true) }
         return if (existing != null) {
-            _currentUser.value = existing.copy(isCurrentUser = true)
-            true
+            val updated = existing.copy(isCurrentUser = true)
+            _currentUser.value = updated
+            AuthResult.Success(updated)
         } else {
-            false
+            AuthResult.Error("No account found with this email")
         }
     }
 
@@ -258,17 +303,11 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         _currentUser.value = null
     }
 
-    override fun switchUser(memberId: String): Boolean {
-        val found = _members.value.find { it.id == memberId }
-        return if (found != null) {
-            _currentUser.value = found.copy(isCurrentUser = true)
-            true
-        } else {
-            false
-        }
-    }
-
-    override fun addGroup(name: String, category: GroupCategory, memberIds: List<String>): Group {
+    override suspend fun addGroup(
+        name: String,
+        category: GroupCategory,
+        memberIds: List<String>
+    ): Result<Group> = runCatching {
         val currentId = _currentUser.value?.id
         val allMemberIds = if (currentId != null) {
             (memberIds + currentId).distinct()
@@ -282,22 +321,30 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
             memberIds = allMemberIds
         )
         _groups.value = listOf(newGroup) + _groups.value
-        return newGroup
+        newGroup
     }
 
-    override fun addMember(name: String, email: String): Member {
+    override suspend fun addMember(name: String, email: String): Result<Member> = runCatching {
+        val current = _currentUser.value
+        val cleanEmail = email.trim().lowercase()
         val colors = listOf(0xFF009688, 0xFF4CAF50, 0xFF00BCD4, 0xFF673AB7, 0xFFE91E63, 0xFFFF5722)
         val newMember = Member(
             id = "user_" + UUID.randomUUID().toString().take(8),
-            name = name,
-            email = email,
-            avatarColorHex = colors.random()
+            name = name.trim(),
+            email = cleanEmail,
+            avatarColorHex = colors.random(),
+            friendIds = if (current != null) listOf(current.id) else emptyList()
         )
         _members.value = _members.value + newMember
-        return newMember
+        if (current != null) {
+            val updated = current.copy(friendIds = (current.friendIds + newMember.id).distinct())
+            _currentUser.value = updated
+            _members.value = _members.value.map { if (it.id == current.id) updated else it }
+        }
+        newMember
     }
 
-    override fun addFriendByEmail(email: String, nameIfNew: String): AddFriendResult {
+    override suspend fun addFriendByEmail(email: String, nameIfNew: String): AddFriendResult {
         val current = _currentUser.value ?: return AddFriendResult.Error("No user logged in")
         val cleanEmail = email.trim().lowercase()
         if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
@@ -340,7 +387,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         }
     }
 
-    override fun addExpense(
+    override suspend fun addExpense(
         title: String,
         amount: Double,
         paidById: String,
@@ -348,12 +395,16 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         category: ExpenseCategory,
         groupId: String?,
         notes: String
-    ): Expense {
+    ): Result<Expense> = runCatching {
+        val validation = CurrencyUtils.validateSplits(amount, splits)
+        require(validation.isSuccess) { validation.exceptionOrNull()?.message ?: "Invalid expense splits" }
+        require(title.isNotBlank()) { "Expense title cannot be blank" }
+
         val newExpense = Expense(
             id = "exp_" + UUID.randomUUID().toString().take(8),
             groupId = groupId,
-            title = title,
-            totalAmount = round(amount * 100.0) / 100.0,
+            title = title.trim(),
+            totalAmount = CurrencyUtils.toDecimal(CurrencyUtils.toCents(amount)),
             paidById = paidById,
             splits = splits,
             category = category,
@@ -361,29 +412,32 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
             notes = notes
         )
         _expenses.value = listOf(newExpense) + _expenses.value
-        return newExpense
+        newExpense
     }
 
-    override fun deleteExpense(expenseId: String) {
+    override suspend fun deleteExpense(expenseId: String): Result<Unit> = runCatching {
         _expenses.value = _expenses.value.filterNot { it.id == expenseId }
     }
 
-    override fun addSettlement(
+    override suspend fun addSettlement(
         fromMemberId: String,
         toMemberId: String,
         amount: Double,
         groupId: String?
-    ): Settlement {
+    ): Result<Settlement> = runCatching {
+        require(amount > 0.0 && !amount.isNaN() && !amount.isInfinite()) { "Settlement amount must be greater than zero" }
+        require(fromMemberId != toMemberId) { "Cannot settle up with oneself" }
+
         val newSettlement = Settlement(
             id = "settle_" + UUID.randomUUID().toString().take(8),
             groupId = groupId,
             fromMemberId = fromMemberId,
             toMemberId = toMemberId,
-            amount = round(amount * 100.0) / 100.0,
+            amount = CurrencyUtils.toDecimal(CurrencyUtils.toCents(amount)),
             timestamp = System.currentTimeMillis()
         )
         _settlements.value = listOf(newSettlement) + _settlements.value
-        return newSettlement
+        newSettlement
     }
 
     override fun getMember(id: String): Member? {
@@ -395,94 +449,21 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
     }
 
     override fun calculateBalances(groupId: String?): Map<String, Double> {
-        val balances = mutableMapOf<String, Double>()
-        _members.value.forEach { balances[it.id] = 0.0 }
-
-        val filteredExpenses = if (groupId != null) {
-            _expenses.value.filter { it.groupId == groupId }
-        } else {
-            _expenses.value
-        }
-
-        for (expense in filteredExpenses) {
-            val payerCurrent = balances.getOrDefault(expense.paidById, 0.0)
-            balances[expense.paidById] = payerCurrent + expense.totalAmount
-
-            for (split in expense.splits) {
-                val current = balances.getOrDefault(split.memberId, 0.0)
-                balances[split.memberId] = current - split.amount
-            }
-        }
-
-        val filteredSettlements = if (groupId != null) {
-            _settlements.value.filter { it.groupId == groupId }
-        } else {
-            _settlements.value
-        }
-
-        for (settlement in filteredSettlements) {
-            val fromBalance = balances.getOrDefault(settlement.fromMemberId, 0.0)
-            balances[settlement.fromMemberId] = fromBalance + settlement.amount
-
-            val toBalance = balances.getOrDefault(settlement.toMemberId, 0.0)
-            balances[settlement.toMemberId] = toBalance - settlement.amount
-        }
-
-        return balances.mapValues { round(it.value * 100.0) / 100.0 }
+        return ledgerCalculator.calculateBalances(
+            memberIds = _members.value.map { it.id },
+            expenses = _expenses.value,
+            settlements = _settlements.value,
+            groupId = groupId
+        )
     }
 
     override fun calculateSimplifiedDebts(groupId: String?): List<Debt> {
-        val balances = calculateBalances(groupId)
-
-        data class BalanceItem(val memberId: String, var amount: Double)
-
-        val debtors = mutableListOf<BalanceItem>()
-        val creditors = mutableListOf<BalanceItem>()
-
-        for ((memberId, net) in balances) {
-            if (net < -0.01) {
-                debtors.add(BalanceItem(memberId, -net))
-            } else if (net > 0.01) {
-                creditors.add(BalanceItem(memberId, net))
-            }
-        }
-
-        debtors.sortByDescending { it.amount }
-        creditors.sortByDescending { it.amount }
-
-        val simplifiedDebts = mutableListOf<Debt>()
-
-        var debtorIndex = 0
-        var creditorIndex = 0
-
-        while (debtorIndex < debtors.size && creditorIndex < creditors.size) {
-            val debtor = debtors[debtorIndex]
-            val creditor = creditors[creditorIndex]
-
-            val settleAmount = min(debtor.amount, creditor.amount)
-            if (settleAmount > 0.01) {
-                simplifiedDebts.add(
-                    Debt(
-                        fromMemberId = debtor.memberId,
-                        toMemberId = creditor.memberId,
-                        amount = round(settleAmount * 100.0) / 100.0,
-                        groupId = groupId
-                    )
-                )
-            }
-
-            debtor.amount -= settleAmount
-            creditor.amount -= settleAmount
-
-            if (debtor.amount < 0.01) {
-                debtorIndex++
-            }
-            if (creditor.amount < 0.01) {
-                creditorIndex++
-            }
-        }
-
-        return simplifiedDebts
+        return ledgerCalculator.calculateSimplifiedDebts(
+            memberIds = _members.value.map { it.id },
+            expenses = _expenses.value,
+            settlements = _settlements.value,
+            groupId = groupId
+        )
     }
 
     override fun getSharedExpensesWithFriend(friendId: String): List<Expense> {
@@ -503,27 +484,11 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
 
     override fun getFriendDirectBalance(friendId: String): Double {
         val currentUserId = _currentUser.value?.id ?: return 0.0
-        var balance = 0.0
-
-        for (expense in _expenses.value) {
-            val userSplit = expense.splits.find { it.memberId == currentUserId }?.amount ?: 0.0
-            val friendSplit = expense.splits.find { it.memberId == friendId }?.amount ?: 0.0
-
-            if (expense.paidById == currentUserId && friendSplit > 0.0) {
-                balance += friendSplit
-            } else if (expense.paidById == friendId && userSplit > 0.0) {
-                balance -= userSplit
-            }
-        }
-
-        for (s in _settlements.value) {
-            if (s.fromMemberId == friendId && s.toMemberId == currentUserId) {
-                balance -= s.amount
-            } else if (s.fromMemberId == currentUserId && s.toMemberId == friendId) {
-                balance += s.amount
-            }
-        }
-
-        return round(balance * 100.0) / 100.0
+        return ledgerCalculator.calculateDirectBalance(
+            currentUserId = currentUserId,
+            friendId = friendId,
+            expenses = _expenses.value,
+            settlements = _settlements.value
+        )
     }
 }

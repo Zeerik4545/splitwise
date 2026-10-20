@@ -2,6 +2,8 @@ package com.example.splitwise.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.splitwise.data.AuthenticationRepository
+import com.example.splitwise.data.LedgerRepository
 import com.example.splitwise.data.SplitwiseRepository
 import com.example.splitwise.data.model.Debt
 import com.example.splitwise.data.model.Expense
@@ -11,6 +13,8 @@ import com.example.splitwise.data.model.GroupCategory
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.model.Settlement
 import com.example.splitwise.data.model.Split
+import com.example.splitwise.domain.financial.CurrencyUtils
+import com.example.splitwise.domain.ledger.LedgerCalculator
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -58,8 +62,15 @@ private data class RepoState(
 )
 
 class SplitwiseViewModel(
-    private val repository: SplitwiseRepository
+    private val authenticationRepository: AuthenticationRepository,
+    private val ledgerRepository: LedgerRepository,
+    private val ledgerCalculator: LedgerCalculator = LedgerCalculator()
 ) : ViewModel() {
+
+    constructor(
+        repository: SplitwiseRepository,
+        ledgerCalculator: LedgerCalculator = LedgerCalculator()
+    ) : this(repository, repository, ledgerCalculator)
 
     private val _selectedGroupId = MutableStateFlow<String?>(null)
     val selectedGroupId: StateFlow<String?> = _selectedGroupId
@@ -68,11 +79,11 @@ class SplitwiseViewModel(
     val selectedFriendId: StateFlow<String?> = _selectedFriendId
 
     private val repoState = combine(
-        repository.currentUser,
-        repository.members,
-        repository.groups,
-        repository.expenses,
-        repository.settlements
+        authenticationRepository.currentUser,
+        ledgerRepository.members,
+        ledgerRepository.groups,
+        ledgerRepository.expenses,
+        ledgerRepository.settlements
     ) { currentUser, members, groups, expenses, settlements ->
         RepoState(currentUser, members, groups, expenses, settlements)
     }
@@ -98,15 +109,21 @@ class SplitwiseViewModel(
 
             val groupUiModels = userGroups.map { group ->
                 val groupExpenses = repo.expenses.filter { it.groupId == group.id }
+                val groupSettlements = repo.settlements.filter { it.groupId == group.id }
                 val totalSpend = groupExpenses.sumOf { it.totalAmount }
-                val balances = repository.calculateBalances(group.id)
+                val balances = ledgerCalculator.calculateBalances(
+                    memberIds = group.memberIds,
+                    expenses = groupExpenses,
+                    settlements = groupSettlements,
+                    groupId = group.id
+                )
                 val userBal = balances[currentUserId] ?: 0.0
 
                 GroupUiModel(
                     group = group,
                     members = group.memberIds.mapNotNull { memberMap[it] },
                     userBalance = userBal,
-                    totalSpend = round(totalSpend * 100.0) / 100.0
+                    totalSpend = CurrencyUtils.toDecimal(groupExpenses.sumOf { CurrencyUtils.toCents(it.totalAmount) })
                 )
             }
 
@@ -126,7 +143,12 @@ class SplitwiseViewModel(
                 memberMap[friendId]?.let { friend ->
                     FriendUiModel(
                         member = friend,
-                        balanceWithUser = repository.getFriendDirectBalance(friend.id)
+                        balanceWithUser = ledgerCalculator.calculateDirectBalance(
+                            currentUserId = currentUserId,
+                            friendId = friend.id,
+                            expenses = repo.expenses,
+                            settlements = repo.settlements
+                        )
                     )
                 }
             }
@@ -149,19 +171,28 @@ class SplitwiseViewModel(
             val allowedMemberIds = (friendIdsSet + userGroups.flatMap { it.memberIds } + currentUserId).distinct()
             val visibleMembers = allowedMemberIds.mapNotNull { memberMap[it] }
 
-            val allBalances = repository.calculateBalances(null)
+            val allBalances = ledgerCalculator.calculateBalances(
+                memberIds = allowedMemberIds,
+                expenses = userExpenses,
+                settlements = userSettlements
+            )
             val userNetBalance = allBalances[currentUserId] ?: 0.0
-            val simplifiedDebts = repository.calculateSimplifiedDebts(null)
+            val simplifiedDebts = ledgerCalculator.calculateSimplifiedDebts(
+                memberIds = allowedMemberIds,
+                expenses = userExpenses,
+                settlements = userSettlements
+            )
                 .filter { it.fromMemberId == currentUserId || it.toMemberId == currentUserId }
 
-            var totalYouAreOwed = 0.0
-            var totalYouOwe = 0.0
+            var totalYouAreOwedCents = 0L
+            var totalYouOweCents = 0L
 
             for (debt in simplifiedDebts) {
+                val debtCents = CurrencyUtils.toCents(debt.amount)
                 if (debt.toMemberId == currentUserId) {
-                    totalYouAreOwed += debt.amount
+                    totalYouAreOwedCents += debtCents
                 } else if (debt.fromMemberId == currentUserId) {
-                    totalYouOwe += debt.amount
+                    totalYouOweCents += debtCents
                 }
             }
 
@@ -174,9 +205,9 @@ class SplitwiseViewModel(
                 allSettlements = userSettlements,
                 overallDebts = simplifiedDebts,
                 summary = UserSummary(
-                    netBalance = round(userNetBalance * 100.0) / 100.0,
-                    totalYouAreOwed = round(totalYouAreOwed * 100.0) / 100.0,
-                    totalYouOwe = round(totalYouOwe * 100.0) / 100.0
+                    netBalance = userNetBalance,
+                    totalYouAreOwed = CurrencyUtils.toDecimal(totalYouAreOwedCents),
+                    totalYouOwe = CurrencyUtils.toDecimal(totalYouOweCents)
                 ),
                 selectedGroupId = selectedGroupId,
                 selectedFriendId = selectedFriendId
@@ -185,31 +216,21 @@ class SplitwiseViewModel(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
-        initialValue = SplitwiseUiState(currentUser = repository.currentUser.value)
+        initialValue = SplitwiseUiState(currentUser = authenticationRepository.currentUser.value)
     )
 
-    fun signUp(name: String, email: String): Member {
-        return repository.signUp(name, email)
+    suspend fun signUp(name: String, email: String, password: String): com.example.splitwise.data.AuthResult {
+        return authenticationRepository.signUp(name, email, password)
     }
 
-    fun signIn(email: String): Boolean {
-        return repository.signIn(email)
-    }
-
-    fun addFriendByEmail(email: String, nameIfNew: String = ""): com.example.splitwise.data.AddFriendResult {
-        return repository.addFriendByEmail(email, nameIfNew)
+    suspend fun signIn(email: String, password: String): com.example.splitwise.data.AuthResult {
+        return authenticationRepository.signIn(email, password)
     }
 
     fun signOut() {
         _selectedGroupId.value = null
         _selectedFriendId.value = null
-        repository.signOut()
-    }
-
-    fun switchUser(memberId: String): Boolean {
-        _selectedGroupId.value = null
-        _selectedFriendId.value = null
-        return repository.switchUser(memberId)
+        authenticationRepository.signOut()
     }
 
     fun selectGroup(groupId: String?) {
@@ -220,15 +241,15 @@ class SplitwiseViewModel(
         _selectedFriendId.value = friendId
     }
 
-    fun addGroup(name: String, category: GroupCategory, memberIds: List<String>): Group {
-        return repository.addGroup(name, category, memberIds)
+    suspend fun addGroup(name: String, category: GroupCategory, memberIds: List<String>): Result<Group> {
+        return ledgerRepository.addGroup(name, category, memberIds)
     }
 
-    fun addMember(name: String, email: String = ""): Member {
-        return repository.addMember(name, email)
+    suspend fun addMember(name: String, email: String = ""): Result<Member> {
+        return ledgerRepository.addMember(name, email)
     }
 
-    fun addExpense(
+    suspend fun addExpense(
         title: String,
         amount: Double,
         paidById: String,
@@ -236,35 +257,57 @@ class SplitwiseViewModel(
         category: ExpenseCategory,
         groupId: String? = null,
         notes: String = ""
-    ): Expense {
-        return repository.addExpense(title, amount, paidById, splits, category, groupId, notes)
+    ): Result<Expense> {
+        return ledgerRepository.addExpense(title, amount, paidById, splits, category, groupId, notes)
     }
 
-    fun deleteExpense(expenseId: String) {
-        repository.deleteExpense(expenseId)
+    suspend fun deleteExpense(expenseId: String): Result<Unit> {
+        return ledgerRepository.deleteExpense(expenseId)
     }
 
-    fun settleUp(fromMemberId: String, toMemberId: String, amount: Double, groupId: String? = null) {
-        repository.addSettlement(fromMemberId, toMemberId, amount, groupId)
+    suspend fun settleUp(fromMemberId: String, toMemberId: String, amount: Double, groupId: String? = null): Result<Settlement> {
+        return ledgerRepository.addSettlement(fromMemberId, toMemberId, amount, groupId)
+    }
+
+    suspend fun addFriendByEmail(email: String, nameIfNew: String = ""): com.example.splitwise.data.AddFriendResult {
+        return ledgerRepository.addFriendByEmail(email, nameIfNew)
     }
 
     fun getGroupBalances(groupId: String): Map<String, Double> {
-        return repository.calculateBalances(groupId)
+        val group = ledgerRepository.groups.value.firstOrNull { it.id == groupId } ?: return emptyMap()
+        return ledgerCalculator.calculateBalances(
+            memberIds = group.memberIds,
+            expenses = ledgerRepository.expenses.value.filter { it.groupId == groupId },
+            settlements = ledgerRepository.settlements.value.filter { it.groupId == groupId },
+            groupId = groupId
+        )
     }
 
     fun getGroupDebts(groupId: String): List<Debt> {
-        return repository.calculateSimplifiedDebts(groupId)
+        val group = ledgerRepository.groups.value.firstOrNull { it.id == groupId } ?: return emptyList()
+        return ledgerCalculator.calculateSimplifiedDebts(
+            memberIds = group.memberIds,
+            expenses = ledgerRepository.expenses.value.filter { it.groupId == groupId },
+            settlements = ledgerRepository.settlements.value.filter { it.groupId == groupId },
+            groupId = groupId
+        )
     }
 
     fun getSharedExpensesWithFriend(friendId: String): List<Expense> {
-        return repository.getSharedExpensesWithFriend(friendId)
+        return ledgerRepository.getSharedExpensesWithFriend(friendId)
     }
 
     fun getSharedSettlementsWithFriend(friendId: String): List<Settlement> {
-        return repository.getSharedSettlementsWithFriend(friendId)
+        return ledgerRepository.getSharedSettlementsWithFriend(friendId)
     }
 
     fun getFriendBalance(friendId: String): Double {
-        return repository.getFriendDirectBalance(friendId)
+        val currentUserId = authenticationRepository.currentUser.value?.id ?: return 0.0
+        return ledgerCalculator.calculateDirectBalance(
+            currentUserId = currentUserId,
+            friendId = friendId,
+            expenses = ledgerRepository.expenses.value,
+            settlements = ledgerRepository.settlements.value
+        )
     }
 }

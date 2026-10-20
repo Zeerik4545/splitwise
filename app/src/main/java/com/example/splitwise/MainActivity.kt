@@ -14,9 +14,14 @@ class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
 
+    val repository = (application as SplitwiseApp).container.splitwiseRepository
     enableEdgeToEdge()
     setContent {
-      SplitwiseTheme { Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { MainNavigation() } }
+      SplitwiseTheme {
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+          MainNavigation(repository = repository)
+        }
+      }
     }
   }
 }

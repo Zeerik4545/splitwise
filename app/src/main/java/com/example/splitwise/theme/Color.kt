@@ -2,52 +2,86 @@ package com.example.splitwise.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Splitwise Signature Colors
-val SplitwiseTeal = Color(0xFF1CC29F)
-val SplitwiseTealDark = Color(0xFF0E8A70)
-val SplitwiseTealLight = Color(0xFFE0F7F4)
+/**
+ * Azure Ledger brand palette.
+ *
+ * Android uses deep tonal layering rather than literal iOS-style glass. Keep the vivid blues for
+ * high-emphasis actions and hero surfaces, and use the ice/neutral roles for dense financial data.
+ */
+val InkNavy = Color(0xFF071A33)
+val InkNavySoft = Color(0xFF102A50)
+val AzurePrimary = Color(0xFF155EEF)
+val AzureBright = Color(0xFF2D8CFF)
+val AzureDeep = Color(0xFF0B45B5)
+val SkyAccent = Color(0xFF55C2FF)
+val IceBlue = Color(0xFFF3F8FF)
+val MistBlue = Color(0xFFD9E9FF)
 
-val SplitwiseOrange = Color(0xFFFF652F)
-val SplitwiseOrangeLight = Color(0xFFFFF0EB)
+// Compatibility aliases while call sites migrate from the prototype palette.
+val SplitwiseTeal = AzurePrimary
+val SplitwiseTealDark = AzureDeep
+val SplitwiseTealLight = MistBlue
 
-val OwedGreen = Color(0xFF1B8754)
-val OwedGreenContainer = Color(0xFFE8F5E9)
+// Financial semantics. Always pair these colors with explicit owe/owed copy or a sign.
+val OwedGreen = Color(0xFF087A55)
+val OwedGreenContainer = Color(0xFFD8F8E9)
+val OwedGreenOnDark = Color(0xFF74E2B4)
+val OwesOrange = Color(0xFFB52D35)
+val OwesOrangeContainer = Color(0xFFFFDAD9)
+val OwesOrangeOnDark = Color(0xFFFFB4AB)
 
-val OwesOrange = Color(0xFFE53935)
-val OwesOrangeContainer = Color(0xFFFFEBEE)
+// Kept for older component references.
+val SplitwiseOrange = OwesOrange
+val SplitwiseOrangeLight = OwesOrangeContainer
 
-// Material 3 Theme Palettes
-val PrimaryLight = Color(0xFF006A58)
-val OnPrimaryLight = Color(0xFFFFFFFF)
-val PrimaryContainerLight = Color(0xFF8CF4DA)
-val OnPrimaryContainerLight = Color(0xFF002019)
+// Material 3 light roles.
+val PrimaryLight = AzurePrimary
+val OnPrimaryLight = Color.White
+val PrimaryContainerLight = MistBlue
+val OnPrimaryContainerLight = Color(0xFF001A41)
+val SecondaryLight = Color(0xFF465D83)
+val OnSecondaryLight = Color.White
+val SecondaryContainerLight = Color(0xFFD8E3FF)
+val OnSecondaryContainerLight = Color(0xFF001A41)
+val TertiaryLight = Color(0xFF006783)
+val OnTertiaryLight = Color.White
+val TertiaryContainerLight = Color(0xFFBCE9FF)
+val OnTertiaryContainerLight = Color(0xFF001F2A)
+val BackgroundLight = Color(0xFFF7F9FF)
+val OnBackgroundLight = InkNavy
+val SurfaceLight = Color(0xFFFBFCFF)
+val OnSurfaceLight = InkNavy
+val SurfaceVariantLight = Color(0xFFE0E5EF)
+val OnSurfaceVariantLight = Color(0xFF424753)
+val OutlineLight = Color(0xFF737984)
+val OutlineVariantLight = Color(0xFFC3C9D4)
+val ErrorLight = Color(0xFFBA1A1A)
+val OnErrorLight = Color.White
+val ErrorContainerLight = Color(0xFFFFDAD6)
+val OnErrorContainerLight = Color(0xFF410002)
 
-val SecondaryLight = Color(0xFF4A635D)
-val OnSecondaryLight = Color(0xFFFFFFFF)
-val SecondaryContainerLight = Color(0xFFCCE8DF)
-val OnSecondaryContainerLight = Color(0xFF06201B)
-
-val BackgroundLight = Color(0xFFFBFDFB)
-val OnBackgroundLight = Color(0xFF191C1B)
-val SurfaceLight = Color(0xFFFBFDFB)
-val OnSurfaceLight = Color(0xFF191C1B)
-val SurfaceVariantLight = Color(0xFFDBE5E0)
-val OnSurfaceVariantLight = Color(0xFF3F4946)
-
-// Dark Theme
-val PrimaryDark = Color(0xFF6ED8BE)
-val OnPrimaryDark = Color(0xFF00382E)
-val PrimaryContainerDark = Color(0xFF005142)
-val OnPrimaryContainerDark = Color(0xFF8CF4DA)
-
-val SecondaryDark = Color(0xFFB1CCC4)
-val OnSecondaryDark = Color(0xFF1C352F)
-val SecondaryContainerDark = Color(0xFF334B45)
-val OnSecondaryContainerDark = Color(0xFFCCE8DF)
-
-val BackgroundDark = Color(0xFF111413)
-val OnBackgroundDark = Color(0xFFE1E3E0)
-val SurfaceDark = Color(0xFF111413)
-val OnSurfaceDark = Color(0xFFE1E3E0)
-val SurfaceVariantDark = Color(0xFF3F4946)
-val OnSurfaceVariantDark = Color(0xFFBFC9C4)
+// Material 3 dark roles.
+val PrimaryDark = Color(0xFFADC6FF)
+val OnPrimaryDark = Color(0xFF002E68)
+val PrimaryContainerDark = Color(0xFF004493)
+val OnPrimaryContainerDark = Color(0xFFD8E3FF)
+val SecondaryDark = Color(0xFFB0C6EB)
+val OnSecondaryDark = Color(0xFF18304F)
+val SecondaryContainerDark = Color(0xFF304766)
+val OnSecondaryContainerDark = Color(0xFFD8E3FF)
+val TertiaryDark = Color(0xFF61D3FF)
+val OnTertiaryDark = Color(0xFF003546)
+val TertiaryContainerDark = Color(0xFF004D64)
+val OnTertiaryContainerDark = Color(0xFFBCE9FF)
+val BackgroundDark = Color(0xFF08111F)
+val OnBackgroundDark = Color(0xFFE3E8F2)
+val SurfaceDark = Color(0xFF0D1625)
+val OnSurfaceDark = Color(0xFFE3E8F2)
+val SurfaceVariantDark = Color(0xFF424753)
+val OnSurfaceVariantDark = Color(0xFFC3C9D4)
+val OutlineDark = Color(0xFF8D929E)
+val OutlineVariantDark = Color(0xFF424753)
+val ErrorDark = Color(0xFFFFB4AB)
+val OnErrorDark = Color(0xFF690005)
+val ErrorContainerDark = Color(0xFF93000A)
+val OnErrorContainerDark = Color(0xFFFFDAD6)
