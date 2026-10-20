@@ -28,14 +28,32 @@ sealed class AddFriendResult {
 sealed class AuthResult {
     data class Success(val member: Member) : AuthResult()
     data class Error(val message: String) : AuthResult()
+    /** User backed out of an interactive flow (e.g. closed the Google account picker). Show nothing. */
+    object Cancelled : AuthResult()
+}
+
+/** Drives the top-level gate: launch screen → auth flow → verify email → app. */
+sealed interface SessionState {
+    /** Firebase is still restoring the persisted session; never render signed-out UI yet. */
+    object Restoring : SessionState
+    object SignedOut : SessionState
+    data class SignedIn(val member: Member, val isEmailVerified: Boolean) : SessionState
 }
 
 /** Identity/session operations. Kept separate from ledger access so auth can evolve independently. */
 interface AuthenticationRepository {
     val currentUser: StateFlow<Member?>
+    val sessionState: StateFlow<SessionState>
 
+    /** Creates the account and sends a verification email. */
     suspend fun signUp(name: String, email: String, password: String): AuthResult
     suspend fun signIn(email: String, password: String): AuthResult
+    /** Exchanges a Google ID token (from Credential Manager) for a Firebase session. */
+    suspend fun signInWithGoogle(idToken: String): AuthResult
+    suspend fun sendPasswordReset(email: String): Result<Unit>
+    suspend fun resendVerificationEmail(): Result<Unit>
+    /** Reloads the Firebase user; returns the fresh verified flag and updates [sessionState]. */
+    suspend fun refreshEmailVerification(): Result<Boolean>
     fun signOut()
 }
 
@@ -250,6 +268,16 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
 
     private val _currentUser = MutableStateFlow<Member?>(userMe)
     override val currentUser: StateFlow<Member?> = _currentUser.asStateFlow()
+
+    // M1 scaffold: real derivation from _currentUser is implemented by the auth-data agent.
+    override val sessionState: StateFlow<SessionState> =
+        MutableStateFlow<SessionState>(SessionState.SignedIn(userMe, isEmailVerified = true)).asStateFlow()
+
+    // M1 scaffold: implemented by the auth-data agent.
+    override suspend fun signInWithGoogle(idToken: String): AuthResult = TODO("M1 auth-data")
+    override suspend fun sendPasswordReset(email: String): Result<Unit> = TODO("M1 auth-data")
+    override suspend fun resendVerificationEmail(): Result<Unit> = TODO("M1 auth-data")
+    override suspend fun refreshEmailVerification(): Result<Boolean> = TODO("M1 auth-data")
 
     override suspend fun signUp(name: String, email: String, password: String): AuthResult {
         val cleanName = name.trim()

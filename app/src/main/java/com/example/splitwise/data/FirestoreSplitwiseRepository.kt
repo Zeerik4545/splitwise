@@ -50,6 +50,16 @@ class FirestoreSplitwiseRepository(
     private val _currentUser = MutableStateFlow<Member?>(null)
     override val currentUser: StateFlow<Member?> = _currentUser.asStateFlow()
 
+    // M1 scaffold: driven by the auth state listener once the auth-data agent implements it.
+    private val _sessionState = MutableStateFlow<SessionState>(SessionState.Restoring)
+    override val sessionState: StateFlow<SessionState> = _sessionState.asStateFlow()
+
+    // M1 scaffold: implemented by the auth-data agent.
+    override suspend fun signInWithGoogle(idToken: String): AuthResult = TODO("M1 auth-data")
+    override suspend fun sendPasswordReset(email: String): Result<Unit> = TODO("M1 auth-data")
+    override suspend fun resendVerificationEmail(): Result<Unit> = TODO("M1 auth-data")
+    override suspend fun refreshEmailVerification(): Result<Boolean> = TODO("M1 auth-data")
+
     private var membersListener: ListenerRegistration? = null
     private var groupsListener: ListenerRegistration? = null
     private var expensesListener: ListenerRegistration? = null

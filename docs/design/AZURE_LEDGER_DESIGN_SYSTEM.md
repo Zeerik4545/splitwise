@@ -1,9 +1,9 @@
 # Azure Ledger Design System
 
-Status: adopted for the Android app  
+Status: not approved — pending new direction from team lead  
 Applies to: color, typography, shape, imagery, Compose component styling, and future iOS direction
 
-This document defines the visual system. Product behavior, new screens, features, use cases, and target edge-case handling are defined in the [revamp specification](../revamp/README.md).
+This document defines the visual system. Product behavior, new screens, features, use cases, and target edge-case handling are defined in the [plan](../PLAN.md).
 
 ## Taste statement
 

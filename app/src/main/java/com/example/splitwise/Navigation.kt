@@ -8,11 +8,15 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.splitwise.data.SplitwiseRepository
+import com.example.splitwise.data.auth.GoogleIdTokenProvider
 import com.example.splitwise.ui.SplitwiseViewModel
 import com.example.splitwise.ui.main.MainScreen
 
 @Composable
-fun MainNavigation(repository: SplitwiseRepository) {
+fun MainNavigation(
+  repository: SplitwiseRepository,
+  googleIdTokenProvider: GoogleIdTokenProvider,
+) {
   val backStack = rememberNavBackStack(Main)
 
   NavDisplay(

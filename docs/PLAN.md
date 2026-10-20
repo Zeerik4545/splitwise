@@ -1,0 +1,286 @@
+# Splitwise Android: Product & Engineering Plan
+
+Status: single source of truth, replacing `revamp/`, `architecture/` and `product-audit/` (all three are still in git history at `75f0642`)
+Last updated: 2026-10-20
+
+**Visual design is on hold.** The team lead has not approved the Azure Ledger direction ([`design/AZURE_LEDGER_DESIGN_SYSTEM.md`](design/AZURE_LEDGER_DESIGN_SYSTEM.md)). Until a new direction lands, screens use plain Material 3 defaults, and no milestone waits on visual polish.
+
+---
+
+## 1. Product
+
+> A trustworthy shared-money ledger: record, understand, and settle everyday expenses without accounting knowledge.
+
+Four promises drive every decision:
+
+1. **Capture it quickly.** A common equal-split expense takes under 45 seconds.
+2. **Explain every number.** Every balance traces back to the expenses, shares, settlements and corrections behind it.
+3. **Never fake success.** Pending, offline, failed and completed operations look different.
+4. **Protect the relationship.** Corrections are recoverable, and shared history is permissioned and auditable.
+
+### Scope
+
+| In (private beta) | Later (public beta) | Out (not this repo / not v1) |
+|---|---|---|
+| Email/password + Google sign-in, verification, reset | Notifications + deep links | Holding or moving money, wallets, lending |
+| Member-scoped Firestore rules with denial tests | Receipt attachments | Automatic FX conversion |
+| Minor-unit money with currency; equal/exact/percent/shares splits | Statements / CSV export | OCR that silently creates records |
+| Groups, people, guests, invitations | Account data export + deletion | Social feed, gamification, AI advice |
+| Expense composer, detail, edit history, soft delete + undo | Group roles, archive, leave | iOS / web clients |
+| Settle up, settlement detail, reversal | Recurring expenses, comments, custom categories, insights (only with evidence) | |
+| Activity with search, filters, pagination | | |
+| Loading / offline / pending / failed / retry states | | |
+| Accessible, localizable UI | | |
+
+### Policy decisions (settled)
+
+| Topic | Policy |
+|---|---|
+| Money | Integer minor units plus ISO 4217 currency. Never binary floating point. |
+| Group currency | Chosen at creation; locked after the first financial event. |
+| Mixed currency | Separate balances per currency; never summed or converted silently. |
+| Rounding | Leftover minor units go to participants in stable order (already implemented in `CurrencyUtils.splitEqually`). Shown before save. |
+| Overpayment | Blocked in settle-up. |
+| Expense edits | The creator (later: also group admin) may correct. Each revision keeps actor, reason and timestamp. |
+| Deletion | Soft delete, 30-second undo, audit event retained. |
+| Guests | Group-scoped participants, never fake user accounts. Claiming one needs a verified email plus explicit consent. |
+| Member removal | Blocked while the member's group balance is non-zero. |
+| Group deletion | Archive first; permanent delete is owner-only and needs zero balances. |
+| Settlement correction | A linked reversal event; history is never rewritten. |
+| Auth providers | **Email/password and Google.** |
+| Analytics | Outcome classes only: no names, emails, titles, notes, amounts or tokens. |
+
+---
+
+## 2. Architecture
+
+**Modular monolith, one app module, manual DI** (ADR-001, accepted). There isn't enough team or domain size yet to justify extra Gradle modules or Hilt.
+
+```text
+MainActivity → AppContainer (composition root) → Navigation → ViewModels
+                     │ creates                                  │ depend on
+                     ▼                                          ▼
+              Firebase adapters ── implement ──►  repository contracts  ◄── fakes (tests)
+                                                        │
+                                                 pure domain (money, ledger)
+```
+
+Rules:
+
+- Composables never construct Firebase, repositories or service locators.
+- Domain code (`domain/`) depends only on Kotlin. No Android, no Firebase, no global state.
+- Firebase adapters hold no UI state; Firestore DTOs are mapped to domain models at the adapter edge.
+- Identity comes from `FirebaseAuth.currentUser.uid`, never from local IDs or UI state.
+- Every write is a `suspend` function returning a typed result.
+- Tests inject fakes. Production Firebase is only used in explicit emulator tests.
+
+Target packages (create them as each milestone needs them, not ahead of time):
+
+```text
+com.example.splitwise
+├── di/            composition root
+├── domain/        auth, money, ledger, group policies, repository contracts
+├── data/firebase/ adapters + DTO mapping, split by identity / groups / expenses / settlements
+├── data/fake/     deterministic fakes for tests and previews
+├── ui/<feature>/  auth, overview, groups, expense, settlement, activity, account
+└── theme/
+```
+
+---
+
+## 3. Where we are
+
+Verified on the `Medium_Phone` emulator and in unit tests (former audit milestones M1–M7):
+
+| Done | Evidence | Caveat carried forward |
+|---|---|---|
+| Real Firebase email/password auth, password toggle, typed auth errors, mock bypasses removed | `AuthScreenTest` 7/7 | No Google sign-in, email verification, reset or launch/session screen yet |
+| Firestore rules with participant isolation; scoped `whereArrayContains` queries | `FirestoreSecurityRulesTest` 5/5 (emulator) | Rules key on `participantIds` / `memberIds` only; no roles yet |
+| Integer-cent split math, zero-sum `LedgerCalculator` | `CurrencyUtilsTest`, `LedgerCalculatorTest` | Model fields are still `Double`; no currency field; no `Money` type |
+| Suspend `Result<T>` writes, in-flight spinners, dialogs stay open on failure | `SplitwiseRepositoryTest`, `MainScreenViewModelTest` | No idempotency keys, no transactions, no offline/pending state |
+| Delete confirmation + Undo snackbar | `MainScreenTest` | Hard delete, and Undo re-creates the expense with a new ID and timestamp |
+| Context-scoped settle-up with balance preview and overpayment warning | `MainScreenTest` | Warns but doesn't block; dialog rather than composer + review |
+| Inline field errors, dropdown pickers, local group drafts, empty-group guard | `MainScreenTest` 7/7 | Dropdowns aren't searchable; drafts are lost on rotation |
+
+Still structurally wrong, and fixed by the milestones below rather than patched:
+
+- Navigation is selected-ID conditionals inside `MainScreen`, not real routes.
+- Forms are dense dialogs, not full-screen resumable composers.
+- `FirestoreSplitwiseRepository` is 650 lines covering all concerns.
+- About 130 hard-coded strings and `$` / `Locale.US` formatting.
+- Unknown-email friends become real `users` documents instead of invitations.
+
+---
+
+## 4. Roadmap (fresh start)
+
+Milestones run in order. Each one ships behind its own tests and meets the [definition of done](#6-definition-of-done) before the next starts. UI uses stock Material 3 until the new design direction arrives, then gets restyled in place.
+
+### M1: Identity: sign in, sign up, Google ⬅ **next**
+
+| Scope | Acceptance |
+|---|---|
+| Launch/session screen | Never flashes signed-out or empty UI while auth restores. A valid cached session opens offline. A deleted or disabled account clears the session and explains why. |
+| Sign in / Create account as separate routes | Field-attached, announced errors. Wrong password never authenticates. Duplicate email offers sign in or reset and never mutates the existing account. |
+| **Sign in with Google** (Credential Manager → `GoogleAuthProvider` → Firebase) | Works for first-time and returning users. On first sign-in, creates `users/{uid}` from the Google profile. Cancel returns quietly; no error shown. |
+| Same email on both providers | Signing in with Google on an existing email/password account links to the same UID with no duplicate profile. The behaviour on unverified-password accounts is documented. |
+| Email verification + password reset | Resend has a cooldown. Expired links explain themselves. Unverified users can't reach shared data. |
+| Sign out | Clears listeners and cached user data. |
+
+**Console setup (owner: you):** see [GOOGLE_SIGN_IN_SETUP.md](GOOGLE_SIGN_IN_SETUP.md). Summary: The current `app/google-services.json` has an empty `oauth_client` list.
+1. Enable the Google provider in Firebase Console → Authentication.
+2. Add the debug (and later release) SHA-1 to the Android app in project settings.
+3. Download `google-services.json` again; it must contain a `client_type: 3` (web) client ID.
+
+Tests: an auth ViewModel unit test with a fake auth contract; Compose tests for both routes. Google sign-in is checked manually on the emulator (Credential Manager can't be driven from instrumented tests).
+
+### M2: App shell & navigation
+
+- Real Navigation routes: Overview, Groups & People, Activity, Account, plus detail routes with stable IDs and restoration.
+- A shared state template for every screen: loading, empty, offline-with-cache, offline-no-cache, failed + retry, permission lost.
+- Strings in resources from day one; one locale-aware money/date formatter.
+
+### M3: Ledger foundation
+
+- A `Money(minorUnits: Long, currency)` domain type that replaces every `Double`.
+- Split engine for equal, exact, percentage and shares. Results sum exactly, and the remainder is shown in a preview.
+- Writes carry a client-generated idempotency key; multi-document changes use batches or transactions.
+- Split the Firebase adapter into identity / groups / expenses / settlements, with versioned DTO mappers.
+- Rules extended for roles, soft-delete fields and revision docs, with the emulator allow/deny matrix extended to match.
+- Decide whether to reset prototype data or migrate it (see [open decisions](#7-open-decisions)).
+
+### M4: Groups & people
+
+- Group composer: name, currency, category, members, guests and email invitations, committed atomically. Cancel leaves nothing behind.
+- Invitations are separate from accounts. An unknown email becomes an invitation, not a user document.
+- Groups & People hub with search; group detail; person detail; searchable pickers everywhere.
+
+### M5: Expenses
+
+- Full-screen composer: context, description + amount, payer, participants + split method, date, category, notes, then review.
+- Expense detail: a "how this affects balances" section, participant shares, and a revision timeline.
+- Edit with a before/after preview and a reason; stale edits are rejected as conflicts.
+- Soft delete from the detail overflow menu (not a row icon), with a 30-second undo that restores the same logical event.
+
+### M6: Settlements
+
+- Starts from a specific debt. Amount defaults to the outstanding debt and can't exceed it. Review before save. "Record payment" wording.
+- Settlement detail and linked reversal.
+
+### M7: Activity & search
+
+- Date-grouped timeline over all event types, with filters (type, group/person, currency, date range), text search over authorized metadata, and cursor pagination.
+- Reversed and deleted records show their status instead of disappearing.
+
+### M8: Offline & sync
+
+- Cached reads labelled with last-sync time. Queued writes show as pending and keep their idempotency key across restarts.
+- Server rejection restores a repairable draft. Conflicts offer "reapply" or "discard".
+- Drafts survive process death.
+
+### M9: Account & privacy
+
+- Profile edit, default currency, theme, language, active sessions, password change / re-auth.
+- Privacy copy that matches actual rules and storage.
+
+### M10: Beta gate
+
+Runs as a final certification pass; the per-milestone DoD should already have covered most of it.
+- Five-task usability test with 5–8 people: at least 80% unassisted completion.
+- TalkBack, 200% font, RTL, dark theme and smallest-width audit with zero blockers.
+- Crash, ANR, startup and frame baselines on a mid-tier device.
+
+Public beta (after M10): notifications + deep links, receipts, statements/export, account export/deletion, group roles/archive/leave.
+
+---
+
+## 5. Validation rules (target behaviour)
+
+Validation runs in four layers: UI (guidance), domain (invariants), backend transaction (authorization, versioning, atomicity), and storage rules (reject malformed or unauthorized access). **A UI check is never a security boundary.**
+
+### Money
+
+- Positive, finite totals within a documented maximum, at the currency's scale. Locale-aware parsing that rejects ambiguous separators.
+- Shares are non-negative, unique per participant, and sum exactly to the total in minor units.
+- Percentages total exactly 100%. Shares need at least one positive weight.
+- Unlike currencies are never combined, settled against each other, or aggregated.
+
+### Identity
+
+- Wrong, empty or weak password: typed error, no authentication, credentials never logged.
+- Duplicate signup returns `EmailAlreadyInUse`. Emails are canonicalized once.
+- Google cancel is silent; a Google account without an email is rejected with a message.
+- Token expiry mid-edit keeps the draft, re-authenticates, then resumes.
+- Disabled or deleted account revokes the session and clears the sensitive cache.
+
+### Groups, people, guests
+
+- Names: trimmed, length-limited, safe with RTL and emoji. Duplicate names are allowed but visually distinguished.
+- Every active group has an owner and at least one other participant.
+- Inviting yourself is rejected. Duplicate invites show the existing state. Adding the same person on two devices is idempotent.
+- No member removal while they have a balance. The last owner can't leave.
+
+### Expenses
+
+- Requires a context (group or person). Payer and participants must belong to it; no duplicates, no empty participant list.
+- The payer may be excluded from the split; review makes this visible.
+- Reasonable backdating is allowed. The user-selected date is stored separately from server creation time.
+- Double submit creates one event. A stale edit is a conflict, never last-write-wins.
+
+### Settlements
+
+- Payer and recipient must differ and belong to the context. The amount is positive and no more than the outstanding debt.
+- A second reversal is rejected. Debt simplification is deterministic and traceable to the original events.
+
+### Sync & privacy
+
+- A listener or query failure shows a typed error with retry, never an empty list.
+- Malformed documents are reported by ID, not silently dropped.
+- History shows a stored name snapshot for deleted members, never "Someone".
+- Unauthenticated or unrelated access is denied. Former members can't read future data.
+- Analytics and crash reports exclude personal and financial content.
+
+---
+
+## 6. Definition of done
+
+Every milestone, every feature:
+
+- Acceptance criteria and all error states implemented.
+- Domain validation plus a server rule for every write; an emulator denial test for every new rule.
+- Unit tests for domain logic, a Compose test for the main path, and the failure path tested.
+- Loading / empty / offline / failed states present.
+- Strings in resources. TalkBack labels name the object and action ("Delete Dinner expense"). 48dp targets. No clipping at 200% font.
+- This document's status updated.
+
+---
+
+## 7. Open decisions
+
+| Decision | Owner | Needed before |
+|---|---|---|
+| New UI direction / design system | Team lead | Restyle pass (doesn't block M1–M3 logic) |
+| Reset prototype Firestore data or migrate it | Product + eng | M3 |
+| Initial currencies and locales | Product | M3 |
+| History access after a member leaves | Product | M4 rules |
+| Retention / purge window for soft deletes | Product + eng | M5 |
+| Group admin permissions | Product | M5 edit rules |
+| Minimum Android version / device class (currently minSdk 24) | Eng | M10 baselines |
+
+---
+
+## 8. Removed in the merge
+
+Dropped or folded in, so nobody plans against them again:
+
+| Removed | Why |
+|---|---|
+| Audit file:line evidence and the "release HOLD" verdict | Describes the pre-M1 prototype; the P0s have since been closed (§3). |
+| The separate audit delivery order and remediation milestones M8–M10 | Duplicated the revamp roadmap; replaced by §4. M8 "expense detail dialog" is superseded by the full-screen composer and detail in M5. |
+| Two validation documents (current gaps vs. target) | Merged into the target-only rules in §5. |
+| Five ID schemes (MF-, UX-, F-, UC-, S-) | Milestones plus acceptance tables cover the same ground. |
+| iOS / Liquid Glass direction | No iOS client in this repo. |
+| Azure illustration backlog and generation prompts | Waiting on the new design direction. |
+| Web performance budgets (LCP/INP/CLS) | Don't apply to a native Android app; Android baselines are in M10. |
+| North-star metric, staged rollout percentages, research track | Revisit at the beta gate; nothing to measure yet. |
+| Polishing the existing dialogs (Milestone 8 work in progress) | Those screens are being replaced. |
