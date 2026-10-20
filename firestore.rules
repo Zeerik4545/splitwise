@@ -216,8 +216,13 @@ service cloud.firestore {
     // 3. Expenses Collection
     // -------------------------------------------------------------
     match /expenses/{expenseId} {
-      allow read: if isAuthenticated() &&
+      allow get: if isAuthenticated() &&
         isExpenseParticipant(resource.data);
+
+      // Queries must be provable from their constraints: the app lists with
+      // whereArrayContains("participantIds", uid), which this rule matches exactly.
+      allow list: if isAuthenticated() &&
+        request.auth.uid in resource.data.participantIds;
 
       allow create: if isAuthenticated() &&
         isExpenseParticipant(request.resource.data) &&
@@ -236,8 +241,13 @@ service cloud.firestore {
     // 4. Settlements Collection
     // -------------------------------------------------------------
     match /settlements/{settlementId} {
-      allow read: if isAuthenticated() &&
+      allow get: if isAuthenticated() &&
         isSettlementParticipant(resource.data);
+
+      // Queries must be provable from their constraints: the app lists with
+      // whereArrayContains("participantIds", uid), which this rule matches exactly.
+      allow list: if isAuthenticated() &&
+        request.auth.uid in resource.data.participantIds;
 
       allow create: if isAuthenticated() &&
         isSettlementParticipant(request.resource.data) &&

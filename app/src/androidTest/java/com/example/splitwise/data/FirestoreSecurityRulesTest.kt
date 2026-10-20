@@ -1,11 +1,15 @@
 package com.example.splitwise.data
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.runBlocking
+import com.google.android.gms.tasks.Task
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -19,6 +23,7 @@ class FirestoreSecurityRulesTest {
 
     private lateinit var auth: FirebaseAuth
     private lateinit var firestore: FirebaseFirestore
+    private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
 
     @Before
     fun setUp() {
@@ -34,10 +39,20 @@ class FirestoreSecurityRulesTest {
 
     @Test
     fun unauthenticatedAccess_isDenied() = runBlocking {
-        auth.signOut()
-
+        // A separate, never-signed-in Firebase app: the shared instance's write stream carries state from
+        // earlier tests' sign-in/sign-out, which made this rejection flaky under load.
+        val app = FirebaseApp.getApps(context).firstOrNull { it.name == "unauthenticated" }
+            ?: FirebaseApp.initializeApp(context, FirebaseApp.getInstance().options, "unauthenticated")
+        val anonFirestore = FirebaseFirestore.getInstance(app)
         try {
-            firestore.collection("groups").document("unauth_group").set(
+            anonFirestore.useEmulator("10.0.2.2", 8080)
+        } catch (_: IllegalStateException) {
+            // Already configured in this process
+        }
+
+        // Timeout so a wedged emulator fails this test instead of hanging the whole run.
+        try {
+            anonFirestore.collection("groups").document("unauth_group").set(
                 mapOf(
                     "id" to "unauth_group",
                     "name" to "Hacker Group",
@@ -45,7 +60,7 @@ class FirestoreSecurityRulesTest {
                     "memberIds" to listOf("anon"),
                     "createdAt" to System.currentTimeMillis()
                 )
-            ).await()
+            ).awaitWithin()
             fail("Expected PERMISSION_DENIED for unauthenticated write")
         } catch (e: FirebaseFirestoreException) {
             assertEquals(FirebaseFirestoreException.Code.PERMISSION_DENIED, e.code)
@@ -182,6 +197,10 @@ class FirestoreSecurityRulesTest {
         val readA = firestore.collection("expenses").document(expenseId).get().await()
         assertTrue(readA.exists())
 
+        // User A lists with the app's realtime query (whereArrayContains) -> Success, includes the expense
+        val listA = firestore.collection("expenses").whereArrayContains("participantIds", uidA).get().await()
+        assertTrue(listA.documents.any { it.id == expenseId })
+
         // Sign up User C (outsider)
         val emailC = "user_c_${UUID.randomUUID().toString().take(6)}@test.com"
         auth.createUserWithEmailAndPassword(emailC, "pass123456").await()
@@ -194,6 +213,19 @@ class FirestoreSecurityRulesTest {
             assertEquals(FirebaseFirestoreException.Code.PERMISSION_DENIED, e.code)
         }
 
+        // User C lists with their own scoped query -> allowed, but never sees A's expense
+        val uidC = auth.currentUser!!.uid
+        val listC = firestore.collection("expenses").whereArrayContains("participantIds", uidC).get().await()
+        assertTrue(listC.documents.none { it.id == expenseId })
+
+        // User C lists the whole collection -> Fails with PERMISSION_DENIED
+        try {
+            firestore.collection("expenses").get().await()
+            fail("Expected PERMISSION_DENIED for unscoped expense list")
+        } catch (e: FirebaseFirestoreException) {
+            assertEquals(FirebaseFirestoreException.Code.PERMISSION_DENIED, e.code)
+        }
+
         // User C deletes -> Fails with PERMISSION_DENIED
         try {
             firestore.collection("expenses").document(expenseId).delete().await()
@@ -202,4 +234,6 @@ class FirestoreSecurityRulesTest {
             assertEquals(FirebaseFirestoreException.Code.PERMISSION_DENIED, e.code)
         }
     }
+
+    private suspend fun <T> Task<T>.awaitWithin(ms: Long = 15_000): T = withTimeout(ms) { await() }
 }

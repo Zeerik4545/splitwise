@@ -13,9 +13,9 @@ Each developer machine has its own debug keystore. Run `./gradlew signingReport`
 
 ## Steps
 
-1. **Enable the provider.** Firebase Console → Authentication → Sign-in method → **Google** → Enable. Set a project support email, then Save.
+1. **Enable the provider.** Firebase Console → Authentication → Sign-in method → **Google** → Enable. Set a project support email, then Save. PPublic facing name project-53410438047
 2. **Register fingerprints.** Firebase Console → Project settings → Your apps → Android `com.example.splitwise` → **Add fingerprint**. Add the SHA-1 and SHA-256 above. Do the same later for the release / Play App Signing keys.
-3. **OAuth consent screen.** Google Cloud Console (same project) → APIs & Services → OAuth consent screen. Set the app name and support email. While it's in *Testing*, add the Google accounts that will sign in as test users.
+3. **OAuth consent screen.** Google Cloud Console (same project) → Google Auth Platform → Branding / Audience. Set the app name and support email. **Done (2026-10-20): External, In production.** Sign-In with Google only requests the non-sensitive `openid`/`email`/`profile` scopes, so any Google account can sign in. No test-user list or verification review is needed, and the 100-user cap doesn't apply. (In *Testing* mode, only listed test users could sign in.)
 4. **Download the config again.** Project settings → download `google-services.json` → replace `app/google-services.json`.
    - Check: the file's `oauth_client` list must now contain an entry with `"client_type": 3` (the web client). The app reads it as `R.string.default_web_client_id`.
    - Quick check: `grep -c '"client_type": 3' app/google-services.json` should print `1` or more.
