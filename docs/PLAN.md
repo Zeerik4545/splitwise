@@ -165,6 +165,14 @@ Status (2026-10-20, on `main`): **done.** Unit tests: 101. Device tests: 71 (inc
 
 ### M4: Groups & people
 
+Status (2026-10-20, on `main`): **done.**
+- Guests, email invitations (group and friend), atomic group + invite creation, invitee join, owner remove, member leave. Leave and remove are blocked while a balance is open, and the owner can't leave.
+- Every group member can see the whole group ledger. Full-screen group composer, member management, a Groups & People hub with search and invitations, searchable pickers. Overview settle-up now records the group.
+- Fixed during integration: group ledger listeners were permanently dropped right after creating or joining a group; leaving briefly showed "No access" and could lose its result.
+- Tests: 136 unit tests and 98 device tests pass.
+- **The production rules deploy for M4 is pending.**
+- Deferred: claiming a guest when that person joins (UC-11); roles beyond owner/member; archive/delete group.
+
 - Group composer: name, currency, category, members, guests and email invitations, committed atomically. Cancel leaves nothing behind.
 - Invitations are separate from accounts. An unknown email becomes an invitation, not a user document.
 - Groups & People hub with search; group detail; person detail; searchable pickers everywhere.
