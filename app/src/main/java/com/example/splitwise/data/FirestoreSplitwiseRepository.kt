@@ -49,6 +49,7 @@ class FirestoreSplitwiseRepository(
     override val members: StateFlow<List<Member>> = usersSource.members
     override val groups: StateFlow<List<Group>> = groupsSource.groups
     override val expenses: StateFlow<List<Expense>> = expensesSource.expenses
+    override val deletedExpenses: StateFlow<List<Expense>> = expensesSource.deletedExpenses // M7
     override val settlements: StateFlow<List<Settlement>> = settlementsSource.settlements
     override val invitations: StateFlow<List<Invitation>> = invitationsSource.invitations
 

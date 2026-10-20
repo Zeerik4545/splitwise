@@ -197,6 +197,8 @@ Status (2026-10-21, on `main`): **done.**
 
 ### M7: Activity & search
 
+Status (2026-10-21, branch `worktree-agent-a2a0c52e3efa2e963`): **code complete; device tests not yet run.** `ActivityEvent` model in `domain/activity`, Activity screen in `ui/activity`, global search in `ui/search`, `LedgerRepository.deletedExpenses`. Paging windows the in-memory list (backend cursors deferred). Reversal status plugs in once M6's `reversalOf` lands (see `ActivityEvent.SettlementRecorded`).
+
 - Date-grouped timeline over all event types, with filters (type, group/person, currency, date range), text search over authorized metadata, and cursor pagination.
 - Reversed and deleted records show their status instead of disappearing.
 

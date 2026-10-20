@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -44,6 +46,9 @@ import com.example.splitwise.GroupsAndPeople
 import com.example.splitwise.NewGroup
 import com.example.splitwise.Overview
 import com.example.splitwise.PersonDetail
+import com.example.splitwise.Search
+import com.example.splitwise.ui.activity.ActivityScreen
+import com.example.splitwise.ui.search.SearchScreen
 import com.example.splitwise.R
 import com.example.splitwise.data.SyncState
 import com.example.splitwise.data.model.Member
@@ -148,6 +153,7 @@ private fun ShellNavDisplay(
 ) {
     val retry = viewModel::retrySync
     val newGroup = { nav.push(NewGroup) }
+    val openSearch = { nav.push(Search) } // M7
     val openExpense: (com.example.splitwise.data.model.Expense) -> Unit = { nav.push(ExpenseDetail(it.id)) }
     // The group vanishes from local data as soon as the leave is written; show progress (not
     // "no access") on its detail screen until the leave returns and we navigate back.
@@ -157,7 +163,7 @@ private fun ShellNavDisplay(
     val resources = LocalResources.current
     val provider = entryProvider<NavKey> {
         entry<Overview> {
-            TopLevelScaffold(R.string.nav_overview) {
+            TopLevelScaffold(R.string.nav_overview, onSearch = openSearch) {
                 OverviewScreen(
                     uiState = uiState,
                     currentUserId = currentUser.id,
@@ -171,7 +177,7 @@ private fun ShellNavDisplay(
             }
         }
         entry<GroupsAndPeople> {
-            TopLevelScaffold(R.string.nav_groups_people) {
+            TopLevelScaffold(R.string.nav_groups_people, onSearch = openSearch) {
                 GroupsAndPeopleScreen(
                     uiState = uiState,
                     syncState = syncState,
@@ -200,25 +206,26 @@ private fun ShellNavDisplay(
         }
         entry<Activity> {
             TopLevelScaffold(R.string.nav_activity) {
-                SyncStateContainer(
+                // ---- M7 ----
+                ActivityScreen(
+                    uiState = uiState,
                     syncState = syncState,
-                    isEmpty = uiState.allExpenses.isEmpty() && uiState.allSettlements.isEmpty(),
                     onRetry = retry,
-                    empty = {
-                        ActivityEmptyState(onAddExpense = { nav.push(ExpenseComposer()) })
-                    },
-                ) {
-                    ActivityTab(
-                        expenses = uiState.allExpenses,
-                        settlements = uiState.allSettlements,
-                        members = uiState.displayMembers,
-                        groups = uiState.groups.map { it.group },
-                        currentUserId = currentUser.id,
-                        onExpenseClick = openExpense,
-                    )
-                }
+                    onExpenseClick = openExpense,
+                    onAddExpense = { nav.push(ExpenseComposer()) },
+                )
             }
         }
+        entry<Search> {
+            SearchScreen(
+                uiState = uiState,
+                onBack = nav::goBack,
+                onGroupClick = { nav.push(GroupDetail(it)) },
+                onPersonClick = { nav.push(PersonDetail(it)) },
+                onExpenseClick = openExpense,
+            )
+        }
+        // ---- end M7 ----
         entry<Account> {
             TopLevelScaffold(R.string.nav_account) {
                 AccountScreen(member = currentUser, onSignOut = viewModel::signOut)
@@ -346,8 +353,21 @@ private fun ShellNavDisplay(
 /** Top bar for a bottom-bar destination; detail screens bring their own bar with a back button. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TopLevelScaffold(@StringRes title: Int, content: @Composable () -> Unit) {
-    Scaffold(topBar = { TopAppBar(title = { Text(stringResource(title)) }) }) { padding ->
+private fun TopLevelScaffold(@StringRes title: Int, onSearch: (() -> Unit)? = null, content: @Composable () -> Unit) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(title)) },
+                actions = { // M7: global search entry
+                    if (onSearch != null) {
+                        IconButton(onClick = onSearch) {
+                            Icon(Icons.Default.Search, contentDescription = stringResource(R.string.search_action))
+                        }
+                    }
+                },
+            )
+        },
+    ) { padding ->
         Box(
             Modifier
                 .padding(padding)
