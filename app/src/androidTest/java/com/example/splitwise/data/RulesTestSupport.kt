@@ -2,6 +2,7 @@ package com.example.splitwise.data
 
 import com.google.android.gms.tasks.Task
 import com.google.firebase.FirebaseApp
+import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FieldValue
@@ -18,6 +19,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 import java.util.UUID
 
 /**
@@ -201,6 +205,10 @@ internal fun v2Expense(id: String, creator: String, other: String): Map<String, 
     "category" to "FOOD_AND_DRINKS",
     "timestamp" to System.currentTimeMillis(),
     "notes" to "",
+    "splitMethod" to "EQUAL",
+    "splitInputs" to emptyMap<String, Long>(),
+    "version" to 1L,
+    "deleted" to false,
     "createdBy" to creator,
     "createdAt" to FieldValue.serverTimestamp(),
     "schemaVersion" to 2,
@@ -221,7 +229,7 @@ internal fun v2Settlement(id: String, from: String, to: String, creator: String 
 )
 
 // ---------------------------------------------------------------------------------------------
-// Legacy v1 seeding. Rules forbid creating v1 docs, so seed through the emulator REST API with
+// Legacy seeding (v1 docs, pre-M5 v2 docs). Rules forbid creating them, so seed through the emulator REST API with
 // the "owner" token, which bypasses rules (emulator-only).
 // ---------------------------------------------------------------------------------------------
 
@@ -244,10 +252,19 @@ internal suspend fun seedLegacyDoc(collection: String, id: String, fields: Map<S
     }
 }
 
+private val rfc3339 = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+
 private fun restValue(v: Any): JSONObject = when (v) {
     is String -> JSONObject().put("stringValue", v)
     is Double -> JSONObject().put("doubleValue", v)
     is Long -> JSONObject().put("integerValue", v.toString())
+    is Int -> JSONObject().put("integerValue", v.toString())
+    is Boolean -> JSONObject().put("booleanValue", v)
+    is Timestamp -> JSONObject().put("timestampValue", rfc3339.format(v.toDate()))
+    is Map<*, *> -> JSONObject().put(
+        "mapValue",
+        JSONObject().put("fields", JSONObject().apply { v.forEach { (k, x) -> put(k as String, restValue(x!!)) } }),
+    )
     is List<*> -> JSONObject().put("arrayValue", JSONObject().put("values", JSONArray(v.map { restValue(it!!) })))
     else -> error("unsupported seed value $v")
 }

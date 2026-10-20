@@ -31,6 +31,12 @@ rules_version = '2';
 //     user's friendIds (mutual friendship, both sides in one batch).
 //   - group members can read every expense/settlement of their group.
 //
+// M5 (still schemaVersion 2; see "M5 additions" in docs/FIRESTORE_SCHEMA.md):
+//   - expenses gain splitMethod, splitInputs, version, deleted, updatedBy, updatedAt.
+//   - edit / soft delete / restore by the creator or the group owner only, version + 1,
+//     always together with expenses/{id}/revisions/{newVersion} in one transaction.
+//   - expenses are never hard-deleted; revisions are immutable.
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -266,9 +272,23 @@ service cloud.firestore {
     // participantIds, or that splits sum to totalMinor: the domain layer owns those invariants.
     // Rules check the list size plus the first and last items' shape, which catches systematic
     // client bugs (wrong key, float amounts) that would affect every item.
+    // splitInputs: map<memberId, int >= 0>, <= 100 keys, {} allowed. Like splits, only the first
+    // and last values can be checked.
+    function isValidSplitInputs(inputs) {
+      return inputs is map && inputs.size() <= 100 &&
+        (inputs.size() == 0 || (
+          inputs.values()[0] is int && inputs.values()[0] >= 0 &&
+          inputs.values()[inputs.size() - 1] is int && inputs.values()[inputs.size() - 1] >= 0));
+    }
+
+    // A valid v2 expense. version is always required. splitMethod / splitInputs / deleted are
+    // validated when present: create requires them, but a pre-M5 doc may still lack them after
+    // an update (the app's edit doesn't re-send `deleted`; missing = false).
+    // updatedBy/updatedAt: create forbids them, update requires them (see the expense rules).
+    // createdBy in participantIds is a create-only check: a group owner's edit may remove the creator.
     function isValidExpenseV2(data, expenseId) {
-      return hasRequiredFields(data, ['id', 'groupId', 'title', 'currency', 'totalMinor', 'paidById', 'splits', 'participantIds', 'category', 'timestamp', 'notes', 'createdBy', 'createdAt', 'schemaVersion']) &&
-        hasOnlyAllowedFields(data, ['id', 'groupId', 'title', 'currency', 'totalMinor', 'paidById', 'splits', 'participantIds', 'category', 'timestamp', 'notes', 'createdBy', 'createdAt', 'schemaVersion']) &&
+      return hasRequiredFields(data, ['id', 'groupId', 'title', 'currency', 'totalMinor', 'paidById', 'splits', 'participantIds', 'category', 'timestamp', 'notes', 'version', 'createdBy', 'createdAt', 'schemaVersion']) &&
+        hasOnlyAllowedFields(data, ['id', 'groupId', 'title', 'currency', 'totalMinor', 'paidById', 'splits', 'participantIds', 'category', 'timestamp', 'notes', 'splitMethod', 'splitInputs', 'version', 'deleted', 'updatedBy', 'updatedAt', 'createdBy', 'createdAt', 'schemaVersion']) &&
         isId(data.id) && data.id == expenseId &&
         data.groupId is string && data.groupId.size() <= 128 &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
@@ -282,8 +302,64 @@ service cloud.firestore {
         data.category is string && data.category in ['FOOD_AND_DRINKS', 'GROCERIES', 'TRANSPORT', 'ENTERTAINMENT', 'RENT_AND_UTILITIES', 'SHOPPING', 'OTHER'] &&
         isNumber(data.timestamp) &&
         data.notes is string && data.notes.size() <= 1000 &&
-        isId(data.createdBy) && data.createdBy in data.participantIds &&
+        (!('splitMethod' in data) || (data.splitMethod is string && data.splitMethod in ['EQUAL', 'EXACT', 'PERCENTAGE', 'SHARES'])) &&
+        (!('splitInputs' in data) || isValidSplitInputs(data.splitInputs)) &&
+        data.version is int && data.version >= 1 &&
+        (!('deleted' in data) || data.deleted is bool) &&
+        isId(data.createdBy) &&
         data.createdAt is timestamp &&
+        isSchemaV2(data);
+    }
+
+    function expensePath(expenseId) {
+      return /databases/$(database)/documents/expenses/$(expenseId);
+    }
+
+    function revisionPath(expenseId, version) {
+      return /databases/$(database)/documents/expenses/$(expenseId)/revisions/$(string(version));
+    }
+
+    // Who may edit / delete / restore: the creator, or the owner of the expense's group.
+    // Direct expenses (groupId == '') never trigger a group lookup.
+    function isExpenseEditor(data) {
+      return data.get('createdBy', null) == request.auth.uid ||
+        (data.get('groupId', '') is string && data.get('groupId', '') != '' &&
+          get(groupPath(data.groupId)).data.get('createdBy', null) == request.auth.uid);
+    }
+
+    // Content stays as it was (soft delete / restore).
+    function isExpenseContentUnchanged() {
+      return !changedKeys().hasAny(['title', 'totalMinor', 'paidById', 'splits', 'participantIds', 'category', 'timestamp', 'notes', 'splitMethod', 'splitInputs']);
+    }
+
+    // The revision written in the same transaction must describe this transition:
+    //   EDITED:   deleted false -> false (content may change)
+    //   DELETED:  false -> true, content unchanged
+    //   RESTORED: true -> false, content unchanged
+    // Pre-M5 docs have no `deleted`: treated as false.
+    function isExpenseTransitionRevised(expenseId) {
+      let newVersion = request.resource.data.version;
+      let wasDeleted = resource.data.get('deleted', false);
+      let isDeleted = request.resource.data.get('deleted', false);
+      let kind = getAfter(revisionPath(expenseId, newVersion)).data.kind;
+      return existsAfter(revisionPath(expenseId, newVersion)) &&
+        ((kind == 'EDITED' && wasDeleted == false && isDeleted == false) ||
+          (kind == 'DELETED' && wasDeleted == false && isDeleted == true && isExpenseContentUnchanged()) ||
+          (kind == 'RESTORED' && wasDeleted == true && isDeleted == false && isExpenseContentUnchanged()));
+    }
+
+    // revisions/{versionId}: exact shape. `before` is the parent's content before the change.
+    function isValidExpenseRevision(data, expenseId, versionId) {
+      return hasRequiredFields(data, ['expenseId', 'version', 'kind', 'editedBy', 'editedAt', 'reason', 'before', 'schemaVersion']) &&
+        hasOnlyAllowedFields(data, ['expenseId', 'version', 'kind', 'editedBy', 'editedAt', 'reason', 'before', 'schemaVersion']) &&
+        data.expenseId == expenseId &&
+        data.version is int && string(data.version) == versionId &&
+        data.kind is string && data.kind in ['EDITED', 'DELETED', 'RESTORED'] &&
+        data.editedBy == request.auth.uid &&
+        data.editedAt == request.time &&
+        data.reason is string && data.reason.size() <= 200 &&
+        (data.kind != 'EDITED' || data.reason.size() >= 1) &&
+        data.before is map &&
         isSchemaV2(data);
     }
 
@@ -397,20 +473,51 @@ service cloud.firestore {
           (resource.data.groupId != '' &&
             request.auth.uid in get(groupPath(resource.data.groupId)).data.memberIds));
 
+      // A new expense starts at version 1, not deleted, never updated.
       allow create: if isAuthenticated() &&
         isValidExpenseV2(request.resource.data, expenseId) &&
-        isCreatedByCaller(request.resource.data);
+        isCreatedByCaller(request.resource.data) &&
+        request.resource.data.createdBy in request.resource.data.participantIds &&
+        request.resource.data.keys().hasAll(['splitMethod', 'splitInputs', 'deleted']) &&
+        request.resource.data.version == 1 &&
+        request.resource.data.deleted == false &&
+        !request.resource.data.keys().hasAny(['updatedBy', 'updatedAt']);
 
-      // A retried set() on an existing ID is an update. A fresh serverTimestamp() never equals the
-      // stored createdAt, so a blind retry is denied: the app creates inside a transaction.
+      // Edit / soft delete / restore (M5). All of:
+      //   - the caller is the creator or the group owner;
+      //   - version is exactly the stored one + 1 (pre-M5 docs have none: 1), so stale edits fail;
+      //   - immutables unchanged; updatedBy/updatedAt stamped; the result is a valid v2 expense;
+      //   - revisions/{newVersion} is written in the same transaction with a matching kind.
+      // A retried create (set() on an existing ID) is an update without a version bump: denied.
+      // The app creates once and, on PERMISSION_DENIED, reads the doc back.
       allow update: if isAuthenticated() &&
-        isExpenseParticipant(resource.data) &&
+        isExpenseEditor(resource.data) &&
         isValidExpenseV2(request.resource.data, expenseId) &&
-        v2ImmutablesUnchanged();
+        areImmutableFieldsUnchanged(['id', 'groupId', 'currency', 'createdBy', 'createdAt', 'schemaVersion']) &&
+        request.resource.data.version == resource.data.get('version', 1) + 1 &&
+        request.resource.data.get('updatedBy', null) == request.auth.uid &&
+        request.resource.data.get('updatedAt', null) == request.time &&
+        isExpenseTransitionRevised(expenseId);
 
-      // Hard delete by participants until soft delete lands in M5.
-      allow delete: if isAuthenticated() &&
-        isExpenseParticipant(resource.data);
+      // No delete rule: expenses are only soft-deleted (deleted: true + DELETED revision).
+
+      // expenses/{expenseId}/revisions/{versionId}: the audit trail, immutable.
+      match /revisions/{versionId} {
+        // Same access as the parent (participant or group member). Uses the path, so list works.
+        allow read: if isAuthenticated() &&
+          (isExpenseParticipant(get(expensePath(expenseId)).data) ||
+            isGroupLedgerMember(get(expensePath(expenseId)).data));
+
+        // Only together with the parent update that moves version from N - 1 to N in this
+        // transaction (get = before, getAfter = after). The parent rule checks the kind.
+        allow create: if isAuthenticated() &&
+          isValidExpenseRevision(request.resource.data, expenseId, versionId) &&
+          isExpenseEditor(get(expensePath(expenseId)).data) &&
+          get(expensePath(expenseId)).data.get('version', 1) + 1 == request.resource.data.version &&
+          getAfter(expensePath(expenseId)).data.version == request.resource.data.version;
+
+        // No update or delete rules: revisions are never changed.
+      }
     }
 
     // -------------------------------------------------------------
