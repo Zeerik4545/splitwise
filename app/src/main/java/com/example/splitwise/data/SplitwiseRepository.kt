@@ -10,6 +10,9 @@ import com.example.splitwise.data.model.Invitation
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.model.Settlement
 import com.example.splitwise.data.model.Split
+import com.example.splitwise.data.settings.PasswordChangeError
+import com.example.splitwise.data.settings.PasswordChangeResult
+import com.example.splitwise.data.settings.SecurityInfo
 import com.example.splitwise.domain.ledger.LedgerValidation
 import com.example.splitwise.domain.money.Currencies
 import com.example.splitwise.domain.money.Money
@@ -58,7 +61,23 @@ interface AuthenticationRepository {
     /** Reloads the Firebase user; returns the fresh verified flag and updates [sessionState]. */
     suspend fun refreshEmailVerification(): Result<Boolean>
     fun signOut()
+
+    // ---- M9: account & privacy ---- (defaults keep older test doubles compiling; both real repositories override)
+
+    /** Renames the signed-in user (trimmed, 1..100 chars). Fails with a readable message otherwise. */
+    suspend fun updateProfile(name: String): Result<Member> = unsupportedM9()
+    /** Stores the default currency on the user's profile; [code] must be a supported currency. */
+    suspend fun updateDefaultCurrency(code: String): Result<Unit> = unsupportedM9()
+    /** Sign-in methods and last sign-in time of this device's session. */
+    fun securityInfo(): SecurityInfo = SecurityInfo(usesPassword = false, usesGoogle = false, lastSignInAt = null)
+    /** Re-authenticates the email/password account with [currentPassword]; reuse before any sensitive action. */
+    suspend fun reauthenticate(currentPassword: String): PasswordChangeResult = PasswordChangeResult.Failure(PasswordChangeError.OTHER)
+    /** Re-authenticates with [currentPassword], then sets [newPassword]. */
+    suspend fun changePassword(currentPassword: String, newPassword: String): PasswordChangeResult =
+        PasswordChangeResult.Failure(PasswordChangeError.OTHER)
 }
+
+private fun <T> unsupportedM9(): Result<T> = Result.failure(UnsupportedOperationException("Not supported"))
 
 /** Health of the realtime ledger data, so screens can tell loading, offline and failure apart from empty. */
 sealed interface SyncState {

@@ -207,3 +207,15 @@ Document ID = the new version number as a string (e.g. `"2"`). It is written in 
 **Clarifications (from the M5 rules work):**
 - `createdBy in participantIds` is required on **create only**. An edit by the group owner may remove the creator from the split.
 - Pre-M5 v2 docs may keep lacking `splitMethod`/`splitInputs`/`deleted` after an update. Missing `deleted` means false and missing `version` means 1. Re-`set()`ting an existing expense is denied; edits must use the transaction flow.
+
+## M9: account & privacy
+
+`users/{uid}` gains one optional field:
+
+| Field | Type | Notes |
+|---|---|---|
+| defaultCurrency | string | optional; one of the supported codes (`USD`, `EUR`, `GBP`, `PKR`, `INR`, `AED`, `SAR`). Missing means USD. Preselects the currency for new direct expenses and new groups. |
+
+Rules: `isValidUser` allows the field and requires a supported code when present. Only the owner can change it (the friend-link exception still permits changing `friendIds` alone). Reminder for the privacy copy: **any signed-in user can read every `users` doc** (name, email, avatar colour, default currency, friend list).
+
+Device-local only (never in Firestore): theme preference (SharedPreferences `settings` / `theme_mode`).

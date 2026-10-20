@@ -14,6 +14,11 @@ import com.example.splitwise.data.model.Group
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.model.Settlement
 import com.example.splitwise.data.model.Split
+import com.example.splitwise.data.settings.MIN_PASSWORD_LENGTH
+import com.example.splitwise.data.settings.PasswordChangeError
+import com.example.splitwise.data.settings.PasswordChangeResult
+import com.example.splitwise.data.settings.SecurityInfo
+import com.example.splitwise.data.settings.cleanProfileName
 import com.example.splitwise.domain.ledger.LedgerValidation
 import com.example.splitwise.domain.ledger.MembershipPolicy
 import com.example.splitwise.domain.money.Currencies
@@ -302,6 +307,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
             avatarColorHex = 0xFF3F51B5,
             isCurrentUser = true
         ).also { _members.value = _members.value + it }
+        googleOnlyIds += member.id
         setCurrentUser(member, verified = true)
         return AuthResult.Success(member)
     }
@@ -363,6 +369,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         val existing = _members.value.find { it.email.equals(cleanEmail, ignoreCase = true) }
         return if (existing != null) {
             val updated = existing.copy(isCurrentUser = true)
+            googleOnlyIds -= existing.id
             setCurrentUser(updated, verified = true)
             AuthResult.Success(updated)
         } else {
@@ -372,6 +379,64 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
 
     override fun signOut() {
         setCurrentUser(null)
+    }
+
+    // ---- M9: account & privacy (in-memory) ----
+
+    /** Fake passwords by user id; any user without an entry has [INITIAL_PASSWORD]. */
+    private val passwords = mutableMapOf<String, String>()
+    private val googleOnlyIds = mutableSetOf<String>()
+    private val signedInAt = System.currentTimeMillis()
+
+    /** Test-only: makes the signed-in user a Google-only account (no password). */
+    internal fun setGoogleOnlyForTest(googleOnly: Boolean) {
+        val id = _currentUser.value?.id ?: return
+        if (googleOnly) googleOnlyIds += id else googleOnlyIds -= id
+    }
+
+    private fun updateCurrent(change: (Member) -> Member): Result<Member> {
+        val current = _currentUser.value ?: return Result.failure(IllegalStateException("No user logged in"))
+        val updated = change(current)
+        _members.value = _members.value.map { if (it.id == updated.id) updated else it }
+        setCurrentUser(updated)
+        return Result.success(updated)
+    }
+
+    override suspend fun updateProfile(name: String): Result<Member> {
+        val clean = cleanProfileName(name) ?: return Result.failure(IllegalArgumentException("Enter a name of 1 to 100 characters"))
+        return updateCurrent { it.copy(name = clean) }
+    }
+
+    override suspend fun updateDefaultCurrency(code: String): Result<Unit> {
+        if (!Currencies.isSupported(code)) return Result.failure(IllegalArgumentException("Unsupported currency"))
+        return updateCurrent { it.copy(defaultCurrency = code) }.map { }
+    }
+
+    override fun securityInfo(): SecurityInfo {
+        val id = _currentUser.value?.id
+        val google = id in googleOnlyIds
+        return SecurityInfo(usesPassword = !google, usesGoogle = google, lastSignInAt = signedInAt)
+    }
+
+    override suspend fun reauthenticate(currentPassword: String): PasswordChangeResult {
+        val id = _currentUser.value?.id
+        return when {
+            id == null || id in googleOnlyIds -> PasswordChangeResult.Failure(PasswordChangeError.NOT_PASSWORD_ACCOUNT)
+            currentPassword != (passwords[id] ?: INITIAL_PASSWORD) -> PasswordChangeResult.Failure(PasswordChangeError.WRONG_PASSWORD)
+            else -> PasswordChangeResult.Success
+        }
+    }
+
+    override suspend fun changePassword(currentPassword: String, newPassword: String): PasswordChangeResult {
+        if (newPassword.length < MIN_PASSWORD_LENGTH) return PasswordChangeResult.Failure(PasswordChangeError.WEAK_PASSWORD)
+        val reauth = reauthenticate(currentPassword)
+        if (reauth is PasswordChangeResult.Success) passwords[_currentUser.value!!.id] = newPassword
+        return reauth
+    }
+
+    companion object {
+        /** The fake accepts this as every account's password until it is changed. */
+        const val INITIAL_PASSWORD = "secret123"
     }
 
     override suspend fun addGroup(group: Group): Result<Group> = runCatching {

@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- M9: Account & privacy -->
+    <string name="acct_back">Back</string>
+    <string name="acct_row_profile">Profile</string>
+    <string name="acct_row_currency">Default currency</string>
+    <string name="acct_row_appearance">Appearance</string>
+    <string name="acct_row_security">Security</string>
+    <string name="acct_row_privacy">Privacy &amp; data</string>
+
+    <string name="acct_profile_title">Profile</string>
+    <string name="acct_profile_name_label">Display name</string>
+    <string name="acct_profile_name_error">Enter a name of 1 to 100 characters</string>
+    <string name="acct_profile_email_label">Email</string>
+    <string name="acct_profile_verified">Email verified</string>
+    <string name="acct_profile_not_verified">Email not verified</string>
+    <string name="acct_save">Save</string>
+    <string name="acct_saved">Saved</string>
+    <string name="acct_save_failed">Couldn\'t save. Please try again.</string>
+
+    <string name="acct_currency_title">Default currency</string>
+    <string name="acct_currency_body">Preselected for new direct expenses and new groups. You can still pick another currency each time.</string>
+
+    <string name="acct_appearance_title">Appearance</string>
+    <string name="acct_theme_heading">Theme</string>
+    <string name="acct_theme_system">System default</string>
+    <string name="acct_theme_light">Light</string>
+    <string name="acct_theme_dark">Dark</string>
+    <string name="acct_theme_note">Saved on this device only.</string>
+    <string name="acct_language_heading">Language</string>
+    <string name="acct_language_follows_device">Follows your device language</string>
+    <string name="acct_language_only_english">The app is only available in English for now. More languages will appear here once they are added.</string>
+    <string name="acct_language_open_settings">Open system language settings</string>
+
+    <string name="acct_security_title">Security</string>
+    <string name="acct_password_heading">Password</string>
+    <string name="acct_google_only">You sign in with Google</string>
+    <string name="acct_google_only_body">Your password is managed by your Google account, so there is nothing to change here.</string>
+    <string name="acct_password_current">Current password</string>
+    <string name="acct_password_new">New password</string>
+    <string name="acct_password_confirm">Confirm new password</string>
+    <string name="acct_password_change">Change password</string>
+    <string name="acct_password_changed">Password changed</string>
+    <string name="acct_password_mismatch">The new passwords don\'t match</string>
+    <string name="acct_password_err_wrong">The current password is incorrect</string>
+    <string name="acct_password_err_weak">The new password is too weak. Use at least 6 characters.</string>
+    <string name="acct_password_err_too_many">Too many attempts. Wait a moment and try again.</string>
+    <string name="acct_password_err_offline">You\'re offline. Check your connection and try again.</string>
+    <string name="acct_password_err_other">Couldn\'t change the password. Please try again.</string>
+    <string name="acct_sessions_heading">Sessions</string>
+    <string name="acct_sessions_this_device">This device</string>
+    <string name="acct_sessions_method">Signed in with %1$s</string>
+    <string name="acct_sessions_method_password">email and password</string>
+    <string name="acct_sessions_method_google">Google</string>
+    <string name="acct_sessions_last_sign_in">Last sign-in: %1$s</string>
+    <string name="acct_sessions_note">This list can only show this device. To sign out other devices, change your password.</string>
+    <string name="acct_sign_out_device">Sign out of this device</string>
+
+    <string name="acct_privacy_title">Privacy &amp; data</string>
+    <string name="acct_privacy_profile_heading">Who can see your profile</string>
+    <string name="acct_privacy_profile_body">Any signed-in user can read profile records. That includes your name, email address, avatar colour, default currency and friend list. Your profile is not shown to people who are not signed in.</string>
+    <string name="acct_privacy_ledger_heading">Who can see your groups and expenses</string>
+    <string name="acct_privacy_ledger_body">A group, and the expenses and settlements in it, are visible only to its members. An expense outside a group is visible only to the people in it. Invitations are visible to the person who sent them and to the person they were sent to.</string>
+    <string name="acct_privacy_deleted_heading">Deleted expenses</string>
+    <string name="acct_privacy_deleted_body">Deleting an expense hides it from balances but keeps it, with its edit history, so it can be restored and so everyone can see what changed. It stays visible to the same people as before.</string>
+    <string name="acct_privacy_device_heading">Stored on this device</string>
+    <string name="acct_privacy_device_body">Your sign-in session, a cache of your groups and expenses so the app works offline, and your preferences such as theme. Signing out ends the session; the cache and preferences stay until you clear the app\'s data.</string>
+    <string name="acct_privacy_export">Export my data</string>
+    <string name="acct_privacy_delete">Delete my account</string>
+    <string name="acct_coming_soon">Coming soon</string>
+</resources>

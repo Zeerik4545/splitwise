@@ -128,6 +128,14 @@ class FirestoreSplitwiseRepository(
 
     override fun signOut() = identity.signOut()
 
+    // ---- M9 ----
+    override suspend fun updateProfile(name: String) = identity.updateProfile(name)
+    override suspend fun updateDefaultCurrency(code: String) = identity.updateDefaultCurrency(code)
+    override fun securityInfo() = identity.securityInfo()
+    override suspend fun reauthenticate(currentPassword: String) = identity.reauthenticate(currentPassword)
+    override suspend fun changePassword(currentPassword: String, newPassword: String) =
+        identity.changePassword(currentPassword, newPassword)
+
     // --- Ledger writes ---
 
     override suspend fun addGroup(group: Group): Result<Group> = createGroup(group, emptyList())

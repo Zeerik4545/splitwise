@@ -242,6 +242,13 @@ class SplitwiseViewModel(
         authenticationRepository.signOut()
     }
 
+    // ---- M9: account & privacy ----
+    val sessionState get() = authenticationRepository.sessionState
+    suspend fun updateProfile(name: String) = authenticationRepository.updateProfile(name)
+    suspend fun updateDefaultCurrency(code: String) = authenticationRepository.updateDefaultCurrency(code)
+    fun securityInfo() = authenticationRepository.securityInfo()
+    suspend fun changePassword(current: String, new: String) = authenticationRepository.changePassword(current, new)
+
     // ---- M4: groups, guests, invitations ----
 
     suspend fun createGroup(group: Group, inviteEmails: List<String>): Result<Group> =

@@ -40,6 +40,17 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.example.splitwise.Account
+import com.example.splitwise.AccountAppearance
+import com.example.splitwise.AccountCurrency
+import com.example.splitwise.AccountPrivacy
+import com.example.splitwise.AccountProfile
+import com.example.splitwise.AccountSecurity
+import com.example.splitwise.ui.account.AccountScreen
+import com.example.splitwise.ui.account.AppearanceScreen
+import com.example.splitwise.ui.account.DefaultCurrencyScreen
+import com.example.splitwise.ui.account.PrivacyScreen
+import com.example.splitwise.ui.account.ProfileScreen
+import com.example.splitwise.ui.account.SecurityScreen
 import com.example.splitwise.Activity
 import com.example.splitwise.GroupDetail
 import com.example.splitwise.GroupsAndPeople
@@ -228,9 +239,15 @@ private fun ShellNavDisplay(
         // ---- end M7 ----
         entry<Account> {
             TopLevelScaffold(R.string.nav_account) {
-                AccountScreen(member = currentUser, onSignOut = viewModel::signOut)
+                AccountScreen(member = currentUser, onSignOut = viewModel::signOut, onOpen = nav::push)
             }
         }
+        // ---- M9 ----: account sub-screens
+        entry<AccountProfile> { ProfileScreen(currentUser, viewModel, nav::goBack, showMessage) }
+        entry<AccountCurrency> { DefaultCurrencyScreen(currentUser, viewModel, nav::goBack, showMessage) }
+        entry<AccountAppearance> { AppearanceScreen(nav::goBack) }
+        entry<AccountSecurity> { SecurityScreen(viewModel, nav::goBack, viewModel::signOut, showMessage) }
+        entry<AccountPrivacy> { PrivacyScreen(nav::goBack) }
         entry<GroupDetail> { key ->
             SyncStateContainer(
                 syncState = syncState,
