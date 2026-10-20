@@ -22,7 +22,11 @@ import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.MetadataChanges
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.QuerySnapshot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -66,10 +70,16 @@ class FirestoreSplitwiseRepository(
     private val _sessionState = MutableStateFlow<SessionState>(SessionState.Restoring)
     override val sessionState: StateFlow<SessionState> = _sessionState.asStateFlow()
 
-    // M2 scaffold: driven by the snapshot listeners once the sync-state agent implements it.
+    // Driven by the four ledger listeners through [syncTracker]; Loading until all have reported.
+    private val syncTracker = SyncTracker(listenerCount = 4)
     private val _syncState = MutableStateFlow<SyncState>(SyncState.Loading)
     override val syncState: StateFlow<SyncState> = _syncState.asStateFlow()
-    override fun retrySync(): Unit = TODO("M2 sync-state")
+
+    override fun retrySync() {
+        if (activeUserId == null) return
+        stopRealtimeListeners()
+        listenToFirestoreRealtime()
+    }
 
     // Main-thread scope for the auth listener's profile load; cancelled in close().
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -184,146 +194,154 @@ class FirestoreSplitwiseRepository(
     private fun listenToFirestoreRealtime() {
         val userId = activeUserId ?: error("Realtime listeners require an authenticated user")
         if (membersListener != null) return
+        _syncState.value = syncTracker.restart()
 
         // 1. Members
-        membersListener = firestore.collection("users").addSnapshotListener { snapshot, error ->
-            if (error != null) {
-                Log.e(TAG, "Error listening to users", error)
-                return@addSnapshotListener
+        membersListener = ledgerListener(firestore.collection("users"), USERS, "users") { snapshot ->
+            val list = snapshot.documents.mapNotNull { doc ->
+                try {
+                    val id = doc.getString("id") ?: doc.id
+                    val name = doc.getString("name") ?: return@mapNotNull null
+                    val email = doc.getString("email") ?: ""
+                    val color = doc.getLong("avatarColorHex") ?: 0xFF1CC29F
+                    @Suppress("UNCHECKED_CAST")
+                    val friendIds = (doc.get("friendIds") as? List<String>) ?: emptyList()
+                    val isCurrent = auth.currentUser?.uid == id
+                    Member(id = id, name = name, email = email, avatarColorHex = color, isCurrentUser = isCurrent, friendIds = friendIds)
+                } catch (e: Exception) {
+                    null
+                }
             }
-            if (snapshot != null) {
-                val list = snapshot.documents.mapNotNull { doc ->
-                    try {
-                        val id = doc.getString("id") ?: doc.id
-                        val name = doc.getString("name") ?: return@mapNotNull null
-                        val email = doc.getString("email") ?: ""
-                        val color = doc.getLong("avatarColorHex") ?: 0xFF1CC29F
-                        @Suppress("UNCHECKED_CAST")
-                        val friendIds = (doc.get("friendIds") as? List<String>) ?: emptyList()
-                        val isCurrent = auth.currentUser?.uid == id
-                        Member(id = id, name = name, email = email, avatarColorHex = color, isCurrentUser = isCurrent, friendIds = friendIds)
-                    } catch (e: Exception) {
-                        null
-                    }
-                }
-                _members.value = list
+            _members.value = list
 
-                // Resolve current user based on active Firebase Auth session
-                val currentUid = auth.currentUser?.uid
-                if (currentUid != null) {
-                    val found = list.find { it.id == currentUid }
-                    val session = _sessionState.value
-                    if (found != null && session is SessionState.SignedIn && session.member.id == found.id) {
-                        val me = found.copy(isCurrentUser = true)
-                        _currentUser.value = me
-                        _sessionState.value = session.copy(member = me)
-                    }
-                } else {
-                    _currentUser.value = null
+            // Resolve current user based on active Firebase Auth session
+            val currentUid = auth.currentUser?.uid
+            if (currentUid != null) {
+                val found = list.find { it.id == currentUid }
+                val session = _sessionState.value
+                if (found != null && session is SessionState.SignedIn && session.member.id == found.id) {
+                    val me = found.copy(isCurrentUser = true)
+                    _currentUser.value = me
+                    _sessionState.value = session.copy(member = me)
                 }
+            } else {
+                _currentUser.value = null
             }
         }
 
         // 2. Groups (scoped to groups where current user is a member)
-        groupsListener = firestore.collection("groups")
-            .whereArrayContains("memberIds", userId)
-            .addSnapshotListener { snapshot, error ->
-                if (error != null) {
-                    Log.e(TAG, "Error listening to groups", error)
-                    return@addSnapshotListener
-                }
-                if (snapshot != null) {
-                    val list = snapshot.documents.mapNotNull { doc ->
-                        try {
-                            val id = doc.getString("id") ?: doc.id
-                            val name = doc.getString("name") ?: return@mapNotNull null
-                            val catStr = doc.getString("category") ?: GroupCategory.OTHER.name
-                            val category = try { GroupCategory.valueOf(catStr) } catch (e: Exception) { GroupCategory.OTHER }
-                            @Suppress("UNCHECKED_CAST")
-                            val memberIds = (doc.get("memberIds") as? List<String>) ?: emptyList()
-                            val createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis()
-                            Group(id = id, name = name, category = category, memberIds = memberIds, createdAt = createdAt)
-                        } catch (e: Exception) {
-                            null
-                        }
-                    }
-                    _groups.value = list
+        groupsListener = ledgerListener(
+            firestore.collection("groups").whereArrayContains("memberIds", userId), GROUPS, "groups"
+        ) { snapshot ->
+            val list = snapshot.documents.mapNotNull { doc ->
+                try {
+                    val id = doc.getString("id") ?: doc.id
+                    val name = doc.getString("name") ?: return@mapNotNull null
+                    val catStr = doc.getString("category") ?: GroupCategory.OTHER.name
+                    val category = try { GroupCategory.valueOf(catStr) } catch (e: Exception) { GroupCategory.OTHER }
+                    @Suppress("UNCHECKED_CAST")
+                    val memberIds = (doc.get("memberIds") as? List<String>) ?: emptyList()
+                    val createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis()
+                    Group(id = id, name = name, category = category, memberIds = memberIds, createdAt = createdAt)
+                } catch (e: Exception) {
+                    null
                 }
             }
+            _groups.value = list
+        }
 
         // 3. Expenses (scoped to expenses where current user is a participant)
-        expensesListener = firestore.collection("expenses")
-            .whereArrayContains("participantIds", userId)
-            .addSnapshotListener { snapshot, error ->
-                if (error != null) {
-                    Log.e(TAG, "Error listening to expenses", error)
-                    return@addSnapshotListener
-                }
-                if (snapshot != null) {
-                    val list = snapshot.documents.mapNotNull { doc ->
-                        try {
-                            val id = doc.getString("id") ?: doc.id
-                            val groupId = doc.getString("groupId")
-                            val title = doc.getString("title") ?: return@mapNotNull null
-                            val totalAmount = doc.getDouble("totalAmount") ?: 0.0
-                            val paidById = doc.getString("paidById") ?: return@mapNotNull null
-                            val catStr = doc.getString("category") ?: ExpenseCategory.OTHER.name
-                            val category = try { ExpenseCategory.valueOf(catStr) } catch (e: Exception) { ExpenseCategory.OTHER }
-                            val timestamp = doc.getLong("timestamp") ?: System.currentTimeMillis()
-                            val notes = doc.getString("notes") ?: ""
+        expensesListener = ledgerListener(
+            firestore.collection("expenses").whereArrayContains("participantIds", userId), EXPENSES, "expenses"
+        ) { snapshot ->
+            val list = snapshot.documents.mapNotNull { doc ->
+                try {
+                    val id = doc.getString("id") ?: doc.id
+                    val groupId = doc.getString("groupId")
+                    val title = doc.getString("title") ?: return@mapNotNull null
+                    val totalAmount = doc.getDouble("totalAmount") ?: 0.0
+                    val paidById = doc.getString("paidById") ?: return@mapNotNull null
+                    val catStr = doc.getString("category") ?: ExpenseCategory.OTHER.name
+                    val category = try { ExpenseCategory.valueOf(catStr) } catch (e: Exception) { ExpenseCategory.OTHER }
+                    val timestamp = doc.getLong("timestamp") ?: System.currentTimeMillis()
+                    val notes = doc.getString("notes") ?: ""
 
-                            @Suppress("UNCHECKED_CAST")
-                            val rawSplits = doc.get("splits") as? List<Map<String, Any>> ?: emptyList()
-                            val splits = rawSplits.mapNotNull { s ->
-                                val mId = s["memberId"] as? String ?: return@mapNotNull null
-                                val amt = (s["amount"] as? Number)?.toDouble() ?: 0.0
-                                Split(memberId = mId, amount = amt)
-                            }
+                    @Suppress("UNCHECKED_CAST")
+                    val rawSplits = doc.get("splits") as? List<Map<String, Any>> ?: emptyList()
+                    val splits = rawSplits.mapNotNull { s ->
+                        val mId = s["memberId"] as? String ?: return@mapNotNull null
+                        val amt = (s["amount"] as? Number)?.toDouble() ?: 0.0
+                        Split(memberId = mId, amount = amt)
+                    }
 
-                            Expense(
-                                id = id,
-                                groupId = groupId,
-                                title = title,
-                                totalAmount = totalAmount,
-                                paidById = paidById,
-                                splits = splits,
-                                category = category,
-                                timestamp = timestamp,
-                                notes = notes
-                            )
-                        } catch (e: Exception) {
-                            null
-                        }
-                    }.sortedByDescending { it.timestamp }
-                    _expenses.value = list
+                    Expense(
+                        id = id,
+                        groupId = groupId,
+                        title = title,
+                        totalAmount = totalAmount,
+                        paidById = paidById,
+                        splits = splits,
+                        category = category,
+                        timestamp = timestamp,
+                        notes = notes
+                    )
+                } catch (e: Exception) {
+                    null
                 }
-            }
+            }.sortedByDescending { it.timestamp }
+            _expenses.value = list
+        }
 
         // 4. Settlements (scoped to settlements where current user is a participant)
-        settlementsListener = firestore.collection("settlements")
-            .whereArrayContains("participantIds", userId)
-            .addSnapshotListener { snapshot, error ->
-                if (error != null) {
-                    Log.e(TAG, "Error listening to settlements", error)
-                    return@addSnapshotListener
+        settlementsListener = ledgerListener(
+            firestore.collection("settlements").whereArrayContains("participantIds", userId), SETTLEMENTS, "settlements"
+        ) { snapshot ->
+            val list = snapshot.documents.mapNotNull { doc ->
+                try {
+                    val id = doc.getString("id") ?: doc.id
+                    val groupId = doc.getString("groupId")
+                    val fromId = doc.getString("fromMemberId") ?: return@mapNotNull null
+                    val toId = doc.getString("toMemberId") ?: return@mapNotNull null
+                    val amount = doc.getDouble("amount") ?: 0.0
+                    val timestamp = doc.getLong("timestamp") ?: System.currentTimeMillis()
+                    Settlement(id = id, groupId = groupId, fromMemberId = fromId, toMemberId = toId, amount = amount, timestamp = timestamp)
+                } catch (e: Exception) {
+                    null
                 }
-                if (snapshot != null) {
-                    val list = snapshot.documents.mapNotNull { doc ->
-                        try {
-                            val id = doc.getString("id") ?: doc.id
-                            val groupId = doc.getString("groupId")
-                            val fromId = doc.getString("fromMemberId") ?: return@mapNotNull null
-                            val toId = doc.getString("toMemberId") ?: return@mapNotNull null
-                            val amount = doc.getDouble("amount") ?: 0.0
-                            val timestamp = doc.getLong("timestamp") ?: System.currentTimeMillis()
-                            Settlement(id = id, groupId = groupId, fromMemberId = fromId, toMemberId = toId, amount = amount, timestamp = timestamp)
-                        } catch (e: Exception) {
-                            null
-                        }
-                    }.sortedByDescending { it.timestamp }
-                    _settlements.value = list
-                }
+            }.sortedByDescending { it.timestamp }
+            _settlements.value = list
+        }
+    }
+
+    /**
+     * Attaches one ledger listener. [onData] maps documents; it is skipped on metadata-only
+     * callbacks (cache -> server confirmation) after the first snapshot. Every snapshot feeds
+     * [syncTracker]; an error stops all four listeners and reports [SyncState.Failed].
+     */
+    private fun ledgerListener(
+        query: Query,
+        index: Int,
+        name: String,
+        onData: (QuerySnapshot) -> Unit
+    ): ListenerRegistration {
+        var first = true
+        return query.addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
+            if (error != null) {
+                Log.e(TAG, "Error listening to $name", error)
+                // Firestore has already detached this listener; stop the rest so retrySync() starts clean.
+                stopRealtimeListeners()
+                _syncState.value = syncTracker.onError(
+                    permissionDenied = error.code == FirebaseFirestoreException.Code.PERMISSION_DENIED,
+                    offline = error.code == FirebaseFirestoreException.Code.UNAVAILABLE
+                )
+                return@addSnapshotListener
             }
+            if (snapshot == null) return@addSnapshotListener
+            // documentChanges excludes metadata-only changes, so an empty list means nothing to re-map.
+            if (first || snapshot.documentChanges.isNotEmpty()) onData(snapshot)
+            first = false
+            _syncState.value = syncTracker.onSnapshot(index, snapshot.metadata.isFromCache)
+        }
     }
 
     private fun stopRealtimeListeners() {
@@ -337,7 +355,9 @@ class FirestoreSplitwiseRepository(
         settlementsListener = null
     }
 
+    /** Runs on sign-out, user switch and close, so a new session never shows the previous one's sync status. */
     private fun clearLedgerState() {
+        _syncState.value = syncTracker.reset()
         _currentUser.value = null
         _members.value = emptyList()
         _groups.value = emptyList()
@@ -770,5 +790,60 @@ class FirestoreSplitwiseRepository(
             expenses = _expenses.value,
             settlements = _settlements.value
         )
+    }
+}
+
+private const val USERS = 0
+private const val GROUPS = 1
+private const val EXPENSES = 2
+private const val SETTLEMENTS = 3
+
+/**
+ * Folds the ledger listeners' snapshot metadata into one [SyncState]. No Firebase types, so it is
+ * unit-testable; [FirestoreSplitwiseRepository] feeds it from main-thread snapshot callbacks.
+ */
+internal class SyncTracker(
+    listenerCount: Int,
+    private val clock: () -> Long = System::currentTimeMillis
+) {
+    // Latest isFromCache per listener; null until that listener's first snapshot.
+    private val fromCache = arrayOfNulls<Boolean>(listenerCount)
+    private var lastSyncedAt: Long? = null
+
+    var state: SyncState = SyncState.Loading
+        private set
+
+    /** Listeners (re)attached within the same session: Loading again, but [lastSyncedAt] is kept. */
+    fun restart(): SyncState {
+        fromCache.fill(null)
+        state = SyncState.Loading
+        return state
+    }
+
+    /** New session (sign-out / user switch): forget everything, including [lastSyncedAt]. */
+    fun reset(): SyncState {
+        lastSyncedAt = null
+        return restart()
+    }
+
+    fun onSnapshot(listener: Int, isFromCache: Boolean): SyncState {
+        // Listeners are stopped after a failure; only restart()/reset() clear it.
+        if (state is SyncState.Failed) return state
+        fromCache[listener] = isFromCache
+        if (fromCache.any { it == null }) return state
+        val cached = fromCache.any { it == true }
+        if (!cached) lastSyncedAt = clock()
+        state = SyncState.Synced(fromCache = cached, lastSyncedAt = lastSyncedAt)
+        return state
+    }
+
+    fun onError(permissionDenied: Boolean, offline: Boolean): SyncState {
+        val message = when {
+            permissionDenied -> "You no longer have access to some of this data."
+            offline -> "Can't reach the server. Check your connection and try again."
+            else -> "Couldn't load your latest data. Please try again."
+        }
+        state = SyncState.Failed(message, permissionDenied)
+        return state
     }
 }
