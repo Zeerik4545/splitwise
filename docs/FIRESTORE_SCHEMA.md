@@ -203,3 +203,7 @@ Document ID = the new version number as a string (e.g. `"2"`). It is written in 
 1. Read the expense.
 2. If `version != expected`, abort and report a conflict with the current data.
 3. Otherwise `update` the expense (with `version + 1`, `updatedBy`, `updatedAt`) and `set` the revision doc.
+
+**Clarifications (from the M5 rules work):**
+- `createdBy in participantIds` is required on **create only**. An edit by the group owner may remove the creator from the split.
+- Pre-M5 v2 docs may keep lacking `splitMethod`/`splitInputs`/`deleted` after an update. Missing `deleted` means false and missing `version` means 1. Re-`set()`ting an existing expense is denied; edits must use the transaction flow.
