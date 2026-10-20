@@ -9,6 +9,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.example.splitwise.data.DefaultSplitwiseRepository
@@ -46,15 +49,38 @@ class ActivityScreenTest {
         composeTestRule.waitForIdle()
     }
 
-    private fun click(text: String) {
-        composeTestRule.onNodeWithText(text).performScrollTo().performClick()
+    /**
+     * The activity list is lazy: rows further down aren't composed, so `performScrollTo` can't reach
+     * them. Ask each lazy container to scroll until a node matches (no-op when nothing scrolls there).
+     */
+    private fun scrollToInList(matcher: SemanticsMatcher) {
+        composeTestRule.onAllNodes(hasScrollToNodeAction()).fetchSemanticsNodes().indices.forEach { i ->
+            runCatching { composeTestRule.onAllNodes(hasScrollToNodeAction())[i].performScrollToNode(matcher) }
+        }
         composeTestRule.waitForIdle()
     }
 
-    private fun clickChip(text: String) {
-        composeTestRule.onNode(hasText(text) and hasClickAction()).performClick()
+    /**
+     * Taps the first node matching [matcher] that is actually on screen. The same label can appear
+     * twice (e.g. "Clear filters" in the empty state and, scrolled out of view, at the end of the
+     * filter chip row), and off-screen copies report zero-size bounds that can't receive touches.
+     */
+    private fun clickVisible(matcher: SemanticsMatcher) {
+        val nodes = composeTestRule.onAllNodes(matcher)
+        nodes.fetchSemanticsNodes().indices.forEach { i -> runCatching { nodes[i].performScrollTo() } }
+        composeTestRule.waitForIdle()
+        val index = nodes.fetchSemanticsNodes().indexOfFirst { it.boundsInRoot.width > 0f && it.boundsInRoot.height > 0f }
+        check(index >= 0) { "No visible node matches $matcher" }
+        nodes[index].performClick()
         composeTestRule.waitForIdle()
     }
+
+    private fun click(text: String) {
+        scrollToInList(hasText(text))
+        clickVisible(hasText(text))
+    }
+
+    private fun clickChip(text: String) = clickVisible(hasText(text) and hasClickAction())
 
     private fun exists(text: String, substring: Boolean = true) =
         composeTestRule.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty()
@@ -190,12 +216,14 @@ class ActivityScreenTest {
         setShell()
         openActivity()
 
-        composeTestRule.onNodeWithText("Load more").performScrollTo().assertExists()
+        scrollToInList(hasText("Load more"))
+        composeTestRule.onNodeWithText("Load more").assertExists()
         assertTrue(!exists("Food Street Dinner")) // oldest, beyond the first 50
         click("Load more")
 
         composeTestRule.onNodeWithText("Load more").assertDoesNotExist()
-        composeTestRule.onNodeWithText(foodStreet, substring = true).performScrollTo().assertExists()
+        scrollToInList(hasText(foodStreet, substring = true))
+        composeTestRule.onNodeWithText(foodStreet, substring = true).assertExists()
     }
 
     @Test
