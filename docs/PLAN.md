@@ -154,7 +154,7 @@ Status (2026-10-20, branch `m2-shell`): **done.**
 
 ### M3: Ledger foundation
 
-Status (2026-10-20, branch `m3-ledger`): **Money migration done.** Models, ledger, DTOs (schema v2), repositories, ViewModel and UI use `Money`; no `Double` in money paths. Balances, debts and Overview cards are per currency. Creates take a client id and are idempotent (write; on a rules denial, an existing doc means the earlier attempt succeeded: a transactional read can't be used because the rules deny `get` on a missing doc). Still open below: roles / soft-delete rules.
+Status (2026-10-20, on `main`): **done.** Unit tests: 101. Device tests: 71 (including `FirestoreLedgerWritesTest` against the v2 rules). Rules deployed to production. Models, ledger, DTOs (schema v2), repositories, ViewModel and UI use `Money`; no `Double` in money paths. Balances, debts and Overview cards are per currency. Creates take a client id and are idempotent (write; on a rules denial, an existing doc means the earlier attempt succeeded: a transactional read can't be used because the rules deny `get` on a missing doc). Moved out of M3: the roles rules go to M4 (member management, which also needs a rule change so members can leave a group). Soft-delete and revision rules go to M5 (edit history). The split-method editor and date picker belong to M5's expense composer.
 
 - A `Money(minorUnits: Long, currency)` domain type that replaces every `Double`.
 - Split engine for equal, exact, percentage and shares. Results sum exactly, and the remainder is shown in a preview.
