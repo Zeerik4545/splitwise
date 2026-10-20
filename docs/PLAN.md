@@ -272,8 +272,8 @@ Every milestone, every feature:
 | Decision | Owner | Needed before |
 |---|---|---|
 | New UI direction / design system | Team lead | Restyle pass (doesn't block M1–M3 logic) |
-| Reset prototype Firestore data or migrate it | Product + eng | M3 |
-| Initial currencies and locales | Product | M3 |
+| ~~Reset prototype Firestore data or migrate it~~ | **Decided 2026-10-20: reset.** v1 docs are ignored by the app (see FIRESTORE_SCHEMA.md) | M3 |
+| ~~Initial currencies and locales~~ | **Decided 2026-10-20:** USD, EUR, GBP, PKR, INR, AED, SAR; locale follows the device | M3 |
 | History access after a member leaves | Product | M4 rules |
 | Retention / purge window for soft deletes | Product + eng | M5 |
 | Group admin permissions | Product | M5 edit rules |
