@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.splitwise.ExpenseComposer
 import com.example.splitwise.R
+import com.example.splitwise.data.settings.preferredCurrency
 import com.example.splitwise.data.SyncState
 import com.example.splitwise.data.model.ExpenseConflictException
 import com.example.splitwise.data.model.SplitMethodKind
@@ -114,7 +115,7 @@ fun ExpenseComposerScreen(
         initial = { ComposerDraft.forEdit(expense, currentUser.id, locale) }
     } else {
         initial = {
-            val blank = ExpenseForm(payerId = currentUser.id, dateMillis = System.currentTimeMillis())
+            val blank = ExpenseForm(payerId = currentUser.id, currency = currentUser.preferredCurrency.code, dateMillis = System.currentTimeMillis())
             val group = people.group(route.groupId)
             val form = when {
                 group != null -> blank.withGroup(group.group.id, group.group.currency, group.members.map { it.id }, currentUser.id)

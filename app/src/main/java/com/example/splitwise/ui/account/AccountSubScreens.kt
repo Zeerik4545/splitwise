@@ -1,0 +1,340 @@
+package com.example.splitwise.ui.account
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.splitwise.R
+import com.example.splitwise.data.SessionState
+import com.example.splitwise.data.model.Member
+import com.example.splitwise.data.settings.AppPreferences
+import com.example.splitwise.data.settings.PROFILE_NAME_MAX
+import com.example.splitwise.data.settings.PasswordChangeError
+import com.example.splitwise.data.settings.PasswordChangeResult
+import com.example.splitwise.data.settings.SecurityInfo
+import com.example.splitwise.data.settings.ThemeMode
+import com.example.splitwise.data.settings.cleanProfileName
+import com.example.splitwise.data.settings.preferredCurrency
+import com.example.splitwise.domain.money.Currencies
+import com.example.splitwise.ui.SplitwiseViewModel
+import kotlinx.coroutines.launch
+import java.text.DateFormat
+import java.util.Date
+
+/** Device-local preferences; the activity provides the persisted instance, tests and previews get in-memory. */
+val LocalAppPreferences = compositionLocalOf { AppPreferences() }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SubScreen(@StringRes title: Int, onBack: () -> Unit, content: @Composable () -> Unit) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(title)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.acct_back))
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .consumeWindowInsets(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) { content() }
+    }
+}
+
+@Composable
+private fun Heading(@StringRes text: Int) = Text(stringResource(text), style = MaterialTheme.typography.titleMedium)
+
+@Composable
+private fun Body(text: String, modifier: Modifier = Modifier) =
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
+
+@Composable
+private fun RadioRow(label: String, selected: Boolean, onSelect: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectable(selected = selected, onClick = onSelect, role = Role.RadioButton),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null, modifier = Modifier.padding(12.dp))
+        Text(label)
+    }
+}
+
+// ---- Profile ----
+
+@Composable
+fun ProfileScreen(
+    member: Member,
+    viewModel: SplitwiseViewModel,
+    onBack: () -> Unit,
+    showMessage: (String) -> Unit,
+) {
+    val session by viewModel.sessionState.collectAsStateWithLifecycle()
+    val verified = (session as? SessionState.SignedIn)?.isEmailVerified == true
+    var name by rememberSaveable { mutableStateOf(member.name) }
+    var saving by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val saved = stringResource(R.string.acct_saved)
+    val failed = stringResource(R.string.acct_save_failed)
+    val clean = cleanProfileName(name)
+
+    SubScreen(R.string.acct_profile_title, onBack) {
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = { Text(stringResource(R.string.acct_profile_name_label)) },
+            isError = clean == null,
+            supportingText = { if (clean == null) Text(stringResource(R.string.acct_profile_name_error)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Column {
+            Text(stringResource(R.string.acct_profile_email_label), style = MaterialTheme.typography.labelMedium)
+            Text(member.email, style = MaterialTheme.typography.bodyLarge)
+            Body(stringResource(if (verified) R.string.acct_profile_verified else R.string.acct_profile_not_verified))
+        }
+        Button(
+            onClick = {
+                saving = true
+                scope.launch {
+                    val result = viewModel.updateProfile(name)
+                    saving = false
+                    showMessage(if (result.isSuccess) saved else result.exceptionOrNull()?.message ?: failed)
+                }
+            },
+            enabled = clean != null && clean != member.name && !saving,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.acct_save)) }
+    }
+}
+
+// ---- Default currency ----
+
+@Composable
+fun DefaultCurrencyScreen(member: Member, viewModel: SplitwiseViewModel, onBack: () -> Unit, showMessage: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    val failed = stringResource(R.string.acct_save_failed)
+    SubScreen(R.string.acct_currency_title, onBack) {
+        Body(stringResource(R.string.acct_currency_body))
+        Column {
+            Currencies.supported.forEach { currency ->
+                RadioRow(currency.code, selected = currency == member.preferredCurrency) {
+                    scope.launch {
+                        viewModel.updateDefaultCurrency(currency.code).onFailure { showMessage(it.message ?: failed) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---- Appearance ----
+
+@Composable
+fun AppearanceScreen(onBack: () -> Unit) {
+    val preferences = LocalAppPreferences.current
+    val mode by preferences.themeMode.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    SubScreen(R.string.acct_appearance_title, onBack) {
+        Heading(R.string.acct_theme_heading)
+        Column {
+            listOf(
+                ThemeMode.SYSTEM to R.string.acct_theme_system,
+                ThemeMode.LIGHT to R.string.acct_theme_light,
+                ThemeMode.DARK to R.string.acct_theme_dark,
+            ).forEach { (option, label) ->
+                RadioRow(stringResource(label), selected = mode == option) { preferences.setThemeMode(option) }
+            }
+        }
+        Body(stringResource(R.string.acct_theme_note))
+
+        Heading(R.string.acct_language_heading)
+        Text(stringResource(R.string.acct_language_follows_device), style = MaterialTheme.typography.bodyLarge)
+        Body(stringResource(R.string.acct_language_only_english))
+        // ponytail: no AppCompat dependency, so no in-app picker; the system per-app language screen (API 33+) is the only switch.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            OutlinedButton(onClick = {
+                try {
+                    context.startActivity(
+                        Intent(Settings.ACTION_APP_LOCALE_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                } catch (_: ActivityNotFoundException) {
+                    // No handler on this device; the text above already explains the current behaviour.
+                }
+            }) { Text(stringResource(R.string.acct_language_open_settings)) }
+        }
+    }
+}
+
+// ---- Security ----
+
+@StringRes
+fun PasswordChangeError.messageRes(): Int = when (this) {
+    PasswordChangeError.WRONG_PASSWORD -> R.string.acct_password_err_wrong
+    PasswordChangeError.WEAK_PASSWORD -> R.string.acct_password_err_weak
+    PasswordChangeError.TOO_MANY_REQUESTS -> R.string.acct_password_err_too_many
+    PasswordChangeError.OFFLINE -> R.string.acct_password_err_offline
+    PasswordChangeError.NOT_PASSWORD_ACCOUNT, PasswordChangeError.OTHER -> R.string.acct_password_err_other
+}
+
+@Composable
+fun SecurityScreen(viewModel: SplitwiseViewModel, onBack: () -> Unit, onSignOut: () -> Unit, showMessage: (String) -> Unit) {
+    val info = remember { viewModel.securityInfo() }
+    SubScreen(R.string.acct_security_title, onBack) {
+        Heading(R.string.acct_password_heading)
+        if (info.usesPassword) {
+            ChangePasswordForm(viewModel, showMessage)
+        } else {
+            Text(stringResource(R.string.acct_google_only), style = MaterialTheme.typography.bodyLarge)
+            Body(stringResource(R.string.acct_google_only_body))
+        }
+
+        Heading(R.string.acct_sessions_heading)
+        ThisDevice(info)
+        Body(stringResource(R.string.acct_sessions_note))
+        OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.acct_sign_out_device))
+        }
+    }
+}
+
+@Composable
+private fun ThisDevice(info: SecurityInfo) {
+    val method = stringResource(if (info.usesPassword) R.string.acct_sessions_method_password else R.string.acct_sessions_method_google)
+    Column {
+        Text(stringResource(R.string.acct_sessions_this_device), style = MaterialTheme.typography.bodyLarge)
+        Body(stringResource(R.string.acct_sessions_method, method))
+        info.lastSignInAt?.let {
+            val time = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it))
+            Body(stringResource(R.string.acct_sessions_last_sign_in, time))
+        }
+    }
+}
+
+@Composable
+private fun ChangePasswordForm(viewModel: SplitwiseViewModel, showMessage: (String) -> Unit) {
+    // Plain remember, not rememberSaveable: passwords must not land in saved instance state.
+    var current by remember { mutableStateOf("") }
+    var new by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<Int?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val changed = stringResource(R.string.acct_password_changed)
+
+    @Composable
+    fun field(label: Int, value: String, onChange: (String) -> Unit) = OutlinedTextField(
+        value = value,
+        onValueChange = { onChange(it); error = null },
+        label = { Text(stringResource(label)) },
+        singleLine = true,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    field(R.string.acct_password_current, current) { current = it }
+    field(R.string.acct_password_new, new) { new = it }
+    field(R.string.acct_password_confirm, confirm) { confirm = it }
+    error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+    Button(
+        onClick = {
+            if (new != confirm) {
+                error = R.string.acct_password_mismatch
+                return@Button
+            }
+            busy = true
+            scope.launch {
+                when (val result = viewModel.changePassword(current, new)) {
+                    PasswordChangeResult.Success -> {
+                        current = ""; new = ""; confirm = ""
+                        showMessage(changed)
+                    }
+                    is PasswordChangeResult.Failure -> error = result.error.messageRes()
+                }
+                busy = false
+            }
+        },
+        enabled = current.isNotEmpty() && new.isNotEmpty() && !busy,
+        modifier = Modifier.fillMaxWidth(),
+    ) { Text(stringResource(R.string.acct_password_change)) }
+}
+
+// ---- Privacy & data ----
+
+@Composable
+fun PrivacyScreen(onBack: () -> Unit) {
+    SubScreen(R.string.acct_privacy_title, onBack) {
+        listOf(
+            R.string.acct_privacy_profile_heading to R.string.acct_privacy_profile_body,
+            R.string.acct_privacy_ledger_heading to R.string.acct_privacy_ledger_body,
+            R.string.acct_privacy_deleted_heading to R.string.acct_privacy_deleted_body,
+            R.string.acct_privacy_device_heading to R.string.acct_privacy_device_body,
+        ).forEach { (heading, body) ->
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Heading(heading)
+                Body(stringResource(body))
+            }
+        }
+        // Public-beta items: shown as disabled rather than faked.
+        listOf(R.string.acct_privacy_export, R.string.acct_privacy_delete).forEach { label ->
+            OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
+                Text("${stringResource(label)} (${stringResource(R.string.acct_coming_soon)})")
+            }
+        }
+    }
+}

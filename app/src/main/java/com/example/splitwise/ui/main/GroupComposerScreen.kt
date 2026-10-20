@@ -57,6 +57,7 @@ import com.example.splitwise.data.model.Guest
 import com.example.splitwise.data.model.Invitation
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.newId
+import com.example.splitwise.data.settings.preferredCurrency
 import com.example.splitwise.domain.money.Currencies
 import com.example.splitwise.domain.money.CurrencyCode
 import com.example.splitwise.ui.components.CurrencyPicker
@@ -144,7 +145,7 @@ fun GroupComposerScreen(
 ) {
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
-    var draft by rememberSaveable(stateSaver = GroupDraft.Saver) { mutableStateOf(GroupDraft()) }
+    var draft by rememberSaveable(stateSaver = GroupDraft.Saver) { mutableStateOf(GroupDraft(currency = currentUser.preferredCurrency)) }
     var guestInput by rememberSaveable { mutableStateOf("") }
     var emailInput by rememberSaveable { mutableStateOf("") }
     var emailError by rememberSaveable { mutableStateOf<InviteEmailError?>(null) }

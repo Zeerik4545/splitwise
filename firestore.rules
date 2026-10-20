@@ -78,14 +78,15 @@ service cloud.firestore {
     // User document validation
     function isValidUser(data, userId) {
       return hasRequiredFields(data, ['id', 'name', 'email', 'avatarColorHex', 'friendIds']) &&
-        hasOnlyAllowedFields(data, ['id', 'name', 'email', 'avatarColorHex', 'friendIds', 'createdAt', 'creatorId']) &&
+        hasOnlyAllowedFields(data, ['id', 'name', 'email', 'avatarColorHex', 'friendIds', 'createdAt', 'creatorId', 'defaultCurrency']) &&
         data.id is string && data.id == userId && data.id.size() >= 1 && data.id.size() <= 128 &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
         data.email is string && data.email.size() <= 100 &&
         isNumber(data.avatarColorHex) &&
         data.friendIds is list && data.friendIds.size() <= 200 &&
         (!('createdAt' in data) || isNumber(data.createdAt)) &&
-        (!('creatorId' in data) || (data.creatorId is string && data.creatorId.size() >= 1 && data.creatorId.size() <= 128));
+        (!('creatorId' in data) || (data.creatorId is string && data.creatorId.size() >= 1 && data.creatorId.size() <= 128)) &&
+        (!('defaultCurrency' in data) || isSupportedCurrency(data.defaultCurrency));
     }
 
     function isUserAuthorizedToCreate(userId) {

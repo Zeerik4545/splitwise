@@ -12,6 +12,8 @@ internal object UserDto {
     private const val NAME = "name"
     private const val EMAIL = "email"
     private const val AVATAR_COLOR = "avatarColorHex"
+    const val DEFAULT_CURRENCY = "defaultCurrency"
+    const val NAME_FIELD = "name"
     private const val CREATED_AT = "createdAt"
     private const val CREATOR_ID = "creatorId"
     private const val DEFAULT_COLOR = 0xFF1CC29F
@@ -27,7 +29,8 @@ internal object UserDto {
             name = name,
             email = data.string(EMAIL) ?: "",
             avatarColorHex = data.long(AVATAR_COLOR) ?: DEFAULT_COLOR,
-            friendIds = data.stringList(FRIEND_IDS)
+            friendIds = data.stringList(FRIEND_IDS),
+            defaultCurrency = data.string(DEFAULT_CURRENCY)
         )
     } catch (e: Exception) {
         null
@@ -38,7 +41,8 @@ internal object UserDto {
         name = data.string(NAME) ?: fallback.name,
         email = data.string(EMAIL) ?: fallback.email,
         avatarColorHex = data.long(AVATAR_COLOR) ?: fallback.avatarColorHex,
-        friendIds = data.stringList(FRIEND_IDS)
+        friendIds = data.stringList(FRIEND_IDS),
+        defaultCurrency = data.string(DEFAULT_CURRENCY)
     )
 
     /** [createdAt] is written for self-created profiles, [creatorId] for placeholder people. */
@@ -48,6 +52,7 @@ internal object UserDto {
         put(EMAIL, member.email)
         put(AVATAR_COLOR, member.avatarColorHex)
         put(FRIEND_IDS, member.friendIds)
+        if (member.defaultCurrency != null) put(DEFAULT_CURRENCY, member.defaultCurrency)
         if (createdAt != null) put(CREATED_AT, createdAt)
         if (creatorId != null) put(CREATOR_ID, creatorId)
     }

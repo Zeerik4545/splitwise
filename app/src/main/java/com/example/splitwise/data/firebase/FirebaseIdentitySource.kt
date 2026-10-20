@@ -10,6 +10,14 @@ import com.example.splitwise.data.model.Invitation
 import com.example.splitwise.data.model.Member
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.FirebaseTooManyRequestsException
+import com.example.splitwise.data.settings.MIN_PASSWORD_LENGTH
+import com.example.splitwise.data.settings.PROFILE_NAME_MAX
+import com.example.splitwise.data.settings.PasswordChangeError
+import com.example.splitwise.data.settings.PasswordChangeResult
+import com.example.splitwise.data.settings.SecurityInfo
+import com.example.splitwise.data.settings.cleanProfileName
+import com.example.splitwise.domain.money.Currencies
+import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
@@ -329,6 +337,84 @@ internal class FirebaseIdentitySource(
         }
         _currentUser.value = null
         _sessionState.value = SessionState.SignedOut
+    }
+
+    // ---- M9: account & privacy ----
+
+    /** Writes one field of users/{uid} and mirrors it into [currentUser] / [sessionState] on success. */
+    private suspend fun updateOwnField(field: String, value: String, apply: (Member) -> Member): Result<Member> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("No user logged in"))
+        return try {
+            firestore.collection(UserDto.COLLECTION).document(uid).update(field, value).await()
+            val me = apply(_currentUser.value ?: return Result.failure(IllegalStateException("No user logged in")))
+            _currentUser.value = me
+            val session = _sessionState.value
+            if (session is SessionState.SignedIn && session.member.id == uid) _sessionState.value = session.copy(member = me)
+            Result.success(me)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FirebaseNetworkException) {
+            offline(e)
+        } catch (e: Exception) {
+            Log.e(LOG_TAG, "Updating $field failed", e)
+            Result.failure(Exception("Couldn't save your change. Please try again.", e))
+        }
+    }
+
+    override suspend fun updateProfile(name: String): Result<Member> {
+        val clean = cleanProfileName(name) ?: return Result.failure(IllegalArgumentException("Enter a name of 1 to $PROFILE_NAME_MAX characters"))
+        return updateOwnField(UserDto.NAME_FIELD, clean) { it.copy(name = clean) }.also {
+            if (it.isSuccess) runCatching {
+                auth.currentUser?.updateProfile(UserProfileChangeRequest.Builder().setDisplayName(clean).build())?.await()
+            }
+        }
+    }
+
+    override suspend fun updateDefaultCurrency(code: String): Result<Unit> {
+        if (!Currencies.isSupported(code)) return Result.failure(IllegalArgumentException("Unsupported currency"))
+        return updateOwnField(UserDto.DEFAULT_CURRENCY, code) { it.copy(defaultCurrency = code) }.map { }
+    }
+
+    override fun securityInfo(): SecurityInfo {
+        val user = auth.currentUser
+        val ids = user?.providerData?.map { it.providerId }.orEmpty()
+        return SecurityInfo(
+            usesPassword = EmailAuthProvider.PROVIDER_ID in ids,
+            usesGoogle = GoogleAuthProvider.PROVIDER_ID in ids,
+            lastSignInAt = user?.metadata?.lastSignInTimestamp?.takeIf { it > 0 },
+        )
+    }
+
+    /** Reusable re-auth for sensitive actions (password change today; email change / deletion later). */
+    override suspend fun reauthenticate(currentPassword: String): PasswordChangeResult {
+        val user = auth.currentUser
+        val email = user?.email
+        if (user == null || email.isNullOrBlank() || !securityInfo().usesPassword) {
+            return PasswordChangeResult.Failure(PasswordChangeError.NOT_PASSWORD_ACCOUNT)
+        }
+        if (currentPassword.isEmpty()) return PasswordChangeResult.Failure(PasswordChangeError.WRONG_PASSWORD)
+        return try {
+            user.reauthenticate(EmailAuthProvider.getCredential(email, currentPassword)).await()
+            PasswordChangeResult.Success
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            PasswordChangeResult.Failure(passwordChangeError(e))
+        }
+    }
+
+    override suspend fun changePassword(currentPassword: String, newPassword: String): PasswordChangeResult {
+        if (newPassword.length < MIN_PASSWORD_LENGTH) return PasswordChangeResult.Failure(PasswordChangeError.WEAK_PASSWORD)
+        val reauth = reauthenticate(currentPassword)
+        if (reauth !is PasswordChangeResult.Success) return reauth
+        return try {
+            auth.currentUser!!.updatePassword(newPassword).await()
+            PasswordChangeResult.Success
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            PasswordChangeResult.Failure(passwordChangeError(e))
+        }
     }
 
     private fun <T> offline(cause: Exception): Result<T> = Result.failure(Exception(OFFLINE_MESSAGE, cause))

@@ -35,3 +35,14 @@ import kotlinx.serialization.Serializable
 ) : NavKey
 
 @Serializable data class ExpenseDetail(val expenseId: String) : NavKey
+
+// ---- M9 ----: Account hub sub-screens (pushed on the Account tab's stack).
+@Serializable data object AccountProfile : NavKey
+
+@Serializable data object AccountCurrency : NavKey
+
+@Serializable data object AccountAppearance : NavKey
+
+@Serializable data object AccountSecurity : NavKey
+
+@Serializable data object AccountPrivacy : NavKey

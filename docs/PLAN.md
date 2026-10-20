@@ -202,6 +202,8 @@ Status (2026-10-20, on `main`): **done.**
 
 ### M9: Account & privacy
 
+**Status: implemented** (branch work; see `ui/account/**`, `data/settings/**`). Language: no AppCompat dependency, so the setting shows "Follows your device language" with a link to the system per-app language screen (API 33+).
+
 - Profile edit, default currency, theme, language, active sessions, password change / re-auth.
 - Privacy copy that matches actual rules and storage.
 

@@ -3,6 +3,7 @@ package com.example.splitwise.data
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.firebase.FirebaseApp
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -83,5 +84,33 @@ class FirestoreSecurityRulesTest {
                 )
             ).awaitWithin()
         }
+    }
+
+    // ---- M9: users.defaultCurrency ----
+
+    @Test
+    fun defaultCurrency_ownUpdateWithSupportedCodeIsAllowed_unsupportedDenied() = runBlocking<Unit> {
+        val me = newUser()
+        val doc = db.collection(USERS).document(me.uid)
+        doc.set(userDoc(me)).awaitWithin()
+
+        doc.update("defaultCurrency", "EUR").awaitWithin()
+        assertEquals("EUR", doc.get().awaitWithin().getString("defaultCurrency"))
+        expectDenied("unsupported code") { doc.update("defaultCurrency", "XXX").awaitWithin() }
+        expectDenied("non-string") { doc.update("defaultCurrency", 5).awaitWithin() }
+        assertEquals("EUR", doc.get().awaitWithin().getString("defaultCurrency"))
+    }
+
+    @Test
+    fun defaultCurrency_someoneElsesIsDenied_andFriendLinkStillWorks() = runBlocking<Unit> {
+        val owner = newUser()
+        val ownerDoc = db.collection(USERS).document(owner.uid)
+        ownerDoc.set(userDoc(owner)).awaitWithin()
+        val other = newUser() // signed in as `other` now
+
+        expectDenied("another user's defaultCurrency") { ownerDoc.update("defaultCurrency", "GBP").awaitWithin() }
+        // The mutual-add exception is unchanged: add your own uid to their friendIds, nothing else.
+        ownerDoc.update("friendIds", FieldValue.arrayUnion(other.uid)).awaitWithin()
+        assertTrue((ownerDoc.get().awaitWithin().get("friendIds") as List<*>).contains(other.uid))
     }
 }

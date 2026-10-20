@@ -1,5 +1,6 @@
-package com.example.splitwise.ui.main
+package com.example.splitwise.ui.account
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,7 +12,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -20,13 +22,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.navigation3.runtime.NavKey
+import com.example.splitwise.AccountAppearance
+import com.example.splitwise.AccountCurrency
+import com.example.splitwise.AccountPrivacy
+import com.example.splitwise.AccountProfile
+import com.example.splitwise.AccountSecurity
 import com.example.splitwise.R
 import com.example.splitwise.data.model.Member
+import com.example.splitwise.data.settings.preferredCurrency
 import com.example.splitwise.ui.components.AvatarBadge
 
-/** Profile, privacy note and sign out. Replaces the old top-bar profile dialog. */
+/** Account hub (M9): who you are, then one row per settings screen, then sign out. */
 @Composable
-fun AccountScreen(member: Member, onSignOut: () -> Unit, modifier: Modifier = Modifier) {
+fun AccountScreen(
+    member: Member,
+    onSignOut: () -> Unit,
+    onOpen: (NavKey) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -47,15 +61,12 @@ fun AccountScreen(member: Member, onSignOut: () -> Unit, modifier: Modifier = Mo
             }
         }
 
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(R.string.account_privacy_title), style = MaterialTheme.typography.titleSmall)
-                Text(
-                    stringResource(R.string.account_privacy_body, member.email),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        Column {
+            HubRow(R.string.acct_row_profile, null) { onOpen(AccountProfile) }
+            HubRow(R.string.acct_row_currency, member.preferredCurrency.code) { onOpen(AccountCurrency) }
+            HubRow(R.string.acct_row_appearance, null) { onOpen(AccountAppearance) }
+            HubRow(R.string.acct_row_security, null) { onOpen(AccountSecurity) }
+            HubRow(R.string.acct_row_privacy, null) { onOpen(AccountPrivacy) }
         }
 
         OutlinedButton(
@@ -66,4 +77,14 @@ fun AccountScreen(member: Member, onSignOut: () -> Unit, modifier: Modifier = Mo
             Text(stringResource(R.string.account_sign_out))
         }
     }
+}
+
+@Composable
+private fun HubRow(label: Int, value: String?, onClick: () -> Unit) {
+    ListItem(
+        headlineContent = { Text(stringResource(label)) },
+        trailingContent = value?.let { { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
+        modifier = Modifier.clickable(onClick = onClick),
+    )
+    HorizontalDivider()
 }

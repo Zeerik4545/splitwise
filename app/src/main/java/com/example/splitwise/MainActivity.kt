@@ -8,21 +8,33 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.splitwise.data.settings.AppPreferences
 import com.example.splitwise.theme.SplitwiseTheme
+import com.example.splitwise.ui.account.LocalAppPreferences
 
 class MainActivity : ComponentActivity() {
+  private val preferences by lazy { AppPreferences(getSharedPreferences("settings", MODE_PRIVATE)) }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
 
     val container = (application as SplitwiseApp).container
     enableEdgeToEdge()
     setContent {
-      SplitwiseTheme {
+      // ---- M9 ----: theme preference (device-local), applied at the root.
+      val themeMode by preferences.themeMode.collectAsStateWithLifecycle()
+      SplitwiseTheme(darkTheme = themeMode.useDark(isSystemInDarkTheme())) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-          MainNavigation(
-            repository = container.splitwiseRepository,
-            googleIdTokenProvider = container.googleIdTokenProvider,
-          )
+          CompositionLocalProvider(LocalAppPreferences provides preferences) {
+            MainNavigation(
+              repository = container.splitwiseRepository,
+              googleIdTokenProvider = container.googleIdTokenProvider,
+            )
+          }
         }
       }
     }
