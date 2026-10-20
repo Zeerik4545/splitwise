@@ -1,12 +1,10 @@
 rules_version = '2';
 
 // ===============================================================
-// Assumed Data Model
+// Data Model
 // ===============================================================
 //
-// This security rules file assumes the following data structures:
-//
-// Collection: users
+// Collection: users (unchanged from v1)
 // Document ID: userId (matches auth.uid for registered users or generated UID for placeholder friends)
 // Fields:
 //   - id: string (required, 1-128 chars, matches document ID)
@@ -17,39 +15,11 @@ rules_version = '2';
 //   - createdAt: number (optional, timestamp in milliseconds)
 //   - creatorId: string (optional, 1-128 chars, auth UID of user who created placeholder friend)
 //
-// Collection: groups
-// Document ID: groupId (string, 1-128 chars)
-// Fields:
-//   - id: string (required, 1-128 chars, matches document ID)
-//   - name: string (required, 1-100 chars)
-//   - category: string (required, enum: TRIP, HOME, COUPLE, OTHER)
-//   - memberIds: list of strings (required, 1-100 items, each item <= 128 chars)
-//   - createdAt: number (required, timestamp in milliseconds, immutable)
-//
-// Collection: expenses
-// Document ID: expenseId (string, 1-128 chars)
-// Fields:
-//   - id: string (required, 1-128 chars, matches document ID)
-//   - groupId: string (required, max 128 chars, empty string if direct/friend expense)
-//   - title: string (required, 1-100 chars)
-//   - totalAmount: number (required, positive number, max 1,000,000,000)
-//   - paidById: string (required, 1-128 chars)
-//   - splits: list of maps (required, 1-100 items)
-//   - participantIds: list of strings (optional, max 100 items, each item <= 128 chars)
-//   - category: string (required, enum: FOOD_AND_DRINKS, GROCERIES, TRANSPORT, ENTERTAINMENT, RENT_AND_UTILITIES, SHOPPING, OTHER)
-//   - timestamp: number (required, timestamp in milliseconds, immutable)
-//   - notes: string (required, max 1000 chars)
-//
-// Collection: settlements
-// Document ID: settlementId (string, 1-128 chars)
-// Fields:
-//   - id: string (required, 1-128 chars, matches document ID)
-//   - groupId: string (required, max 128 chars, empty string if direct/friend settlement)
-//   - fromMemberId: string (required, 1-128 chars)
-//   - toMemberId: string (required, 1-128 chars)
-//   - participantIds: list of strings (optional, max 20 items, each item <= 128 chars)
-//   - amount: number (required, positive number, max 1,000,000,000)
-//   - timestamp: number (required, timestamp in milliseconds, immutable)
+// Collections: groups, expenses, settlements -> schema v2.
+//   docs/FIRESTORE_SCHEMA.md is the contract; the exact field lists live in
+//   the *V2 validators below. Every create/update must produce a v2 document
+//   (schemaVersion == 2). Legacy v1 documents (no schemaVersion) stay
+//   readable by their participants but can never be created or updated.
 //
 // ===============================================================
 
@@ -117,51 +87,120 @@ service cloud.firestore {
         ('creatorId' in resource.data && resource.data.creatorId == request.auth.uid);
     }
 
-    // Group document validation
-    function isValidGroup(data, groupId) {
-      return hasRequiredFields(data, ['id', 'name', 'category', 'memberIds', 'createdAt']) &&
-        hasOnlyAllowedFields(data, ['id', 'name', 'category', 'memberIds', 'createdAt']) &&
-        data.id is string && data.id == groupId && data.id.size() >= 1 && data.id.size() <= 128 &&
+    // ---------------------------------------------------------------
+    // Schema v2 primitives
+    // ---------------------------------------------------------------
+
+    function isSupportedCurrency(val) {
+      return val is string && val in ['USD', 'EUR', 'GBP', 'PKR', 'INR', 'AED', 'SAR'];
+    }
+
+    // Money in minor units: integer only (any float, even 10.0, is rejected), > 0, <= max.
+    function isMinorAmount(val) {
+      return val is int && val > 0 && val <= 100000000000;
+    }
+
+    function isId(val) {
+      return val is string && val.size() >= 1 && val.size() <= 128;
+    }
+
+    // Split item: exactly { memberId: string, amountMinor: int >= 0 }.
+    function isValidSplitItem(item) {
+      return item is map &&
+        item.keys().hasAll(['memberId', 'amountMinor']) &&
+        item.keys().hasOnly(['memberId', 'amountMinor']) &&
+        isId(item.memberId) &&
+        item.amountMinor is int && item.amountMinor >= 0 && item.amountMinor <= 100000000000;
+    }
+
+    function isSchemaV2(data) {
+      return data.schemaVersion is int && data.schemaVersion == 2;
+    }
+
+    // Every v2 create: the caller is the creator and createdAt is server time
+    // (the client writes FieldValue.serverTimestamp(); a client Timestamp never matches).
+    function isCreatedByCaller(data) {
+      return data.createdBy == request.auth.uid && data.createdAt == request.time;
+    }
+
+    // Every v2 update keeps these. A legacy v1 doc has no schemaVersion/createdBy, so an update
+    // can't both keep them unchanged and produce a valid v2 doc: v1 docs are read-only.
+    function v2ImmutablesUnchanged() {
+      return areImmutableFieldsUnchanged(['id', 'createdBy', 'createdAt', 'currency', 'schemaVersion']);
+    }
+
+    // ---------------------------------------------------------------
+    // Group (v2)
+    // ---------------------------------------------------------------
+    function isValidGroupV2(data, groupId) {
+      return hasRequiredFields(data, ['id', 'name', 'category', 'currency', 'memberIds', 'createdBy', 'createdAt', 'schemaVersion']) &&
+        hasOnlyAllowedFields(data, ['id', 'name', 'category', 'currency', 'memberIds', 'createdBy', 'createdAt', 'schemaVersion']) &&
+        isId(data.id) && data.id == groupId &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
         data.category is string && data.category in ['TRIP', 'HOME', 'COUPLE', 'OTHER'] &&
-        data.memberIds is list && data.memberIds.size() >= 1 && data.memberIds.size() <= 100 &&
-        isNumber(data.createdAt);
+        isSupportedCurrency(data.currency) &&
+        data.memberIds is list && data.memberIds.size() >= 1 && data.memberIds.size() <= 50 &&
+        isId(data.createdBy) && data.createdBy in data.memberIds &&
+        data.createdAt is timestamp &&
+        isSchemaV2(data);
     }
 
-    // Expense document validation
-    function isValidExpense(data, expenseId) {
-      return hasRequiredFields(data, ['id', 'groupId', 'title', 'totalAmount', 'paidById', 'splits', 'category', 'timestamp', 'notes']) &&
-        hasOnlyAllowedFields(data, ['id', 'groupId', 'title', 'totalAmount', 'paidById', 'splits', 'participantIds', 'category', 'timestamp', 'notes']) &&
-        data.id is string && data.id == expenseId && data.id.size() >= 1 && data.id.size() <= 128 &&
+    // ---------------------------------------------------------------
+    // Expense (v2)
+    // ---------------------------------------------------------------
+    // Rules have no loops, so they can't check every split item, that every split member is in
+    // participantIds, or that splits sum to totalMinor: the domain layer owns those invariants.
+    // Rules check the list size plus the first and last items' shape, which catches systematic
+    // client bugs (wrong key, float amounts) that would affect every item.
+    function isValidExpenseV2(data, expenseId) {
+      return hasRequiredFields(data, ['id', 'groupId', 'title', 'currency', 'totalMinor', 'paidById', 'splits', 'participantIds', 'category', 'timestamp', 'notes', 'createdBy', 'createdAt', 'schemaVersion']) &&
+        hasOnlyAllowedFields(data, ['id', 'groupId', 'title', 'currency', 'totalMinor', 'paidById', 'splits', 'participantIds', 'category', 'timestamp', 'notes', 'createdBy', 'createdAt', 'schemaVersion']) &&
+        isId(data.id) && data.id == expenseId &&
         data.groupId is string && data.groupId.size() <= 128 &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
-        isNumber(data.totalAmount) && data.totalAmount > 0 && data.totalAmount <= 1000000000 &&
-        data.paidById is string && data.paidById.size() >= 1 && data.paidById.size() <= 128 &&
+        isSupportedCurrency(data.currency) &&
+        isMinorAmount(data.totalMinor) &&
+        isId(data.paidById) &&
         data.splits is list && data.splits.size() >= 1 && data.splits.size() <= 100 &&
-        (!('participantIds' in data) || (data.participantIds is list && data.participantIds.size() <= 100)) &&
+        isValidSplitItem(data.splits[0]) && isValidSplitItem(data.splits[data.splits.size() - 1]) &&
+        data.participantIds is list && data.participantIds.size() >= 1 && data.participantIds.size() <= 101 &&
+        data.paidById in data.participantIds &&
         data.category is string && data.category in ['FOOD_AND_DRINKS', 'GROCERIES', 'TRANSPORT', 'ENTERTAINMENT', 'RENT_AND_UTILITIES', 'SHOPPING', 'OTHER'] &&
         isNumber(data.timestamp) &&
-        data.notes is string && data.notes.size() <= 1000;
+        data.notes is string && data.notes.size() <= 1000 &&
+        isId(data.createdBy) && data.createdBy in data.participantIds &&
+        data.createdAt is timestamp &&
+        isSchemaV2(data);
     }
 
+    // Legacy-compatible: v1 expenses may lack participantIds and only carry paidById.
     function isExpenseParticipant(data) {
       return ('participantIds' in data && data.participantIds is list && request.auth.uid in data.participantIds) ||
         ('paidById' in data && request.auth.uid == data.paidById);
     }
 
-    // Settlement document validation
-    function isValidSettlement(data, settlementId) {
-      return hasRequiredFields(data, ['id', 'groupId', 'fromMemberId', 'toMemberId', 'amount', 'timestamp']) &&
-        hasOnlyAllowedFields(data, ['id', 'groupId', 'fromMemberId', 'toMemberId', 'participantIds', 'amount', 'timestamp']) &&
-        data.id is string && data.id == settlementId && data.id.size() >= 1 && data.id.size() <= 128 &&
+    // ---------------------------------------------------------------
+    // Settlement (v2)
+    // ---------------------------------------------------------------
+    function isValidSettlementV2(data, settlementId) {
+      return hasRequiredFields(data, ['id', 'groupId', 'currency', 'amountMinor', 'fromMemberId', 'toMemberId', 'participantIds', 'timestamp', 'createdBy', 'createdAt', 'schemaVersion']) &&
+        hasOnlyAllowedFields(data, ['id', 'groupId', 'currency', 'amountMinor', 'fromMemberId', 'toMemberId', 'participantIds', 'timestamp', 'createdBy', 'createdAt', 'schemaVersion']) &&
+        isId(data.id) && data.id == settlementId &&
         data.groupId is string && data.groupId.size() <= 128 &&
-        data.fromMemberId is string && data.fromMemberId.size() >= 1 && data.fromMemberId.size() <= 128 &&
-        data.toMemberId is string && data.toMemberId.size() >= 1 && data.toMemberId.size() <= 128 &&
-        (!('participantIds' in data) || (data.participantIds is list && data.participantIds.size() <= 20)) &&
-        isNumber(data.amount) && data.amount > 0 && data.amount <= 1000000000 &&
-        isNumber(data.timestamp);
+        isSupportedCurrency(data.currency) &&
+        isMinorAmount(data.amountMinor) &&
+        isId(data.fromMemberId) && isId(data.toMemberId) &&
+        data.fromMemberId != data.toMemberId &&
+        // participantIds is exactly [fromMemberId, toMemberId] in any order.
+        data.participantIds is list && data.participantIds.size() == 2 &&
+        data.participantIds.hasAll([data.fromMemberId, data.toMemberId]) &&
+        isNumber(data.timestamp) &&
+        isId(data.createdBy) && data.createdBy in data.participantIds &&
+        data.createdAt is timestamp &&
+        isSchemaV2(data);
     }
 
+    // Legacy-compatible: v1 settlements may lack participantIds.
     function isSettlementParticipant(data) {
       return ('participantIds' in data && data.participantIds is list && request.auth.uid in data.participantIds) ||
         ('fromMemberId' in data && request.auth.uid == data.fromMemberId) ||
@@ -195,21 +234,25 @@ service cloud.firestore {
     // 2. Groups Collection
     // -------------------------------------------------------------
     match /groups/{groupId} {
+      // get + list. List is provable from whereArrayContains("memberIds", uid).
+      // v1 groups also carry memberIds, so they stay readable by their members.
       allow read: if isAuthenticated() &&
         request.auth.uid in resource.data.memberIds;
 
       allow create: if isAuthenticated() &&
-        request.auth.uid in request.resource.data.memberIds &&
-        isValidGroup(request.resource.data, groupId);
+        isValidGroupV2(request.resource.data, groupId) &&
+        isCreatedByCaller(request.resource.data);
 
+      // Any member may edit name/category/memberIds; the editor must stay a member.
       allow update: if isAuthenticated() &&
         request.auth.uid in resource.data.memberIds &&
         request.auth.uid in request.resource.data.memberIds &&
-        isValidGroup(request.resource.data, groupId) &&
-        areImmutableFieldsUnchanged(['id', 'createdAt']);
+        isValidGroupV2(request.resource.data, groupId) &&
+        v2ImmutablesUnchanged();
 
+      // Creator only. Legacy v1 groups have no createdBy, so nobody can delete them (data is reset).
       allow delete: if isAuthenticated() &&
-        request.auth.uid in resource.data.memberIds;
+        resource.data.get('createdBy', null) == request.auth.uid;
     }
 
     // -------------------------------------------------------------
@@ -225,14 +268,17 @@ service cloud.firestore {
         request.auth.uid in resource.data.participantIds;
 
       allow create: if isAuthenticated() &&
-        isExpenseParticipant(request.resource.data) &&
-        isValidExpense(request.resource.data, expenseId);
+        isValidExpenseV2(request.resource.data, expenseId) &&
+        isCreatedByCaller(request.resource.data);
 
+      // A retried set() on an existing ID is an update. A fresh serverTimestamp() never equals the
+      // stored createdAt, so a blind retry is denied: the app creates inside a transaction.
       allow update: if isAuthenticated() &&
         isExpenseParticipant(resource.data) &&
-        isValidExpense(request.resource.data, expenseId) &&
-        areImmutableFieldsUnchanged(['id', 'timestamp']);
+        isValidExpenseV2(request.resource.data, expenseId) &&
+        v2ImmutablesUnchanged();
 
+      // Hard delete by participants until soft delete lands in M5.
       allow delete: if isAuthenticated() &&
         isExpenseParticipant(resource.data);
     }
@@ -250,13 +296,14 @@ service cloud.firestore {
         request.auth.uid in resource.data.participantIds;
 
       allow create: if isAuthenticated() &&
-        isSettlementParticipant(request.resource.data) &&
-        isValidSettlement(request.resource.data, settlementId);
+        isValidSettlementV2(request.resource.data, settlementId) &&
+        isCreatedByCaller(request.resource.data);
 
+      // Same idempotency behaviour as expenses.
       allow update: if isAuthenticated() &&
         isSettlementParticipant(resource.data) &&
-        isValidSettlement(request.resource.data, settlementId) &&
-        areImmutableFieldsUnchanged(['id', 'timestamp']);
+        isValidSettlementV2(request.resource.data, settlementId) &&
+        v2ImmutablesUnchanged();
 
       allow delete: if isAuthenticated() &&
         isSettlementParticipant(resource.data);
