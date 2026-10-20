@@ -4,6 +4,8 @@ import com.example.splitwise.ExpenseDetail
 import com.example.splitwise.ExpenseComposer
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -20,6 +22,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +57,8 @@ import com.example.splitwise.ui.expense.ExpenseComposerScreen
 import com.example.splitwise.ui.expense.ExpenseDetailScreen
 import com.example.splitwise.ui.common.PermissionLostState
 import com.example.splitwise.ui.common.SyncStateContainer
+import com.example.splitwise.ui.sync.LocalPendingIds
+import com.example.splitwise.ui.sync.RejectedWritesBanner
 import kotlinx.coroutines.launch
 
 /**
@@ -110,16 +115,30 @@ fun AppShell(viewModel: SplitwiseViewModel, modifier: Modifier = Modifier) {
             // The session gate owns sign-in; this only covers the gap before the ledger catches up.
             LoadingState(contentModifier)
         } else {
-            ShellNavDisplay(
-                nav = nav,
-                uiState = uiState,
-                currentUser = currentUser,
-                syncState = syncState,
-                viewModel = viewModel,
-                openDialog = { dialog = it },
-                showMessage = showMessage,
-                modifier = contentModifier,
-            )
+            // ---- M8: "Couldn't sync" above every screen but composers; "Waiting to sync" ids for any row ----
+            val pendingIds by viewModel.pendingIds.collectAsStateWithLifecycle()
+            val rejectedWrites by viewModel.rejectedWrites.collectAsStateWithLifecycle()
+            Column(contentModifier) {
+                if (!inComposer) {
+                    RejectedWritesBanner(
+                        writes = rejectedWrites,
+                        onRetry = { nav.push(ExpenseComposer(retryOf = it.id)) },
+                        onDiscard = { viewModel.discardRejectedWrite(it.id) },
+                    )
+                }
+                CompositionLocalProvider(LocalPendingIds provides pendingIds) {
+                    ShellNavDisplay(
+                        nav = nav,
+                        uiState = uiState,
+                        currentUser = currentUser,
+                        syncState = syncState,
+                        viewModel = viewModel,
+                        openDialog = { dialog = it },
+                        showMessage = showMessage,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    )
+                }
+            }
         }
     }
 

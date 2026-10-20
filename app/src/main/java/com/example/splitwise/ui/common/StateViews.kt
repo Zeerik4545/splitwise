@@ -97,12 +97,12 @@ fun OfflineBanner(lastSyncedAt: Long?, modifier: Modifier = Modifier) {
             Icon(Icons.Outlined.CloudOff, contentDescription = null, modifier = Modifier.size(18.dp))
             Column {
                 Text(stringResource(R.string.common_state_offline), style = MaterialTheme.typography.bodyMedium)
-                if (lastSyncedAt != null) {
-                    Text(
-                        stringResource(R.string.common_state_last_synced, Formatters.dateTime(lastSyncedAt)),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
+                // ---- M8 ---- lastSyncedAt is persisted per user, so it survives restarts.
+                Text(
+                    if (lastSyncedAt != null) stringResource(R.string.common_state_last_synced, Formatters.dateTime(lastSyncedAt))
+                    else stringResource(R.string.m8_waiting_first_sync),
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
         }
     }

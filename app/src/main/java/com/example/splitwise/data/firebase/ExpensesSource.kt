@@ -8,6 +8,8 @@ import com.example.splitwise.data.model.ExpenseRevision
 import com.example.splitwise.data.model.Group
 import com.example.splitwise.data.model.RevisionKind
 import com.example.splitwise.data.prepareExpense
+import com.example.splitwise.data.sync.PendingWrites
+import com.example.splitwise.data.sync.QueuedWrite
 import com.example.splitwise.domain.ledger.ExpensePolicy
 import com.example.splitwise.domain.ledger.MembershipPolicy
 import com.google.firebase.firestore.DocumentReference
@@ -23,7 +25,7 @@ import kotlinx.coroutines.tasks.await
  * (group ledger visibility), merged by id, newest first, soft-deleted ones hidden. Also expense
  * writes: create, versioned edit, soft delete / restore (docs/FIRESTORE_SCHEMA.md "M5 additions").
  */
-internal class ExpensesSource(private val firestore: FirebaseFirestore) {
+internal class ExpensesSource(private val firestore: FirebaseFirestore, private val writes: PendingWrites) {
 
     private val results = MergedResults(Expense::id, compareByDescending { it.timestamp }, keep = { !it.deleted })
     val expenses: StateFlow<List<Expense>> = results.items
@@ -48,7 +50,7 @@ internal class ExpensesSource(private val firestore: FirebaseFirestore) {
     suspend fun add(expense: Expense, creatorId: String?, findGroup: suspend (String) -> Group): Result<Expense> = runCatching {
         val stamped = prepareExpense(expense, creatorId)
         stamped.groupId?.let { MembershipPolicy.requireGroupParticipants(stamped, findGroup(it)) }
-        collection.document(stamped.id).createOnce(ExpenseDto.toMap(stamped))
+        collection.document(stamped.id).createOnce(ExpenseDto.toMap(stamped), writes, QueuedWrite.expense(stamped))
         stamped
     }
 

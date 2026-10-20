@@ -18,6 +18,9 @@ import com.example.splitwise.domain.ledger.LedgerValidation
 import com.example.splitwise.domain.ledger.MembershipPolicy
 import com.example.splitwise.domain.money.Currencies
 import com.example.splitwise.domain.money.Money
+import com.example.splitwise.data.sync.OfflineException
+import com.example.splitwise.data.sync.OnlineOnly
+import com.example.splitwise.data.sync.QueuedWrite
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -262,6 +265,48 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         _syncState.value = state
     }
 
+    // ---- M8: offline & sync simulation ----
+
+    private val _isOnline = MutableStateFlow(true)
+    override val isOnline: StateFlow<Boolean> = _isOnline.asStateFlow()
+    private val _pendingIds = MutableStateFlow<Set<String>>(emptySet())
+    override val pendingIds: StateFlow<Set<String>> = _pendingIds.asStateFlow()
+    private val _rejectedWrites = MutableStateFlow<List<QueuedWrite>>(emptyList())
+    override val rejectedWrites: StateFlow<List<QueuedWrite>> = _rejectedWrites.asStateFlow()
+
+    override fun discardRejectedWrite(id: String) {
+        _rejectedWrites.value = _rejectedWrites.value.filterNot { it.id == id }
+    }
+
+    /**
+     * Test-only. Offline: data is served "from cache", creates are applied but stay in [pendingIds], and
+     * online-only operations fail with [OfflineException]. Back online: everything pending is confirmed.
+     */
+    internal fun setOnlineForTest(online: Boolean) {
+        _isOnline.value = online
+        _syncState.value = SyncState.Synced(fromCache = !online, lastSyncedAt = syncedAt)
+        if (online) _pendingIds.value = emptySet()
+    }
+
+    /** Test-only: the server rejects the pending expense or settlement [id]; it leaves the ledger and shows under "Couldn't sync". */
+    internal fun rejectPendingForTest(id: String, error: String = "Missing or insufficient permissions.") {
+        _pendingIds.value -= id
+        val expense = _expenses.value.find { it.id == id }
+        _expenses.value = _expenses.value.filterNot { it.id == id }
+        _settlements.value = _settlements.value.filterNot { it.id == id }
+        val write = expense?.let(QueuedWrite::expense) ?: QueuedWrite(QueuedWrite.Kind.SETTLEMENT, id)
+        _rejectedWrites.value = _rejectedWrites.value.filterNot { it.id == id } + write.copy(error = error)
+    }
+
+    /** A create: applied locally at once (idempotent by [id]); pending while offline; a retry clears its rejection. */
+    private inline fun <T> create(id: String, block: () -> T): Result<T> = runCatching(block).onSuccess {
+        discardRejectedWrite(id)
+        if (!_isOnline.value) _pendingIds.value += id
+    }
+
+    private inline fun <T> online(message: String, block: () -> T): Result<T> =
+        if (_isOnline.value) runCatching(block) else Result.failure(OfflineException(message))
+
     private val _sessionState = MutableStateFlow<SessionState>(SessionState.SignedIn(userMe, isEmailVerified = true))
     override val sessionState: StateFlow<SessionState> = _sessionState.asStateFlow()
 
@@ -374,7 +419,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         setCurrentUser(null)
     }
 
-    override suspend fun addGroup(group: Group): Result<Group> = runCatching {
+    override suspend fun addGroup(group: Group): Result<Group> = create(group.id) {
         val stamped = prepareGroup(group, _currentUser.value?.id)
         _groups.value.find { it.id == stamped.id } ?: stamped.also { _groups.value = listOf(it) + _groups.value }
     }
@@ -419,7 +464,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         _members.value.find { it.id == me.id }?.let { setCurrentUser(it.copy(isCurrentUser = true)) }
     }
 
-    override suspend fun addExpense(expense: Expense): Result<Expense> = runCatching {
+    override suspend fun addExpense(expense: Expense): Result<Expense> = create(expense.id) {
         val stamped = prepareExpense(expense, _currentUser.value?.id)
         stamped.groupId?.let { MembershipPolicy.requireGroupParticipants(stamped, requireGroup(it)) }
         _expenses.value.find { it.id == stamped.id } ?: stamped.also { _expenses.value = listOf(it) + _expenses.value }
@@ -437,7 +482,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
             .add(0, ExpenseRevision(before.id, before.version + 1, kind, editor, System.currentTimeMillis(), reason, before))
     }
 
-    override suspend fun updateExpense(updated: Expense, expectedVersion: Int, reason: String): Result<Expense> = runCatching {
+    override suspend fun updateExpense(updated: Expense, expectedVersion: Int, reason: String): Result<Expense> = online(OnlineOnly.EDIT) {
         val user = me()
         val current = findAnyExpense(updated.id)
         if (current.version != expectedVersion) throw ExpenseConflictException(current)
@@ -456,9 +501,9 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         next
     }
 
-    override suspend fun deleteExpense(expenseId: String): Result<Unit> = runCatching {
+    override suspend fun deleteExpense(expenseId: String): Result<Unit> = online(OnlineOnly.EDIT) {
         val user = me()
-        val current = _expenses.value.find { it.id == expenseId } ?: return@runCatching // already deleted: no-op
+        val current = _expenses.value.find { it.id == expenseId } ?: return@online // already deleted: no-op
         require(ExpensePolicy.canModify(current, current.groupId?.let { requireGroup(it) }, user.id)) {
             "Only the person who added this expense or the group owner can delete it"
         }
@@ -469,9 +514,9 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         _expenses.value = _expenses.value.filterNot { it.id == expenseId }
     }
 
-    override suspend fun restoreExpense(expenseId: String): Result<Unit> = runCatching {
+    override suspend fun restoreExpense(expenseId: String): Result<Unit> = online(OnlineOnly.EDIT) {
         val user = me()
-        val deleted = deletedExpenses[expenseId] ?: return@runCatching // not deleted: no-op
+        val deleted = deletedExpenses[expenseId] ?: return@online // not deleted: no-op
         require(ExpensePolicy.canModify(deleted, deleted.groupId?.let { requireGroup(it) }, user.id)) {
             "Only the person who added this expense or the group owner can restore it"
         }
@@ -488,7 +533,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         revisionLog[expenseId].orEmpty().toList()
     }
 
-    override suspend fun addSettlement(settlement: Settlement): Result<Settlement> = runCatching {
+    override suspend fun addSettlement(settlement: Settlement): Result<Settlement> = create(settlement.id) {
         val stamped = prepareSettlement(settlement, _currentUser.value?.id)
         _settlements.value.find { it.id == stamped.id } ?: stamped.also { _settlements.value = listOf(it) + _settlements.value }
     }
@@ -569,10 +614,10 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         return invitation.copy(status = status)
     }
 
-    override suspend fun createGroup(group: Group, inviteEmails: List<String>): Result<Group> = runCatching {
+    override suspend fun createGroup(group: Group, inviteEmails: List<String>): Result<Group> = create(group.id) {
         val user = me()
         // Idempotent: retrying a create that already landed returns the stored group.
-        _groups.value.find { it.id == group.id }?.let { return@runCatching it }
+        _groups.value.find { it.id == group.id }?.let { return@create it }
         val emails = inviteEmails.map { cleanInviteEmail(it, user) }.distinct()
         val guests = group.guests.map { guest ->
             require(Guest.isGuestId(guest.id)) { "Invalid guest id" }
@@ -590,12 +635,12 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         stamped
     }
 
-    override suspend fun updateGroup(groupId: String, name: String, category: GroupCategory): Result<Unit> = runCatching {
+    override suspend fun updateGroup(groupId: String, name: String, category: GroupCategory): Result<Unit> = online(OnlineOnly.GROUP) {
         val group = requireMemberOf(groupId, me())
         saveGroup(group.copy(name = cleanName(name, "Group name"), category = category))
     }
 
-    override suspend fun addGuest(groupId: String, name: String): Result<Guest> = runCatching {
+    override suspend fun addGuest(groupId: String, name: String): Result<Guest> = online(OnlineOnly.GROUP) {
         val group = requireMemberOf(groupId, me())
         require(group.guests.size < MembershipPolicy.MAX_GUESTS) { "A group can have at most ${MembershipPolicy.MAX_GUESTS} guests" }
         val guest = Guest(id = Guest.ID_PREFIX + UUID.randomUUID(), name = cleanName(name, "Guest name"))
@@ -612,7 +657,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         upsertInvitation(Invitation.groupInviteId(group.id, clean), clean, group, user)
     }
 
-    override suspend fun removeFromGroup(groupId: String, memberOrGuestId: String): Result<Unit> = runCatching {
+    override suspend fun removeFromGroup(groupId: String, memberOrGuestId: String): Result<Unit> = online(OnlineOnly.GROUP) {
         val user = me()
         val group = requireMemberOf(groupId, user)
         require(group.createdBy == user.id) { "Only the owner of ${group.name} can remove people" }
@@ -621,14 +666,14 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         saveGroup(group.copy(memberIds = group.memberIds - memberOrGuestId, guests = group.guests.filterNot { it.id == memberOrGuestId }))
     }
 
-    override suspend fun leaveGroup(groupId: String): Result<Unit> = runCatching {
+    override suspend fun leaveGroup(groupId: String): Result<Unit> = online(OnlineOnly.GROUP) {
         val user = me()
         val group = requireMemberOf(groupId, user)
         MembershipPolicy.requireCanLeave(user.id, group, _expenses.value, _settlements.value)
         saveGroup(group.copy(memberIds = group.memberIds - user.id))
     }
 
-    override suspend fun acceptInvitation(invitationId: String): Result<Unit> = runCatching {
+    override suspend fun acceptInvitation(invitationId: String): Result<Unit> = online(OnlineOnly.INVITATION) {
         val user = me()
         val accepted = respond(invitationId, InvitationStatus.ACCEPTED)
         val groupId = accepted.groupId
@@ -641,11 +686,11 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         saveInvitation(accepted)
     }
 
-    override suspend fun declineInvitation(invitationId: String): Result<Unit> = runCatching {
+    override suspend fun declineInvitation(invitationId: String): Result<Unit> = online(OnlineOnly.INVITATION) {
         saveInvitation(respond(invitationId, InvitationStatus.DECLINED))
     }
 
-    override suspend fun cancelInvitation(invitationId: String): Result<Unit> = runCatching {
+    override suspend fun cancelInvitation(invitationId: String): Result<Unit> = online(OnlineOnly.INVITATION) {
         val invitation = requireInvitation(invitationId)
         require(invitation.invitedBy == me().id) { "Only the person who sent this invitation can cancel it" }
         require(invitation.status == InvitationStatus.PENDING) { "This invitation is no longer pending" }

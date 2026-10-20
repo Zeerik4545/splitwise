@@ -196,6 +196,17 @@ Status (2026-10-20, on `main`): **done.**
 
 ### M8: Offline & sync
 
+Status (2026-10-21, branch `worktree-agent-aeb217b75b83f2a10`): **code complete; device tests written, not yet run on the shared emulator.**
+- **Connectivity:** `data/sync/ConnectivityMonitor` (default-network callback) → `LedgerRepository.isOnline`, created in `DefaultAppContainer`.
+- **Last sync:** persisted per user in SharedPreferences (`SyncStore`), restored into `SyncTracker` at sign-in, cleared on sign-out. The offline banner shows "Last synced …" or "Waiting for first sync".
+- **Queued creates** (expense, settlement, group + invites, invitation, friend link) go through `PendingWrites`: the write is applied to Firestore's local cache at once; the caller waits for the server ack up to 3 s (not at all while offline), then gets `WriteOutcome.Pending` and the ack is awaited app-scoped. The id stays the idempotency key. Firestore persists its mutation queue on disk (Android default; this app doesn't change the cache settings) and resends it after a restart, so a queued create survives process death. Not covered by an automated test: instrumentation can't restart the process mid-test.
+- **Pending indicator:** `LedgerListeners` collects `metadata.hasPendingWrites()` per document into `pendingIds` (doc ids are unique app-wide). Rows read it through `LocalPendingIds` and show "Waiting to sync" (`PendingLabel`): expense rows and detail, friend-detail settlement rows.
+- **Online-only:** expense edit/delete/restore (transactions), group detail/guest/membership changes and invitation answers fail at once with `OfflineException` ("You're offline. Editing needs a connection." etc.). Expense detail disables Edit/Delete offline and says why.
+- **Rejections:** a queued create the server rejects becomes a persisted `QueuedWrite` with an error, shown in the shell's "Couldn't sync" banner. Expenses keep their draft: **Edit and retry** reopens the composer on review with the same id; every kind can be **Discarded**. A write left waiting by an earlier run is rechecked once online (`waitForPendingWrites`, then a server read: missing = rejected).
+- **Conflicts:** only online edits can conflict; M5's dialog already offers "Review their version" (reapply on top) or "Discard my changes".
+- **Drafts:** the expense composer (`rememberSerializable`) and group composer (`rememberSaveable` + `GroupDraft.Saver`) survive process death; the add-friend dialog doesn't (one field).
+- Tests: `PendingWritesTest`, `SyncStoreTest`, `OfflineFakeTest` (unit); `FirestoreOfflineTest` (emulator), `OfflineUiTest` (Compose).
+
 - Cached reads labelled with last-sync time. Queued writes show as pending and keep their idempotency key across restarts.
 - Server rejection restores a repairable draft. Conflicts offer "reapply" or "discard".
 - Drafts survive process death.

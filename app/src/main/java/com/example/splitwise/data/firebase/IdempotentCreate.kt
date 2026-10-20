@@ -1,5 +1,8 @@
 package com.example.splitwise.data.firebase
 
+import com.example.splitwise.data.sync.PendingWrites
+import com.example.splitwise.data.sync.QueuedWrite
+import com.example.splitwise.data.sync.WriteOutcome
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Source
@@ -16,18 +19,32 @@ import kotlinx.coroutines.tasks.await
  * Not a `runTransaction { if (get(ref).exists()) … }`: the rules dereference `resource.data` on
  * `get`, so reading a document that doesn't exist yet is itself PERMISSION_DENIED and the
  * transaction could never create anything.
+ *
+ * M8: never hangs offline. Returns [WriteOutcome.Pending] once the write is applied locally and
+ * queued when the server doesn't answer in time ([PendingWrites]); a later rejection shows up as
+ * [write] in [PendingWrites.rejected].
  */
-internal suspend fun DocumentReference.createOnce(data: Map<String, Any?>) = createOnce(this) { set(data).await() }
+internal suspend fun DocumentReference.createOnce(data: Map<String, Any?>, writes: PendingWrites, write: QueuedWrite): WriteOutcome =
+    writes.submit(write.copy(path = path)) { createOnce(this) { set(data).await() } }
 
 /** [createOnce] for a batch that creates [witness] (plus related docs): an existing [witness] means the batch already landed. */
-internal suspend fun WriteBatch.commitOnce(witness: DocumentReference) = createOnce(witness) { commit().await() }
+internal suspend fun WriteBatch.commitOnce(witness: DocumentReference, writes: PendingWrites, write: QueuedWrite): WriteOutcome =
+    writes.submit(write.copy(path = witness.path)) { createOnce(witness) { commit().await() } }
 
 private suspend fun createOnce(witness: DocumentReference, write: suspend () -> Unit) {
     try {
         write()
     } catch (e: FirebaseFirestoreException) {
         if (e.code != FirebaseFirestoreException.Code.PERMISSION_DENIED) throw e
-        val exists = runCatching { witness.get(Source.SERVER).await().exists() }.getOrDefault(false)
+        val exists = runCatching { witness.existsOnServer() }.getOrDefault(false)
         if (!exists) throw e
     }
+}
+
+/** Whether the document exists on the server. The rules deny `get` on a missing document, so a denial means "no". */
+internal suspend fun DocumentReference.existsOnServer(): Boolean = try {
+    get(Source.SERVER).await().exists()
+} catch (e: FirebaseFirestoreException) {
+    if (e.code != FirebaseFirestoreException.Code.PERMISSION_DENIED) throw e
+    false
 }

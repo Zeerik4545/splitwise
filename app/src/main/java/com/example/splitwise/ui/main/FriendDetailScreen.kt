@@ -285,6 +285,7 @@ fun FriendDetailScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                com.example.splitwise.ui.sync.PendingLabel(s.id) // M8
                             }
                         }
                     }

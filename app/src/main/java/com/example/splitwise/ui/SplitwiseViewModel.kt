@@ -16,6 +16,7 @@ import com.example.splitwise.data.model.Invitation
 import com.example.splitwise.data.model.InvitationStatus
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.model.Settlement
+import com.example.splitwise.data.sync.QueuedWrite
 import com.example.splitwise.domain.ledger.ExpensePolicy
 import com.example.splitwise.domain.ledger.LedgerCalculator
 import com.example.splitwise.domain.ledger.MembershipPolicy
@@ -100,6 +101,20 @@ class SplitwiseViewModel(
     val syncState: StateFlow<SyncState> = ledgerRepository.syncState
 
     fun retrySync() = ledgerRepository.retrySync()
+
+    // ---- M8: offline & sync ----
+
+    /** While false, online-only actions (expense edit/delete, group and invitation changes) are disabled. */
+    val isOnline: StateFlow<Boolean> = ledgerRepository.isOnline
+    /** Records written here that the server hasn't confirmed: rows show "Waiting to sync". */
+    val pendingIds: StateFlow<Set<String>> = ledgerRepository.pendingIds
+    /** "Couldn't sync": queued creates the server rejected. */
+    val rejectedWrites: StateFlow<List<QueuedWrite>> = ledgerRepository.rejectedWrites
+
+    fun discardRejectedWrite(id: String) = ledgerRepository.discardRejectedWrite(id)
+
+    /** The rejected expense [id] rebuilt from its draft, for "Edit and retry" (same id = same idempotency key). */
+    fun rejectedExpense(id: String): Expense? = rejectedWrites.value.find { it.id == id }?.expense?.toExpense(id)
 
     private val repoState = combine(
         authenticationRepository.currentUser,

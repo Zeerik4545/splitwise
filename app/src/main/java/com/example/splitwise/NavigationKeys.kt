@@ -32,6 +32,8 @@ import kotlinx.serialization.Serializable
     val expenseId: String? = null,
     val groupId: String? = null,
     val personId: String? = null,
+    /** M8: reopen a create the server rejected (its draft and id) for "Edit and retry". */
+    val retryOf: String? = null,
 ) : NavKey
 
 @Serializable data class ExpenseDetail(val expenseId: String) : NavKey
