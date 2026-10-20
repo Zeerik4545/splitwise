@@ -32,7 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.splitwise.data.model.Expense
-import com.example.splitwise.domain.financial.CurrencyUtils
+import com.example.splitwise.ui.format.Formatters
 
 /**
  * Explicit confirmation dialog for deleting an expense (UX-04, MF-05).
@@ -104,7 +104,7 @@ fun DeleteExpenseConfirmationDialog(
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
-                                text = CurrencyUtils.formatAmount(expense.totalAmount),
+                                text = Formatters.money(expense.totalAmount),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.error

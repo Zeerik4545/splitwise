@@ -29,9 +29,7 @@ import com.example.splitwise.data.model.ExpenseCategory
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.theme.OwedGreen
 import com.example.splitwise.theme.OwesOrange
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import com.example.splitwise.ui.format.Formatters
 
 @Composable
 fun ExpenseItemRow(
@@ -52,8 +50,7 @@ fun ExpenseItemRow(
         ExpenseCategory.OTHER -> "📄"
     }
 
-    val dateFormat = SimpleDateFormat("MMM d", Locale.getDefault())
-    val dateStr = dateFormat.format(Date(expense.timestamp))
+    val dateStr = Formatters.shortDate(expense.timestamp)
 
     Row(
         modifier = modifier
@@ -88,9 +85,9 @@ fun ExpenseItemRow(
 
             val payerName = if (payer?.id == currentUserId) "You" else payer?.name ?: "Someone"
             val subtitle = if (groupName != null) {
-                "$payerName paid $${String.format(Locale.US, "%.2f", expense.totalAmount)} • $groupName"
+                "$payerName paid ${Formatters.money(expense.totalAmount)} • $groupName"
             } else {
-                "$payerName paid $${String.format(Locale.US, "%.2f", expense.totalAmount)}"
+                "$payerName paid ${Formatters.money(expense.totalAmount)}"
             }
 
             Text(
@@ -119,7 +116,7 @@ fun ExpenseItemRow(
                         color = OwedGreen
                     )
                     Text(
-                        text = "$" + String.format(Locale.US, "%.2f", lentAmount),
+                        text = Formatters.money(lentAmount),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = OwedGreen
@@ -139,7 +136,7 @@ fun ExpenseItemRow(
                     color = OwesOrange
                 )
                 Text(
-                    text = "$" + String.format(Locale.US, "%.2f", userSplit.amount),
+                    text = Formatters.money(userSplit.amount),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = OwesOrange

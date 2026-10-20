@@ -49,6 +49,7 @@ import com.example.splitwise.data.model.Settlement
 import com.example.splitwise.domain.financial.CurrencyUtils
 import com.example.splitwise.theme.OwedGreen
 import com.example.splitwise.theme.OwesOrange
+import com.example.splitwise.ui.format.Formatters
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -229,7 +230,7 @@ fun SettleUpDialog(
                             )
                             if (currentDebt > 0.0) {
                                 Text(
-                                    text = "$payerName owes $recipientName ${CurrencyUtils.formatAmount(currentDebt)}",
+                                    text = "$payerName owes $recipientName ${Formatters.money(currentDebt)}",
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = OwesOrange
@@ -313,9 +314,9 @@ fun SettleUpDialog(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = when {
-                                    remainingCents == 0L -> "Exact settlement: balance will be settled up ($0.00)"
-                                    remainingCents > 0L -> "Remaining: $payerName will still owe ${CurrencyUtils.formatCents(remainingCents)}"
-                                    else -> "Overpayment: exceeds debt by ${CurrencyUtils.formatCents(-remainingCents)}. $recipientName will now owe $payerName!"
+                                    remainingCents == 0L -> "Exact settlement: balance will be settled up (${Formatters.moneyCents(0)})"
+                                    remainingCents > 0L -> "Remaining: $payerName will still owe ${Formatters.moneyCents(remainingCents)}"
+                                    else -> "Overpayment: exceeds debt by ${Formatters.moneyCents(-remainingCents)}. $recipientName will now owe $payerName!"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.Medium,

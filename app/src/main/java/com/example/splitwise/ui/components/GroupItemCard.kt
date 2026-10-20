@@ -29,7 +29,7 @@ import com.example.splitwise.data.model.GroupCategory
 import com.example.splitwise.theme.OwedGreen
 import com.example.splitwise.theme.OwesOrange
 import com.example.splitwise.ui.GroupUiModel
-import java.util.Locale
+import com.example.splitwise.ui.format.Formatters
 
 @Composable
 fun GroupItemCard(
@@ -89,7 +89,7 @@ fun GroupItemCard(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "${groupUi.members.size} members • Total spent $${String.format(Locale.US, "%.2f", groupUi.totalSpend)}",
+                    text = "${groupUi.members.size} members • Total spent ${Formatters.money(groupUi.totalSpend)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -109,7 +109,7 @@ fun GroupItemCard(
                         color = OwedGreen
                     )
                     Text(
-                        text = "$" + String.format(Locale.US, "%.2f", bal),
+                        text = Formatters.money(bal),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = OwedGreen
@@ -121,7 +121,7 @@ fun GroupItemCard(
                         color = OwesOrange
                     )
                     Text(
-                        text = "$" + String.format(Locale.US, "%.2f", kotlin.math.abs(bal)),
+                        text = Formatters.money(kotlin.math.abs(bal)),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = OwesOrange

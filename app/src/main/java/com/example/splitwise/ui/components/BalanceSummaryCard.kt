@@ -29,7 +29,7 @@ import com.example.splitwise.theme.InkNavy
 import com.example.splitwise.theme.OwedGreenOnDark
 import com.example.splitwise.theme.OwesOrangeOnDark
 import com.example.splitwise.ui.UserSummary
-import java.util.Locale
+import com.example.splitwise.ui.format.Formatters
 
 @Composable
 fun BalanceSummaryCard(
@@ -64,14 +64,13 @@ fun BalanceSummaryCard(
             Spacer(modifier = Modifier.height(6.dp))
 
             val net = summary.netBalance
-            val netFormatted = String.format(Locale.US, "%.2f", kotlin.math.abs(net))
 
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                     text = when {
-                        net > 0.01 -> "+$$netFormatted"
-                        net < -0.01 -> "-$$netFormatted"
-                        else -> "$0.00"
+                        net > 0.01 -> "+" + Formatters.money(net)
+                        net < -0.01 -> Formatters.money(net)
+                        else -> Formatters.moneyCents(0)
                     },
                     style = MaterialTheme.typography.headlineLarge,
                     fontWeight = FontWeight.Bold,
@@ -133,7 +132,7 @@ private fun BalanceMetric(
             )
             Spacer(modifier = Modifier.height(3.dp))
             Text(
-                text = "$" + String.format(Locale.US, "%.2f", amount),
+                text = Formatters.money(amount),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = amountColor,

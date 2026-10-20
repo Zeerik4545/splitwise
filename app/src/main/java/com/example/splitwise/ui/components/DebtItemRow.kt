@@ -26,7 +26,7 @@ import com.example.splitwise.data.model.Member
 import com.example.splitwise.theme.OwedGreen
 import com.example.splitwise.theme.OwesOrange
 import com.example.splitwise.theme.SplitwiseTeal
-import java.util.Locale
+import com.example.splitwise.ui.format.Formatters
 
 @Composable
 fun DebtItemRow(
@@ -91,14 +91,13 @@ fun DebtItemRow(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(2.dp))
-                val amountFormatted = String.format(Locale.US, "%.2f", debt.amount)
                 val statusColor = when {
                     isToMe -> OwedGreen
                     isFromMe -> OwesOrange
                     else -> MaterialTheme.colorScheme.primary
                 }
                 Text(
-                    text = "$$amountFormatted",
+                    text = Formatters.money(debt.amount),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = statusColor
