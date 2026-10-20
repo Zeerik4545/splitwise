@@ -28,6 +28,8 @@ internal const val EMULATOR_HOST = "10.0.2.2"
 internal const val GROUPS = "groups"
 internal const val EXPENSES = "expenses"
 internal const val SETTLEMENTS = "settlements"
+internal const val INVITATIONS = "invitations"
+internal const val USERS = "users"
 private const val PASSWORD = "pass123456"
 
 internal data class TestUser(val email: String, val uid: String)
@@ -58,6 +60,35 @@ internal suspend fun signIn(user: TestUser) {
     Emulators.auth.signInWithEmailAndPassword(user.email, PASSWORD).awaitWithin()
 }
 
+/**
+ * Marks [user] email-verified through the Auth emulator's admin REST API ("owner" token,
+ * emulator-only), then, if they are signed in, force-refreshes the ID token so Firestore sees
+ * `email_verified == true` (the app must do the same after a real verification).
+ */
+internal suspend fun verifyEmail(user: TestUser) {
+    withContext(Dispatchers.IO) {
+        val url = URL("http://$EMULATOR_HOST:9099/identitytoolkit.googleapis.com/v1/accounts:update?key=any")
+        val conn = url.openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = "POST"
+            conn.connectTimeout = 10_000
+            conn.readTimeout = 10_000
+            conn.doOutput = true
+            conn.setRequestProperty("Authorization", "Bearer owner")
+            conn.setRequestProperty("Content-Type", "application/json")
+            val body = JSONObject().put("localId", user.uid).put("emailVerified", true)
+            conn.outputStream.use { it.write(body.toString().toByteArray()) }
+            assertEquals("verifying ${user.email}", 200, conn.responseCode)
+        } finally {
+            conn.disconnect()
+        }
+    }
+    Emulators.auth.currentUser?.takeIf { it.uid == user.uid }?.getIdToken(true)?.awaitWithin()
+}
+
+/** A fresh, signed-in user whose token carries email_verified == true. */
+internal suspend fun newVerifiedUser(): TestUser = newUser().also { verifyEmail(it) }
+
 internal suspend fun expectDenied(label: String, block: suspend () -> Unit) {
     try {
         block()
@@ -84,6 +115,20 @@ internal suspend fun assertCreatesDenied(
         }
     }
     assertTrue("$collection creates that should be denied: $wronglyAllowed", wronglyAllowed.isEmpty())
+}
+
+/** Each case is any write/read; every one must be rejected with PERMISSION_DENIED. */
+internal suspend fun assertAllDenied(what: String, cases: Map<String, suspend () -> Unit>) {
+    val wronglyAllowed = mutableListOf<String>()
+    for ((label, op) in cases) {
+        try {
+            op()
+            wronglyAllowed += label
+        } catch (e: FirebaseFirestoreException) {
+            if (e.code != FirebaseFirestoreException.Code.PERMISSION_DENIED) wronglyAllowed += "$label (${e.code})"
+        }
+    }
+    assertTrue("$what that should be denied: $wronglyAllowed", wronglyAllowed.isEmpty())
 }
 
 /** Each case is a partial update() on an existing doc; every one must be rejected. */
@@ -113,6 +158,33 @@ internal fun v2Group(id: String, creator: String, members: List<String> = listOf
     "createdBy" to creator,
     "createdAt" to FieldValue.serverTimestamp(),
     "schemaVersion" to 2,
+)
+
+internal fun guest(name: String = "Sam", id: String = uniqueId("guest")) = mapOf("id" to id, "name" to name)
+
+internal fun groupInviteId(groupId: String, email: String) = "${groupId}__$email"
+internal fun friendInviteId(inviterUid: String, email: String) = "friend__${inviterUid}__$email"
+
+/** A PENDING invitation as the inviter creates it; [groupId] "" makes it a friend invite. */
+internal fun v2Invitation(email: String, invitedBy: String, groupId: String = ""): Map<String, Any?> = mapOf(
+    "id" to if (groupId.isEmpty()) friendInviteId(invitedBy, email) else groupInviteId(groupId, email),
+    "email" to email,
+    "groupId" to groupId,
+    "groupName" to if (groupId.isEmpty()) "" else "Ski Trip",
+    "invitedBy" to invitedBy,
+    "inviterName" to "Alice",
+    "status" to "PENDING",
+    "createdAt" to FieldValue.serverTimestamp(),
+    "schemaVersion" to 2,
+)
+
+internal fun userDoc(user: TestUser, friendIds: List<String> = emptyList()): Map<String, Any?> = mapOf(
+    "id" to user.uid,
+    "name" to "Test User",
+    "email" to user.email,
+    "avatarColorHex" to 0xFF155EEF,
+    "friendIds" to friendIds,
+    "createdAt" to System.currentTimeMillis(),
 )
 
 internal fun split(memberId: String, amountMinor: Any?) = mapOf("memberId" to memberId, "amountMinor" to amountMinor)

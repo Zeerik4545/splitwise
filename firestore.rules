@@ -21,6 +21,16 @@ rules_version = '2';
 //   (schemaVersion == 2). Legacy v1 documents (no schemaVersion) stay
 //   readable by their participants but can never be created or updated.
 //
+// M4 (still schemaVersion 2; see "M4 additions" in docs/FIRESTORE_SCHEMA.md):
+//   - groups.guests: optional list of { id: "guest_...", name } (0-50).
+//   - group membership: owner edits anything mutable; members rename/recategorize,
+//     add guests, or leave; an invitee joins via a PENDING -> ACCEPTED invitation
+//     in the same batch (getAfter).
+//   - invitations/{groupId}__{email} and invitations/friend__{inviterUid}__{email}.
+//   - users.friendIds: any signed-in user may add their own UID to another
+//     user's friendIds (mutual friendship, both sides in one batch).
+//   - group members can read every expense/settlement of their group.
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -132,9 +142,28 @@ service cloud.firestore {
     // ---------------------------------------------------------------
     // Group (v2)
     // ---------------------------------------------------------------
+    // Guest: exactly { id: "guest_<...>", name: 1-100 chars }. Like splits, only the first and
+    // last items can be checked (no loops in rules).
+    function isValidGuest(item) {
+      return item is map &&
+        item.keys().hasAll(['id', 'name']) &&
+        item.keys().hasOnly(['id', 'name']) &&
+        isId(item.id) && item.id.matches('guest_.+') &&
+        item.name is string && item.name.size() >= 1 && item.name.size() <= 100;
+    }
+
+    // guests is optional (missing = empty).
+    function hasValidGuests(data) {
+      return !('guests' in data) || (
+        data.guests is list && data.guests.size() <= 50 &&
+        (data.guests.size() == 0 ||
+          (isValidGuest(data.guests[0]) && isValidGuest(data.guests[data.guests.size() - 1])))
+      );
+    }
+
     function isValidGroupV2(data, groupId) {
       return hasRequiredFields(data, ['id', 'name', 'category', 'currency', 'memberIds', 'createdBy', 'createdAt', 'schemaVersion']) &&
-        hasOnlyAllowedFields(data, ['id', 'name', 'category', 'currency', 'memberIds', 'createdBy', 'createdAt', 'schemaVersion']) &&
+        hasOnlyAllowedFields(data, ['id', 'name', 'category', 'currency', 'memberIds', 'guests', 'createdBy', 'createdAt', 'schemaVersion']) &&
         isId(data.id) && data.id == groupId &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
         data.category is string && data.category in ['TRIP', 'HOME', 'COUPLE', 'OTHER'] &&
@@ -142,7 +171,92 @@ service cloud.firestore {
         data.memberIds is list && data.memberIds.size() >= 1 && data.memberIds.size() <= 50 &&
         isId(data.createdBy) && data.createdBy in data.memberIds &&
         data.createdAt is timestamp &&
+        hasValidGuests(data) &&
         isSchemaV2(data);
+    }
+
+    function changedKeys() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    function groupPath(groupId) {
+      return /databases/$(database)/documents/groups/$(groupId);
+    }
+
+    function invitationPath(invitationId) {
+      return /databases/$(database)/documents/invitations/$(invitationId);
+    }
+
+    // Owner (createdBy): any change to the mutable fields (name, category, memberIds, guests).
+    // isValidGroupV2 keeps createdBy in memberIds, so the owner can't remove themselves.
+    function isGroupOwnerUpdate() {
+      return resource.data.get('createdBy', null) == request.auth.uid;
+    }
+
+    // Member: rename / recategorize / add guests. Every existing guest must be kept.
+    function isGroupMemberEdit() {
+      return request.auth.uid in resource.data.memberIds &&
+        changedKeys().hasOnly(['name', 'category', 'guests']) &&
+        request.resource.data.get('guests', []).hasAll(resource.data.get('guests', []));
+    }
+
+    // Member: leave = memberIds minus exactly their own UID, nothing else changed.
+    function isGroupMemberLeave() {
+      return request.auth.uid in resource.data.memberIds &&
+        changedKeys().hasOnly(['memberIds']) &&
+        request.resource.data.memberIds.toSet() ==
+          resource.data.memberIds.toSet().difference([request.auth.uid].toSet());
+    }
+
+    // Invitee: a non-member adds only their own UID, in the same batch that moves
+    // invitations/{groupId}__{verified token email} from PENDING to ACCEPTED.
+    function isGroupInviteeJoin(groupId) {
+      let invitationId = groupId + '__' + request.auth.token.email;
+      return !(request.auth.uid in resource.data.memberIds) &&
+        request.auth.token.email_verified == true &&
+        changedKeys().hasOnly(['memberIds']) &&
+        request.resource.data.memberIds.toSet() ==
+          resource.data.memberIds.toSet().union([request.auth.uid].toSet()) &&
+        get(invitationPath(invitationId)).data.status == 'PENDING' &&
+        getAfter(invitationPath(invitationId)).data.status == 'ACCEPTED';
+    }
+
+    // ---------------------------------------------------------------
+    // Invitation (v2)
+    // ---------------------------------------------------------------
+    // The ID is derived from the fields, so rules (group join) can find it:
+    //   group invite:  {groupId}__{email}
+    //   friend invite: friend__{invitedBy}__{email}   (groupId == '' and groupName == '')
+    function isValidInvitation(data, invitationId) {
+      return hasRequiredFields(data, ['id', 'email', 'groupId', 'groupName', 'invitedBy', 'inviterName', 'status', 'createdAt', 'schemaVersion']) &&
+        hasOnlyAllowedFields(data, ['id', 'email', 'groupId', 'groupName', 'invitedBy', 'inviterName', 'status', 'createdAt', 'schemaVersion']) &&
+        data.id is string && data.id == invitationId &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 100 &&
+        data.email == data.email.lower().trim() &&
+        data.groupId is string && data.groupId.size() <= 128 &&
+        data.groupName is string && data.groupName.size() <= 100 &&
+        isId(data.invitedBy) &&
+        data.inviterName is string && data.inviterName.size() >= 1 && data.inviterName.size() <= 100 &&
+        data.status is string && data.status in ['PENDING', 'ACCEPTED', 'DECLINED', 'CANCELLED'] &&
+        data.createdAt is timestamp &&
+        isSchemaV2(data) &&
+        ((data.groupId == '' && data.groupName == '' &&
+            invitationId == 'friend__' + data.invitedBy + '__' + data.email) ||
+          (data.groupId != '' && invitationId == data.groupId + '__' + data.email));
+    }
+
+    function isInvitee(data) {
+      return data.email == request.auth.token.email && request.auth.token.email_verified == true;
+    }
+
+    // ---------------------------------------------------------------
+    // Group ledger visibility
+    // ---------------------------------------------------------------
+    // Members of the group (groupId != '') may read all its expenses/settlements.
+    // Direct items (groupId == '') never trigger a group lookup.
+    function isGroupLedgerMember(data) {
+      return data.get('groupId', '') is string && data.get('groupId', '') != '' &&
+        request.auth.uid in get(groupPath(data.groupId)).data.memberIds;
     }
 
     // ---------------------------------------------------------------
@@ -221,10 +335,20 @@ service cloud.firestore {
         isUserAuthorizedToCreate(userId) &&
         isValidUser(request.resource.data, userId);
 
+      // Owner (or placeholder creator): any valid edit. Anyone else: only add their own UID to
+      // this user's friendIds (mutual friendship), nothing else, no duplicate padding.
       allow update: if isAuthenticated() &&
-        isUserAuthorizedToUpdate(userId) &&
         isValidUser(request.resource.data, userId) &&
-        areImmutableFieldsUnchanged(['id', 'createdAt', 'creatorId']);
+        (
+          (isUserAuthorizedToUpdate(userId) &&
+            areImmutableFieldsUnchanged(['id', 'createdAt', 'creatorId'])) ||
+          (request.auth.uid != userId &&
+            changedKeys().hasOnly(['friendIds']) &&
+            request.resource.data.friendIds.toSet() ==
+              resource.data.friendIds.toSet().union([request.auth.uid].toSet()) &&
+            request.resource.data.friendIds.size() <=
+              resource.data.friendIds.size() + (request.auth.uid in resource.data.friendIds ? 0 : 1))
+        );
 
       allow delete: if isAuthenticated() &&
         isUserAuthorizedToDelete(userId);
@@ -243,12 +367,15 @@ service cloud.firestore {
         isValidGroupV2(request.resource.data, groupId) &&
         isCreatedByCaller(request.resource.data);
 
-      // Any member may edit name/category/memberIds; the editor must stay a member.
+      // Owner: anything mutable. Member: rename/recategorize/add guests, or leave.
+      // Invitee: join with an accepted invitation. See the group helpers above.
       allow update: if isAuthenticated() &&
-        request.auth.uid in resource.data.memberIds &&
-        request.auth.uid in request.resource.data.memberIds &&
         isValidGroupV2(request.resource.data, groupId) &&
-        v2ImmutablesUnchanged();
+        v2ImmutablesUnchanged() &&
+        (isGroupOwnerUpdate() ||
+          isGroupMemberEdit() ||
+          isGroupMemberLeave() ||
+          isGroupInviteeJoin(groupId));
 
       // Creator only. Legacy v1 groups have no createdBy, so nobody can delete them (data is reset).
       allow delete: if isAuthenticated() &&
@@ -260,12 +387,15 @@ service cloud.firestore {
     // -------------------------------------------------------------
     match /expenses/{expenseId} {
       allow get: if isAuthenticated() &&
-        isExpenseParticipant(resource.data);
+        (isExpenseParticipant(resource.data) || isGroupLedgerMember(resource.data));
 
-      // Queries must be provable from their constraints: the app lists with
-      // whereArrayContains("participantIds", uid), which this rule matches exactly.
+      // Queries must be provable from their constraints. Two shapes are allowed:
+      //   whereArrayContains("participantIds", uid)  - the caller's own expenses;
+      //   whereEqualTo("groupId", G)                 - every expense of a group the caller is in.
       allow list: if isAuthenticated() &&
-        request.auth.uid in resource.data.participantIds;
+        (request.auth.uid in resource.data.participantIds ||
+          (resource.data.groupId != '' &&
+            request.auth.uid in get(groupPath(resource.data.groupId)).data.memberIds));
 
       allow create: if isAuthenticated() &&
         isValidExpenseV2(request.resource.data, expenseId) &&
@@ -288,12 +418,13 @@ service cloud.firestore {
     // -------------------------------------------------------------
     match /settlements/{settlementId} {
       allow get: if isAuthenticated() &&
-        isSettlementParticipant(resource.data);
+        (isSettlementParticipant(resource.data) || isGroupLedgerMember(resource.data));
 
-      // Queries must be provable from their constraints: the app lists with
-      // whereArrayContains("participantIds", uid), which this rule matches exactly.
+      // Same two query shapes as expenses (participantIds array-contains uid, or groupId == G).
       allow list: if isAuthenticated() &&
-        request.auth.uid in resource.data.participantIds;
+        (request.auth.uid in resource.data.participantIds ||
+          (resource.data.groupId != '' &&
+            request.auth.uid in get(groupPath(resource.data.groupId)).data.memberIds));
 
       allow create: if isAuthenticated() &&
         isValidSettlementV2(request.resource.data, settlementId) &&
@@ -310,7 +441,50 @@ service cloud.firestore {
     }
 
     // -------------------------------------------------------------
-    // 5. Default Deny Catch-all
+    // 5. Invitations Collection
+    // -------------------------------------------------------------
+    match /invitations/{invitationId} {
+      // Inviter (list with whereEqualTo("invitedBy", uid)) or invitee with a verified token
+      // email (list with whereEqualTo("email", token.email)).
+      allow read: if isAuthenticated() &&
+        (resource.data.invitedBy == request.auth.uid || isInvitee(resource.data));
+
+      // Group invites: the inviter must be a member of the group. getAfter, so a new group and
+      // its invitations can be created in one batch. No self-invites.
+      allow create: if isAuthenticated() &&
+        isValidInvitation(request.resource.data, invitationId) &&
+        request.resource.data.invitedBy == request.auth.uid &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.status == 'PENDING' &&
+        request.resource.data.email != request.auth.token.email &&
+        (request.resource.data.groupId == '' ||
+          request.auth.uid in getAfter(groupPath(request.resource.data.groupId)).data.memberIds);
+
+      // Only status may change:
+      //   invitee: PENDING -> ACCEPTED | DECLINED
+      //   inviter: PENDING -> CANCELLED, and re-invite DECLINED | CANCELLED -> PENDING
+      //            (a group re-invite needs the inviter to still be a member).
+      allow update: if isAuthenticated() &&
+        changedKeys().hasOnly(['status']) &&
+        (
+          (isInvitee(resource.data) &&
+            resource.data.status == 'PENDING' &&
+            request.resource.data.status in ['ACCEPTED', 'DECLINED']) ||
+          (resource.data.invitedBy == request.auth.uid &&
+            resource.data.status == 'PENDING' &&
+            request.resource.data.status == 'CANCELLED') ||
+          (resource.data.invitedBy == request.auth.uid &&
+            resource.data.status in ['DECLINED', 'CANCELLED'] &&
+            request.resource.data.status == 'PENDING' &&
+            (resource.data.groupId == '' ||
+              request.auth.uid in get(groupPath(resource.data.groupId)).data.memberIds))
+        );
+
+      // No delete rule: invitations are never deleted.
+    }
+
+    // -------------------------------------------------------------
+    // 6. Default Deny Catch-all
     // -------------------------------------------------------------
     match /{document=**} {
       allow read, write: if false;
