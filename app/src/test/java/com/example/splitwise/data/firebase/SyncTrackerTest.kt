@@ -1,5 +1,6 @@
-package com.example.splitwise.data
+package com.example.splitwise.data.firebase
 
+import com.example.splitwise.data.SyncState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
