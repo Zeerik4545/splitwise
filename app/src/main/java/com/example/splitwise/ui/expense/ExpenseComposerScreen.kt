@@ -1,15 +1,83 @@
 package com.example.splitwise.ui.expense
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSerializable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.splitwise.ExpenseComposer
+import com.example.splitwise.R
+import com.example.splitwise.data.SyncState
+import com.example.splitwise.data.model.ExpenseConflictException
+import com.example.splitwise.data.model.SplitMethodKind
+import com.example.splitwise.data.newId
+import com.example.splitwise.domain.money.Money
 import com.example.splitwise.ui.SplitwiseViewModel
-
-// M5 scaffold: final signature, placeholder body. The composer agent replaces this file's contents.
+import com.example.splitwise.ui.common.LoadingState
+import com.example.splitwise.ui.expense.composer.Allocation
+import com.example.splitwise.ui.expense.composer.ComposerDraft
+import com.example.splitwise.ui.expense.composer.ComposerFormSections
+import com.example.splitwise.ui.expense.composer.ComposerPeople
+import com.example.splitwise.ui.expense.composer.ComposerReview
+import com.example.splitwise.ui.expense.composer.ConflictDialog
+import com.example.splitwise.ui.expense.composer.ExpenseForm
+import com.example.splitwise.ui.expense.composer.Remainder
+import com.example.splitwise.ui.expense.composer.allocation
+import com.example.splitwise.ui.expense.composer.editDiff
+import com.example.splitwise.ui.format.Formatters
+import java.math.BigDecimal
+import java.text.NumberFormat
+import java.util.Locale
+import kotlinx.coroutines.launch
 
 /**
  * Full-screen expense composer. [route].expenseId == null creates (prefilled from groupId/personId);
  * otherwise edits that expense (requires a reason; conflicts surface the latest version).
+ *
+ * The whole draft (form, review step, reason, pending conflict) is one serializable [ComposerDraft]
+ * in `rememberSaveable`, so it survives rotation and process death.
  */
 @Composable
 fun ExpenseComposerScreen(
@@ -18,5 +86,257 @@ fun ExpenseComposerScreen(
     onSaved: (expenseId: String) -> Unit,
     onCancel: () -> Unit,
 ) {
-    Text("Expense composer")
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val syncState by viewModel.syncState.collectAsStateWithLifecycle()
+    val currentUser = uiState.currentUser
+    val locale = Locale.getDefault()
+
+    if (currentUser == null || !uiState.isLoaded || syncState is SyncState.Loading) {
+        LoadingState(Modifier.fillMaxSize())
+        return
+    }
+    val people = ComposerPeople(
+        currentUserId = currentUser.id,
+        groups = uiState.groups,
+        friends = uiState.friends.map { it.member },
+        known = (uiState.displayMembers + currentUser).associateBy { it.id },
+        youLabel = stringResource(R.string.name_you),
+        formerLabel = stringResource(R.string.ecomp_former_member),
+    )
+
+    val initial: () -> ComposerDraft
+    if (route.expenseId != null) {
+        val expense = viewModel.findExpense(route.expenseId)
+        when {
+            expense == null -> return Unavailable(R.string.ecomp_missing, onCancel)
+            !viewModel.canModifyExpense(expense) -> return Unavailable(R.string.ecomp_read_only, onCancel)
+        }
+        initial = { ComposerDraft.forEdit(expense, currentUser.id, locale) }
+    } else {
+        initial = {
+            val blank = ExpenseForm(payerId = currentUser.id, dateMillis = System.currentTimeMillis())
+            val group = people.group(route.groupId)
+            val form = when {
+                group != null -> blank.withGroup(group.group.id, group.group.currency, group.members.map { it.id }, currentUser.id)
+                route.personId != null -> blank.withPerson(route.personId, currentUser.id)
+                else -> blank
+            }
+            ComposerDraft.forCreate(newId(), form)
+        }
+    }
+    ComposerContent(initial, people, locale, viewModel, onSaved, onCancel)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ComposerContent(
+    initial: () -> ComposerDraft,
+    people: ComposerPeople,
+    locale: Locale,
+    viewModel: SplitwiseViewModel,
+    onSaved: (String) -> Unit,
+    onCancel: () -> Unit,
+) {
+    var draft by rememberSerializable(stateSerializer = ComposerDraft.serializer()) { mutableStateOf(initial()) }
+    var pendingMethod by rememberSaveable { mutableStateOf<SplitMethodKind?>(null) }
+    var confirmDiscard by rememberSaveable { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val resources = LocalResources.current
+    val allocation = draft.form.allocation(locale)
+    val reviewExpense = if (draft.reviewing) draft.expense(locale) else null
+
+    fun edit(form: ExpenseForm) {
+        draft = draft.copy(form = form, saveError = null)
+    }
+
+    fun close() {
+        when {
+            draft.reviewing -> draft = draft.copy(reviewing = false, saveError = null)
+            draft.isDirty -> confirmDiscard = true
+            else -> onCancel()
+        }
+    }
+
+    fun review() {
+        draft = draft.copy(showErrors = true)
+        if (draft.expense(locale) != null) draft = draft.copy(reviewing = true)
+    }
+
+    fun save() {
+        val d = draft.copy(saveAttempted = true, saveError = null)
+        draft = d
+        val expense = d.expense(locale)
+        if (saving || !d.reasonValid || expense == null) return
+        if (d.editing && d.before(locale)?.let { !editDiff(it, expense).hasChanges } == true) return
+        saving = true
+        scope.launch {
+            val result = if (d.editing) {
+                viewModel.updateExpense(expense, expectedVersion = d.loadedVersion, reason = d.reason.trim())
+            } else {
+                viewModel.addExpense(expense)
+            }
+            saving = false
+            result.fold(
+                // An edit is opened from the expense's detail screen; going back shows it updated.
+                onSuccess = { if (d.editing) onCancel() else onSaved(it.id) },
+                onFailure = { e ->
+                    draft = if (e is ExpenseConflictException) {
+                        draft.withConflict(e.latest, people.currentUserId, locale)
+                    } else {
+                        draft.copy(saveError = e.message ?: resources.getString(R.string.ecomp_save_failed))
+                    }
+                },
+            )
+        }
+    }
+
+    BackHandler(enabled = !saving) { close() }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        stringResource(
+                            when {
+                                draft.reviewing -> R.string.ecomp_title_review
+                                draft.editing -> R.string.ecomp_title_edit
+                                else -> R.string.ecomp_title_new
+                            },
+                        ),
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = ::close, enabled = !saving) {
+                        if (draft.reviewing) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.ecomp_back_to_form))
+                        } else {
+                            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.ecomp_cancel))
+                        }
+                    }
+                },
+            )
+        },
+        bottomBar = {
+            Surface(tonalElevation = 3.dp, modifier = Modifier.imePadding()) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!draft.reviewing) AllocationFooter(allocation, locale)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Spacer(Modifier.weight(1f))
+                        if (draft.reviewing) {
+                            val unchanged = draft.editing && reviewExpense != null &&
+                                draft.before(locale)?.let { !editDiff(it, reviewExpense).hasChanges } == true
+                            Button(onClick = ::save, enabled = !saving && !unchanged, modifier = Modifier.heightIn(min = 48.dp)) {
+                                if (saving) {
+                                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(stringResource(R.string.ecomp_saving))
+                                } else {
+                                    Text(stringResource(if (draft.editing) R.string.ecomp_save_changes else R.string.ecomp_save))
+                                }
+                            }
+                        } else {
+                            Button(onClick = ::review, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.ecomp_review)) }
+                        }
+                    }
+                }
+            }
+        },
+    ) { padding ->
+        val content = Modifier
+            .fillMaxSize()
+            .padding(padding)
+            .consumeWindowInsets(padding)
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp)
+        if (reviewExpense != null) {
+            ComposerReview(draft, reviewExpense, people, locale, onReason = { draft = draft.copy(reason = it) }, modifier = content)
+        } else {
+            ComposerFormSections(
+                draft = draft,
+                people = people,
+                allocation = allocation,
+                locale = locale,
+                onChange = ::edit,
+                onMethod = { method ->
+                    if (draft.form.switchNeedsConfirm(method)) pendingMethod = method else edit(draft.form.withMethod(method))
+                },
+                modifier = content,
+            )
+        }
+    }
+
+    pendingMethod?.let { method ->
+        AlertDialog(
+            onDismissRequest = { pendingMethod = null },
+            title = { Text(stringResource(R.string.ecomp_switch_title)) },
+            text = { Text(stringResource(R.string.ecomp_switch_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    edit(draft.form.withMethod(method))
+                    pendingMethod = null
+                }) { Text(stringResource(R.string.ecomp_switch_confirm)) }
+            },
+            dismissButton = { TextButton(onClick = { pendingMethod = null }) { Text(stringResource(R.string.action_cancel)) } },
+        )
+    }
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text(stringResource(R.string.ecomp_discard_title)) },
+            text = { Text(stringResource(R.string.ecomp_discard_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDiscard = false
+                    onCancel()
+                }) { Text(stringResource(R.string.ecomp_discard_confirm)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text(stringResource(R.string.ecomp_keep_editing)) } },
+        )
+    }
+    draft.conflict?.let { conflict ->
+        ConflictDialog(conflict, people, locale, onReview = { draft = draft.acceptConflict() }, onDiscard = onCancel)
+    }
+}
+
+/** "Allocated X of Y" and what's left; a polite live region so TalkBack hears the remainder change. */
+@Composable
+private fun AllocationFooter(allocation: Allocation, locale: Locale) {
+    val money = { m: Money -> Formatters.money(m, locale) }
+    val percent = { bp: Int -> NumberFormat.getNumberInstance(locale).format(BigDecimal.valueOf(bp.toLong(), 2).stripTrailingZeros()) }
+    Column(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+        if (allocation.total != null && allocation.allocated != null) {
+            Text(stringResource(R.string.ecomp_allocated, money(allocation.allocated), money(allocation.total)), style = MaterialTheme.typography.bodyMedium)
+        }
+        val remainder = when (val r = allocation.remainder) {
+            Remainder.NeedsAmount -> stringResource(R.string.ecomp_needs_amount)
+            Remainder.NeedsParticipants -> stringResource(R.string.ecomp_needs_participants)
+            Remainder.InvalidInputs -> stringResource(R.string.ecomp_invalid_inputs)
+            Remainder.NeedsShares -> stringResource(R.string.ecomp_needs_shares)
+            Remainder.Balanced -> stringResource(R.string.ecomp_balanced)
+            is Remainder.Remaining -> stringResource(R.string.ecomp_remaining, money(r.amount))
+            is Remainder.Over -> stringResource(R.string.ecomp_over, money(r.amount))
+            is Remainder.PercentLeft -> stringResource(R.string.ecomp_percent_left, percent(r.basisPoints))
+            is Remainder.PercentOver -> stringResource(R.string.ecomp_percent_over, percent(r.basisPoints))
+        }
+        Text(
+            remainder,
+            style = MaterialTheme.typography.titleSmall,
+            color = if (allocation.isComplete) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
+        )
+    }
+}
+
+@Composable
+private fun Unavailable(message: Int, onBack: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(stringResource(message), style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.size(16.dp))
+        Button(onClick = onBack, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.common_state_go_back)) }
+    }
 }
