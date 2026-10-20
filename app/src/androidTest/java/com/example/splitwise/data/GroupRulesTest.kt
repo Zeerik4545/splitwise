@@ -65,7 +65,6 @@ class GroupRulesTest {
         signIn(b)
         assertTrue(ref.get().awaitWithin().exists())
         ref.update("name", "Ski Trip 2027").awaitWithin()
-        expectDenied("member removes themselves") { ref.update("memberIds", listOf(a.uid)).awaitWithin() }
         expectDenied("member removes the creator") { ref.update("memberIds", listOf(b.uid)).awaitWithin() }
         expectDenied("non-creator member delete") { ref.delete().awaitWithin() }
 
@@ -79,6 +78,80 @@ class GroupRulesTest {
 
         signIn(a)
         ref.delete().awaitWithin()
+    }
+
+    @Test
+    fun guests_shapeMatrix() = runBlocking<Unit> {
+        val me = newUser()
+        fun valid(id: String) = v2Group(id, me.uid) + ("guests" to listOf(guest("Sam"), guest("Kim")))
+
+        for (ok in listOf<(String) -> Map<String, Any?>>(::valid, { v2Group(it, me.uid) + ("guests" to emptyList<Any>()) })) {
+            val id = uniqueId(GROUPS)
+            db.collection(GROUPS).document(id).set(ok(id)).awaitWithin()
+        }
+
+        assertCreatesDenied(GROUPS, mapOf<String, (String) -> Map<String, Any?>>(
+            "guests not a list" to { valid(it) + ("guests" to "Sam") },
+            "guest id without guest_ prefix" to { valid(it) + ("guests" to listOf(guest(id = "sam"))) },
+            "guest id is a bare prefix" to { valid(it) + ("guests" to listOf(guest(id = "guest_"))) },
+            "guest extra key" to { valid(it) + ("guests" to listOf(guest() + ("email" to "x@y.z"))) },
+            "guest missing name" to { valid(it) + ("guests" to listOf(mapOf("id" to uniqueId("guest")))) },
+            "guest empty name" to { valid(it) + ("guests" to listOf(guest(""))) },
+            "guest name 101 chars" to { valid(it) + ("guests" to listOf(guest("x".repeat(101)))) },
+            "last guest bad" to { valid(it) + ("guests" to listOf(guest(), guest(id = "bad"))) },
+            "51 guests" to { valid(it) + ("guests" to List(51) { i -> guest("G$i") }) },
+        ))
+    }
+
+    @Test
+    fun membership_ownerMemberOutsider() = runBlocking<Unit> {
+        val a = newUser()
+        val b = newUser()
+        val c = newUser()
+        val outsider = newUser()
+        val g1 = guest("Sam")
+
+        signIn(a)
+        val id = uniqueId(GROUPS)
+        val ref = db.collection(GROUPS).document(id)
+        ref.set(v2Group(id, a.uid, listOf(a.uid, b.uid, c.uid)) + ("guests" to listOf(g1))).awaitWithin()
+
+        // Member (non-owner): rename, recategorize, add guests, leave. Nothing else.
+        signIn(b)
+        ref.update(mapOf("name" to "Renamed", "category" to "HOME")).awaitWithin()
+        ref.update("guests", FieldValue.arrayUnion(guest("Kim"))).awaitWithin()
+        assertAllDenied("member updates", mapOf(
+            "remove a guest" to { ref.update("guests", FieldValue.arrayRemove(g1)).awaitWithin() },
+            "replace guests" to { ref.update("guests", listOf(guest("Other"))).awaitWithin() },
+            "remove another member" to { ref.update("memberIds", FieldValue.arrayRemove(c.uid)).awaitWithin() },
+            "add a member" to { ref.update("memberIds", FieldValue.arrayUnion(outsider.uid)).awaitWithin() },
+            "leave and rename together" to {
+                ref.update(mapOf("memberIds" to FieldValue.arrayRemove(b.uid), "name" to "Bye")).awaitWithin()
+            },
+            "leave and add someone" to { ref.update("memberIds", listOf(a.uid, c.uid, outsider.uid)).awaitWithin() },
+        ))
+        ref.update("memberIds", FieldValue.arrayRemove(b.uid)).awaitWithin() // leave
+        assertAllDenied("ex-member updates", mapOf(
+            "rename after leaving" to { ref.update("name", "Back").awaitWithin() },
+            "rejoin without invitation" to { ref.update("memberIds", FieldValue.arrayUnion(b.uid)).awaitWithin() },
+        ))
+
+        // Owner: any member/guest change; can't drop themselves.
+        signIn(a)
+        ref.update("memberIds", FieldValue.arrayRemove(c.uid)).awaitWithin()
+        ref.update("guests", FieldValue.arrayRemove(g1)).awaitWithin()
+        ref.update("memberIds", FieldValue.arrayUnion(b.uid, uniqueId("new"))).awaitWithin()
+        assertAllDenied("owner updates", mapOf(
+            "owner removes themselves" to { ref.update("memberIds", FieldValue.arrayRemove(a.uid)).awaitWithin() },
+            "owner sets bad guest" to { ref.update("guests", listOf(guest(id = "nope"))).awaitWithin() },
+        ))
+
+        signIn(outsider)
+        assertAllDenied("outsider updates", mapOf(
+            "add guest" to { ref.update("guests", FieldValue.arrayUnion(guest())).awaitWithin() },
+            "rename" to { ref.update("name", "Hacked").awaitWithin() },
+            "add self" to { ref.update("memberIds", FieldValue.arrayUnion(outsider.uid)).awaitWithin() },
+        ))
     }
 
     @Test
