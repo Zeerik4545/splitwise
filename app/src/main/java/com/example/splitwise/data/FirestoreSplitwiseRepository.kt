@@ -11,15 +11,25 @@ import com.example.splitwise.data.model.Settlement
 import com.example.splitwise.data.model.Split
 import com.example.splitwise.domain.financial.CurrencyUtils
 import com.example.splitwise.domain.ledger.LedgerCalculator
+import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.FirebaseTooManyRequestsException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,6 +43,8 @@ class FirestoreSplitwiseRepository(
 ) : SplitwiseRepository {
 
     private val TAG = "FirestoreSplitwise"
+    private val offlineMessage = "You're offline. Check your connection and try again."
+    private val profileColors = listOf(0xFF009688, 0xFF4CAF50, 0xFF00BCD4, 0xFF673AB7, 0xFFE91E63, 0xFFFF5722, 0xFF155EEF)
     private val ledgerCalculator = LedgerCalculator()
 
     private val _members = MutableStateFlow<List<Member>>(emptyList())
@@ -50,15 +62,13 @@ class FirestoreSplitwiseRepository(
     private val _currentUser = MutableStateFlow<Member?>(null)
     override val currentUser: StateFlow<Member?> = _currentUser.asStateFlow()
 
-    // M1 scaffold: driven by the auth state listener once the auth-data agent implements it.
+    // Restoring until the auth listener reports the persisted session (or its absence).
     private val _sessionState = MutableStateFlow<SessionState>(SessionState.Restoring)
     override val sessionState: StateFlow<SessionState> = _sessionState.asStateFlow()
 
-    // M1 scaffold: implemented by the auth-data agent.
-    override suspend fun signInWithGoogle(idToken: String): AuthResult = TODO("M1 auth-data")
-    override suspend fun sendPasswordReset(email: String): Result<Unit> = TODO("M1 auth-data")
-    override suspend fun resendVerificationEmail(): Result<Unit> = TODO("M1 auth-data")
-    override suspend fun refreshEmailVerification(): Result<Boolean> = TODO("M1 auth-data")
+    // Main-thread scope for the auth listener's profile load; cancelled in close().
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var profileJob: Job? = null
 
     private var membersListener: ListenerRegistration? = null
     private var groupsListener: ListenerRegistration? = null
@@ -75,10 +85,12 @@ class FirestoreSplitwiseRepository(
     }
 
     private fun handleAuthState(user: FirebaseUser?) {
+        profileJob?.cancel()
         if (user == null) {
             activeUserId = null
             stopRealtimeListeners()
             clearLedgerState()
+            _sessionState.value = SessionState.SignedOut
             return
         }
 
@@ -91,30 +103,77 @@ class FirestoreSplitwiseRepository(
 
         val found = _members.value.find { it.id == user.uid }
         if (found != null) {
-            _currentUser.value = found.copy(isCurrentUser = true)
+            publishSignedIn(found.copy(isCurrentUser = true), user)
             return
         }
 
-        firestore.collection("users").document(user.uid).get()
-            .addOnSuccessListener { doc ->
-                if (auth.currentUser?.uid != user.uid) return@addOnSuccessListener
-                val name = (if (doc.exists()) doc.getString("name") else null) ?: (user.displayName ?: user.email?.substringBefore("@") ?: "User")
-                val email = (if (doc.exists()) doc.getString("email") else null) ?: (user.email ?: "")
-                val color = (if (doc.exists()) doc.getLong("avatarColorHex") else null) ?: 0xFF155EEF
+        // Load only: signUp/signIn/signInWithGoogle create a missing profile themselves. Creating it
+        // here too would race signUp's write (and the rules reject the second write's new createdAt).
+        profileJob = scope.launch {
+            val member = loadOrCreateProfile(user, fallbackName = null, create = false)
+            if (auth.currentUser?.uid == user.uid) publishSignedIn(member, user)
+        }
+    }
+
+    private fun FirebaseUser.isVerified(): Boolean =
+        isEmailVerified || providerData.any { it.providerId == GoogleAuthProvider.PROVIDER_ID }
+
+    /** Single write path for a signed-in session, so [currentUser] and [sessionState] never disagree. */
+    private fun publishSignedIn(member: Member, user: FirebaseUser) {
+        // An explicit sign-in supersedes any listener load still in flight for the same user.
+        profileJob?.cancel()
+        _currentUser.value = member
+        _sessionState.value = SessionState.SignedIn(member, user.isVerified())
+    }
+
+    /**
+     * Reads users/{uid}. When it is missing and [create] is set, writes a new profile from
+     * [fallbackName] / the auth profile. Any Firestore failure falls back to a Member built from
+     * FirebaseUser fields, so the session never gets stuck in Restoring.
+     */
+    private suspend fun loadOrCreateProfile(user: FirebaseUser, fallbackName: String?, create: Boolean = true): Member {
+        val fallback = Member(
+            id = user.uid,
+            name = (fallbackName?.trim()?.ifBlank { null }
+                ?: user.displayName?.trim()?.ifBlank { null }
+                ?: user.email?.substringBefore("@")?.trim()?.ifBlank { null }
+                ?: "User").take(100),
+            email = user.email?.trim()?.lowercase().orEmpty(),
+            avatarColorHex = profileColors.random(),
+            isCurrentUser = true
+        )
+        return try {
+            val ref = firestore.collection("users").document(user.uid)
+            val doc = ref.get().await()
+            if (doc.exists()) {
                 @Suppress("UNCHECKED_CAST")
-                val friendIds = (if (doc.exists()) doc.get("friendIds") as? List<String> else null) ?: emptyList()
-                _currentUser.value = Member(
-                    id = user.uid,
-                    name = name,
-                    email = email,
-                    avatarColorHex = color,
-                    isCurrentUser = true,
-                    friendIds = friendIds
+                fallback.copy(
+                    name = doc.getString("name") ?: fallback.name,
+                    email = doc.getString("email") ?: fallback.email,
+                    avatarColorHex = doc.getLong("avatarColorHex") ?: fallback.avatarColorHex,
+                    friendIds = (doc.get("friendIds") as? List<String>) ?: emptyList()
                 )
+            } else {
+                if (create) {
+                    ref.set(
+                        mapOf(
+                            "id" to fallback.id,
+                            "name" to fallback.name,
+                            "email" to fallback.email,
+                            "avatarColorHex" to fallback.avatarColorHex,
+                            "friendIds" to emptyList<String>(),
+                            "createdAt" to System.currentTimeMillis()
+                        )
+                    ).await()
+                }
+                fallback
             }
-            .addOnFailureListener { error ->
-                Log.e(TAG, "Unable to load authenticated user profile", error)
-            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Unable to load or create profile for ${user.uid}", e)
+            fallback
+        }
     }
 
     private fun listenToFirestoreRealtime() {
@@ -148,8 +207,11 @@ class FirestoreSplitwiseRepository(
                 val currentUid = auth.currentUser?.uid
                 if (currentUid != null) {
                     val found = list.find { it.id == currentUid }
-                    if (found != null) {
-                        _currentUser.value = found.copy(isCurrentUser = true)
+                    val session = _sessionState.value
+                    if (found != null && session is SessionState.SignedIn && session.member.id == found.id) {
+                        val me = found.copy(isCurrentUser = true)
+                        _currentUser.value = me
+                        _sessionState.value = session.copy(member = me)
                     }
                 } else {
                     _currentUser.value = null
@@ -279,6 +341,7 @@ class FirestoreSplitwiseRepository(
     }
 
     override fun close() {
+        scope.cancel()
         stopRealtimeListeners()
         auth.removeAuthStateListener(authStateListener)
         activeUserId = null
@@ -291,7 +354,7 @@ class FirestoreSplitwiseRepository(
         if (cleanName.isBlank()) {
             return AuthResult.Error("Please enter your full name")
         }
-        if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
+        if (!isPlausibleEmail(cleanEmail)) {
             return AuthResult.Error("Please enter a valid email address")
         }
         if (password.length < 6) {
@@ -311,34 +374,24 @@ class FirestoreSplitwiseRepository(
                 Log.w(TAG, "Could not update display name in Firebase Auth", e)
             }
 
-            val colors = listOf(0xFF009688, 0xFF4CAF50, 0xFF00BCD4, 0xFF673AB7, 0xFFE91E63, 0xFFFF5722, 0xFF155EEF)
-            val newMember = Member(
-                id = user.uid,
-                name = cleanName,
-                email = cleanEmail,
-                avatarColorHex = colors.random(),
-                isCurrentUser = true,
-                friendIds = emptyList()
-            )
+            try {
+                user.sendEmailVerification().await()
+            } catch (e: Exception) {
+                // Not fatal: the verify screen offers a resend.
+                Log.w(TAG, "Could not send verification email", e)
+            }
 
-            val map = hashMapOf(
-                "id" to newMember.id,
-                "name" to newMember.name,
-                "email" to newMember.email,
-                "avatarColorHex" to newMember.avatarColorHex,
-                "friendIds" to newMember.friendIds,
-                "createdAt" to System.currentTimeMillis()
-            )
-            firestore.collection("users").document(newMember.id).set(map).await()
-
-            _currentUser.value = newMember
-            AuthResult.Success(newMember)
+            val member = loadOrCreateProfile(user, fallbackName = cleanName)
+            publishSignedIn(member, user)
+            AuthResult.Success(member)
         } catch (e: FirebaseAuthWeakPasswordException) {
             AuthResult.Error(e.reason ?: "Password is too weak. Please use at least 6 characters.")
         } catch (e: FirebaseAuthUserCollisionException) {
             AuthResult.Error("An account with this email already exists. Please log in instead.")
         } catch (e: FirebaseAuthInvalidCredentialsException) {
             AuthResult.Error("The email address is improperly formatted.")
+        } catch (e: FirebaseNetworkException) {
+            AuthResult.Error(offlineMessage)
         } catch (e: Exception) {
             Log.e(TAG, "Signup failed", e)
             AuthResult.Error(e.localizedMessage ?: "Failed to create account. Please try again.")
@@ -347,7 +400,7 @@ class FirestoreSplitwiseRepository(
 
     override suspend fun signIn(email: String, password: String): AuthResult {
         val cleanEmail = email.trim().lowercase()
-        if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
+        if (!isPlausibleEmail(cleanEmail)) {
             return AuthResult.Error("Please enter a valid email address")
         }
         if (password.isBlank()) {
@@ -358,57 +411,116 @@ class FirestoreSplitwiseRepository(
             val authResult = auth.signInWithEmailAndPassword(cleanEmail, password).await()
             val user = authResult.user ?: return AuthResult.Error("Authentication failed")
 
-            val doc = firestore.collection("users").document(user.uid).get().await()
-            val member = if (doc.exists()) {
-                val id = doc.getString("id") ?: user.uid
-                val name = doc.getString("name") ?: (user.displayName ?: cleanEmail.substringBefore("@"))
-                val userEmail = doc.getString("email") ?: cleanEmail
-                val color = doc.getLong("avatarColorHex") ?: 0xFF155EEF
-                @Suppress("UNCHECKED_CAST")
-                val friendIds = (doc.get("friendIds") as? List<String>) ?: emptyList()
-                Member(id = id, name = name, email = userEmail, avatarColorHex = color, isCurrentUser = true, friendIds = friendIds)
-            } else {
-                val name = user.displayName?.ifBlank { null } ?: cleanEmail.substringBefore("@").replaceFirstChar { it.uppercase() }
-                val newMember = Member(
-                    id = user.uid,
-                    name = name,
-                    email = cleanEmail,
-                    avatarColorHex = 0xFF155EEF,
-                    isCurrentUser = true,
-                    friendIds = emptyList()
-                )
-                firestore.collection("users").document(user.uid).set(
-                    mapOf(
-                        "id" to newMember.id,
-                        "name" to newMember.name,
-                        "email" to newMember.email,
-                        "avatarColorHex" to newMember.avatarColorHex,
-                        "friendIds" to emptyList<String>(),
-                        "createdAt" to System.currentTimeMillis()
-                    )
-                ).await()
-                newMember
-            }
-
-            _currentUser.value = member
+            val member = loadOrCreateProfile(user, fallbackName = null)
+            publishSignedIn(member, user)
             AuthResult.Success(member)
         } catch (e: FirebaseAuthInvalidCredentialsException) {
             AuthResult.Error("Incorrect email or password. Please try again.")
         } catch (e: FirebaseAuthInvalidUserException) {
             AuthResult.Error("No account found with this email. Please sign up.")
+        } catch (e: FirebaseNetworkException) {
+            AuthResult.Error(offlineMessage)
         } catch (e: Exception) {
             Log.e(TAG, "Sign-in failed", e)
             AuthResult.Error(e.localizedMessage ?: "Failed to log in. Please check your credentials.")
         }
     }
 
+    override suspend fun signInWithGoogle(idToken: String): AuthResult {
+        val failed = "Google sign-in failed. Please try again."
+        if (idToken.isBlank()) {
+            return AuthResult.Error(failed)
+        }
+
+        return try {
+            val credential = GoogleAuthProvider.getCredential(idToken, null)
+            val user = auth.signInWithCredential(credential).await().user ?: return AuthResult.Error(failed)
+            if (user.email.isNullOrBlank()) {
+                signOut()
+                return AuthResult.Error("This Google account has no email address. Please use a different account.")
+            }
+
+            // Same email as an existing email/password account → Firebase returns the same UID,
+            // so this loads the existing profile instead of creating a duplicate.
+            val member = loadOrCreateProfile(user, fallbackName = null)
+            publishSignedIn(member, user)
+            AuthResult.Success(member)
+        } catch (e: FirebaseAuthUserCollisionException) {
+            AuthResult.Error("An account with this email already exists with a different sign-in method. Sign in with your email and password instead.")
+        } catch (e: FirebaseAuthInvalidCredentialsException) {
+            AuthResult.Error(failed)
+        } catch (e: FirebaseNetworkException) {
+            AuthResult.Error(offlineMessage)
+        } catch (e: Exception) {
+            Log.e(TAG, "Google sign-in failed", e)
+            AuthResult.Error(failed)
+        }
+    }
+
+    override suspend fun sendPasswordReset(email: String): Result<Unit> {
+        val cleanEmail = email.trim().lowercase()
+        if (!isPlausibleEmail(cleanEmail)) {
+            return Result.failure(IllegalArgumentException("Please enter a valid email address"))
+        }
+        return try {
+            auth.sendPasswordResetEmail(cleanEmail).await()
+            Result.success(Unit)
+        } catch (e: FirebaseAuthInvalidUserException) {
+            // Never reveal whether an account exists for this email.
+            Result.success(Unit)
+        } catch (e: FirebaseNetworkException) {
+            Result.failure(Exception(offlineMessage, e))
+        } catch (e: Exception) {
+            Log.e(TAG, "Password reset failed", e)
+            Result.failure(Exception("Couldn't send the reset email. Please try again.", e))
+        }
+    }
+
+    override suspend fun resendVerificationEmail(): Result<Unit> {
+        val user = auth.currentUser ?: return Result.failure(IllegalStateException("No user logged in"))
+        return try {
+            user.sendEmailVerification().await()
+            Result.success(Unit)
+        } catch (e: FirebaseTooManyRequestsException) {
+            Result.failure(Exception("Too many requests. Please wait a moment and try again.", e))
+        } catch (e: FirebaseNetworkException) {
+            Result.failure(Exception(offlineMessage, e))
+        } catch (e: Exception) {
+            Log.e(TAG, "Resending verification email failed", e)
+            Result.failure(Exception("Couldn't send the verification email. Please try again.", e))
+        }
+    }
+
+    override suspend fun refreshEmailVerification(): Result<Boolean> {
+        val user = auth.currentUser ?: return Result.failure(IllegalStateException("No user logged in"))
+        return try {
+            user.reload().await()
+            val verified = user.isVerified()
+            // The cached ID token still says email_verified=false; refresh it so security rules see the change.
+            if (verified) user.getIdToken(true).await()
+            val session = _sessionState.value
+            if (session is SessionState.SignedIn && session.member.id == user.uid) {
+                _sessionState.value = session.copy(isEmailVerified = verified)
+            }
+            Result.success(verified)
+        } catch (e: FirebaseNetworkException) {
+            Result.failure(Exception(offlineMessage, e))
+        } catch (e: Exception) {
+            Log.e(TAG, "Refreshing email verification failed", e)
+            Result.failure(e)
+        }
+    }
+
     override fun signOut() {
+        // Cancel any in-flight profile load so a stale SignedIn can't land after this.
+        profileJob?.cancel()
         try {
             auth.signOut()
         } catch (e: Exception) {
             Log.e(TAG, "Error signing out", e)
         }
         _currentUser.value = null
+        _sessionState.value = SessionState.SignedOut
     }
 
     override suspend fun addGroup(name: String, category: GroupCategory, memberIds: List<String>): Result<Group> = runCatching {

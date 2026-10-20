@@ -2,10 +2,12 @@ package com.example.splitwise
 
 import com.example.splitwise.data.AuthResult
 import com.example.splitwise.data.DefaultSplitwiseRepository
+import com.example.splitwise.data.SessionState
 import com.example.splitwise.data.model.ExpenseCategory
 import com.example.splitwise.data.model.Split
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -213,5 +215,118 @@ class SplitwiseRepositoryTest {
         assertTrue(settlementResult.isSuccess)
         val settlement = settlementResult.getOrThrow()
         assertTrue(repo.settlements.value.any { it.id == settlement.id })
+    }
+
+    private fun DefaultSplitwiseRepository.signedIn(): SessionState.SignedIn {
+        val state = sessionState.value
+        assertTrue("Expected SignedIn but was $state", state is SessionState.SignedIn)
+        state as SessionState.SignedIn
+        assertEquals("currentUser must match the session member", state.member, currentUser.value)
+        return state
+    }
+
+    @Test
+    fun session_initialState_isSignedInAndVerified() {
+        val repo = DefaultSplitwiseRepository()
+        val state = repo.signedIn()
+        assertEquals("user_me", state.member.id)
+        assertTrue(state.isEmailVerified)
+    }
+
+    @Test
+    fun session_signUpSignOutSignIn_transitions() = runTest {
+        val repo = DefaultSplitwiseRepository()
+
+        repo.signUp(name = "Jordan Lee", email = "jordan@example.com", password = "password123")
+        val afterSignUp = repo.signedIn()
+        assertEquals("jordan@example.com", afterSignUp.member.email)
+        assertFalse("New email accounts start unverified", afterSignUp.isEmailVerified)
+
+        repo.signOut()
+        assertEquals(SessionState.SignedOut, repo.sessionState.value)
+        assertNull(repo.currentUser.value)
+
+        repo.signIn("jordan@example.com", "password123")
+        assertTrue(repo.signedIn().isEmailVerified)
+    }
+
+    @Test
+    fun session_failedSignIn_staysSignedOut() = runTest {
+        val repo = DefaultSplitwiseRepository()
+        repo.signOut()
+        val result = repo.signIn("nobody@example.com", "password123")
+        assertTrue(result is AuthResult.Error)
+        assertEquals(SessionState.SignedOut, repo.sessionState.value)
+    }
+
+    @Test
+    fun session_friendChanges_keepSessionMemberInSync() = runTest {
+        val repo = DefaultSplitwiseRepository()
+        repo.addFriendByEmail("newfriend@example.com", "New Friend")
+        val state = repo.signedIn()
+        assertEquals(5, state.member.friendIds.size)
+        assertTrue(state.isEmailVerified)
+    }
+
+    @Test
+    fun google_existingEmail_signsInAsExistingMember() = runTest {
+        val repo = DefaultSplitwiseRepository()
+        repo.signOut()
+        val membersBefore = repo.members.value.size
+
+        val result = repo.signInWithGoogle("Sarah.Chen@example.com")
+        assertTrue(result is AuthResult.Success)
+        val state = repo.signedIn()
+        assertEquals("user_sarah", state.member.id)
+        assertTrue(state.isEmailVerified)
+        assertEquals("No duplicate profile", membersBefore, repo.members.value.size)
+    }
+
+    @Test
+    fun google_newEmail_createsMemberAndSignsIn() = runTest {
+        val repo = DefaultSplitwiseRepository()
+        repo.signOut()
+
+        val result = repo.signInWithGoogle("riley@gmail.com")
+        assertTrue(result is AuthResult.Success)
+        val state = repo.signedIn()
+        assertEquals("Riley", state.member.name)
+        assertEquals("riley@gmail.com", state.member.email)
+        assertTrue(state.isEmailVerified)
+        assertTrue(repo.members.value.any { it.id == state.member.id })
+    }
+
+    @Test
+    fun google_blankOrInvalidToken_returnsErrorAndStaysSignedOut() = runTest {
+        val repo = DefaultSplitwiseRepository()
+        repo.signOut()
+        assertTrue(repo.signInWithGoogle("") is AuthResult.Error)
+        assertTrue(repo.signInWithGoogle("not-an-email") is AuthResult.Error)
+        assertEquals(SessionState.SignedOut, repo.sessionState.value)
+    }
+
+    @Test
+    fun passwordReset_neverRevealsWhetherAccountExists() = runTest {
+        val repo = DefaultSplitwiseRepository()
+        assertTrue(repo.sendPasswordReset("alex@example.com").isSuccess)
+        assertTrue(repo.sendPasswordReset("  Nobody@Example.com ").isSuccess)
+        assertTrue(repo.sendPasswordReset("not-an-email").isFailure)
+        assertTrue(repo.sendPasswordReset("").isFailure)
+    }
+
+    @Test
+    fun verification_resendAndRefresh() = runTest {
+        val repo = DefaultSplitwiseRepository()
+        repo.signUp(name = "Casey", email = "casey@example.com", password = "password123")
+        assertFalse(repo.signedIn().isEmailVerified)
+
+        assertTrue(repo.resendVerificationEmail().isSuccess)
+        assertEquals(true, repo.refreshEmailVerification().getOrNull())
+        assertTrue(repo.signedIn().isEmailVerified)
+
+        repo.signOut()
+        assertTrue(repo.resendVerificationEmail().isFailure)
+        assertTrue(repo.refreshEmailVerification().isFailure)
+        assertEquals(SessionState.SignedOut, repo.sessionState.value)
     }
 }
