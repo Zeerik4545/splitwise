@@ -1,0 +1,320 @@
+package com.example.splitwise.ui.expense
+
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import com.example.splitwise.ExpenseComposer
+import com.example.splitwise.data.DefaultSplitwiseRepository
+import com.example.splitwise.data.model.SplitMethodKind
+import com.example.splitwise.domain.money.Currencies
+import com.example.splitwise.domain.money.Money
+import com.example.splitwise.ui.SplitwiseViewModel
+import com.example.splitwise.ui.main.AppShell
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+/** M5 expense composer on the in-memory repository (replaces the old add-expense dialog tests). */
+class ExpenseComposerTest {
+
+  @get:Rule val composeTestRule = createAndroidComposeRule<ComponentActivity>()
+
+  private val repository = DefaultSplitwiseRepository()
+  private val viewModel = SplitwiseViewModel(repository)
+  private var savedId: String? = null
+  private var cancelled = false
+
+  private fun setShell() {
+    composeTestRule.setContent { AppShell(viewModel = viewModel) }
+    composeTestRule.waitForIdle()
+  }
+
+  private fun setComposer(route: ExpenseComposer) {
+    composeTestRule.setContent {
+      ExpenseComposerScreen(route, viewModel, onSaved = { savedId = it }, onCancel = { cancelled = true })
+    }
+    composeTestRule.waitForIdle()
+  }
+
+  /** A control inside the composer's scrolling form. */
+  private fun click(text: String) {
+    composeTestRule.onNodeWithText(text).performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+  }
+
+  /** Anything outside the form (dialogs, other screens). */
+  private fun tap(text: String) {
+    composeTestRule.onNodeWithText(text).performClick()
+    composeTestRule.waitForIdle()
+  }
+
+  private fun clickButton(text: String) {
+    composeTestRule.onNode(hasText(text) and hasClickAction()).performClick()
+    composeTestRule.waitForIdle()
+  }
+
+  private fun field(label: String): SemanticsNodeInteraction =
+    composeTestRule.onNode(hasText(label) and hasSetTextAction()).performScrollTo()
+
+  private fun type(label: String, text: String) {
+    field(label).performTextInput(text)
+    composeTestRule.waitForIdle()
+  }
+
+  private fun exists(text: String, substring: Boolean = false) =
+    composeTestRule.onNodeWithText(text, substring = substring).assertExists()
+
+  private fun expense(title: String) = repository.expenses.value.first { it.title == title }
+
+  private fun pkr(minor: Long) = Money(minor, Currencies.PKR)
+
+  @Test
+  fun equalGroupExpense_fromFab_reviewsAndLandsOnDetail() {
+    setShell()
+    composeTestRule.onNodeWithContentDescription("Add expense").performClick()
+    composeTestRule.onNodeWithContentDescription("Choose a group or person").performClick()
+    tap("Trip to Tokyo 🇯🇵")
+    type("Description", "Ramen")
+    type("Amount (USD)", "40")
+    exists("Fully allocated")
+
+    clickButton("Review")
+    exists("You paid $40.00 for Ramen in Trip to Tokyo", substring = true)
+    exists("You lent $30.00") // you, Sarah, David and guest Kenji: $10 each
+    clickButton("Save expense")
+
+    val saved = expense("Ramen")
+    assertEquals(SplitMethodKind.EQUAL, saved.splitMethod)
+    assertEquals(4, saved.splits.size)
+    composeTestRule.onNodeWithText("Review expense").assertDoesNotExist()
+    composeTestRule.onNodeWithContentDescription("Cancel expense").assertDoesNotExist()
+  }
+
+  @Test
+  fun exactSplit_showsRemaining_andBlocksReviewUntilZero() {
+    setComposer(ExpenseComposer(groupId = "group_tokyo"))
+    type("Description", "Museum")
+    type("Amount (USD)", "100")
+    click("Exact")
+    type("Your share", "30")
+    type("Sarah Chen's share", "50")
+    exists("Remaining $20.00")
+
+    clickButton("Review")
+    composeTestRule.onNodeWithText("Review expense").assertDoesNotExist()
+    exists("The split has to add up to the total before you can review it")
+
+    type("David Kim's share", "30")
+    exists("Over by $10.00")
+    field("David Kim's share").performTextReplacement("20")
+    exists("Fully allocated")
+    clickButton("Review")
+    exists("Review expense")
+  }
+
+  @Test
+  fun percentSplit_6040_savesBasisPoints() {
+    setComposer(ExpenseComposer(groupId = "group_lahore"))
+    type("Description", "Hotel")
+    type("Amount (PKR)", "1000")
+    click("Percent")
+    type("Your percent", "60")
+    exists("%: 40 left")
+    type("David Kim's percent", "40")
+    clickButton("Review")
+    clickButton("Save expense")
+
+    val saved = expense("Hotel")
+    assertEquals(savedId, saved.id)
+    assertEquals(SplitMethodKind.PERCENTAGE, saved.splitMethod)
+    assertEquals(mapOf("user_david" to 4000L, "user_me" to 6000L), saved.splitInputs)
+    assertEquals(listOf(pkr(40_000), pkr(60_000)), saved.splits.map { it.amount })
+  }
+
+  @Test
+  fun sharesSplit_2to1() {
+    setComposer(ExpenseComposer(groupId = "group_lahore"))
+    type("Description", "Fuel")
+    type("Amount (PKR)", "90")
+    click("Shares")
+    type("Your shares", "2")
+    type("David Kim's shares", "1")
+    clickButton("Review")
+    clickButton("Save expense")
+
+    val saved = expense("Fuel")
+    assertEquals(SplitMethodKind.SHARES, saved.splitMethod)
+    assertEquals(mapOf("user_david" to pkr(3000), "user_me" to pkr(6000)), saved.splits.associate { it.memberId to it.amount })
+  }
+
+  @Test
+  fun pkrGroup_fromGroupDetail_usesPkr() {
+    setShell()
+    composeTestRule.onNode(hasText("Groups & People") and hasClickAction()).performClick()
+    tap("Lahore Visit 🇵🇰")
+    tap("Add Expense")
+    type("Description", "Chai")
+    type("Amount (PKR)", "500")
+    clickButton("Review")
+    clickButton("Save expense")
+
+    assertEquals(pkr(50_000), expense("Chai").total)
+    assertEquals("group_lahore", expense("Chai").groupId)
+  }
+
+  @Test
+  fun invalidAmount_showsFieldError_andStaysOnForm() {
+    setComposer(ExpenseComposer(groupId = "group_tokyo"))
+    type("Description", "Taxi")
+    type("Amount (USD)", "abc")
+    clickButton("Review")
+
+    exists("Enter a number, like 12.50")
+    composeTestRule.onNodeWithText("Review expense").assertDoesNotExist()
+    field("Amount (USD)").performTextReplacement("12.345")
+    exists("Use at most 2 decimal places")
+  }
+
+  @Test
+  fun guestPayer_viaPicker() {
+    setComposer(ExpenseComposer(groupId = "group_tokyo"))
+    type("Description", "Snacks")
+    type("Amount (USD)", "40")
+    composeTestRule.onNodeWithContentDescription("Choose who paid").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+    tap("Kenji")
+    clickButton("Review")
+    exists("Kenji paid $40.00 for Snacks", substring = true)
+    exists("You owe Kenji $10.00")
+    clickButton("Save expense")
+
+    assertEquals("guest_kenji", expense("Snacks").paidById)
+  }
+
+  @Test
+  fun switchingMethod_withValues_asksBeforeClearing() {
+    setComposer(ExpenseComposer(groupId = "group_tokyo"))
+    type("Amount (USD)", "100")
+    click("Exact")
+    type("Your share", "10")
+    click("Shares")
+
+    exists("Switch split method?")
+    clickButton("Switch")
+    composeTestRule.onNodeWithText("Switch split method?").assertDoesNotExist()
+    composeTestRule.onNode(hasText("Your shares") and hasSetTextAction()).assertExists()
+    composeTestRule.onNode(hasText("10") and hasSetTextAction()).assertDoesNotExist()
+  }
+
+  @Test
+  fun cancelWithChanges_asksToDiscard() {
+    setComposer(ExpenseComposer(groupId = "group_tokyo"))
+    type("Description", "Unsaved")
+    composeTestRule.onNodeWithContentDescription("Cancel expense").performClick()
+    composeTestRule.waitForIdle()
+    exists("Discard this expense?")
+    clickButton("Discard")
+
+    assertTrue(cancelled)
+    assertTrue(repository.expenses.value.none { it.title == "Unsaved" })
+  }
+
+  @Test
+  fun edit_withReason_bumpsVersion() {
+    setComposer(ExpenseComposer(expenseId = "exp_1"))
+    field("Description").performTextReplacement("Sushi")
+    clickButton("Review")
+    exists("Changes")
+    exists("Sushi Dinner at Shibuya → Sushi")
+
+    clickButton("Save changes")
+    exists("Say briefly why you're changing it")
+    type("Reason for the change", "Shorter name")
+    clickButton("Save changes")
+
+    val saved = repository.expenses.value.first { it.id == "exp_1" }
+    assertEquals(2, saved.version)
+    assertEquals("Sushi", saved.title)
+    assertTrue(cancelled) // back to the detail screen the edit was opened from
+  }
+
+  @Test
+  fun edit_conflict_reviewTheirVersion_keepsReason() {
+    setComposer(ExpenseComposer(expenseId = "exp_1"))
+    field("Description").performTextReplacement("Sushi")
+    clickButton("Review")
+    type("Reason for the change", "Shorter name")
+
+    // Someone else saves between load and save.
+    val loaded = repository.expenses.value.first { it.id == "exp_1" }
+    runBlocking { repository.updateExpense(loaded.copy(title = "Omakase"), 1, "Rename").getOrThrow() }
+    clickButton("Save changes")
+
+    exists("Someone else changed this expense")
+    clickButton("Review their version")
+    composeTestRule.onNode(hasText("Omakase") and hasSetTextAction()).assertExists()
+
+    field("Description").performTextReplacement("Sushi")
+    clickButton("Review")
+    composeTestRule.onNode(hasText("Shorter name") and hasSetTextAction()).assertExists()
+    clickButton("Save changes")
+
+    assertEquals(3, repository.expenses.value.first { it.id == "exp_1" }.version)
+    assertEquals("Sushi", repository.expenses.value.first { it.id == "exp_1" }.title)
+  }
+
+  @Test
+  fun edit_missingExpense_explainsAndGoesBack() {
+    setComposer(ExpenseComposer(expenseId = "nope"))
+    exists("This expense is no longer available")
+    clickButton("Go back")
+    assertTrue(cancelled)
+  }
+
+  @Test
+  fun edit_groupOwner_mayCorrectSomeoneElsesExpense() {
+    setComposer(ExpenseComposer(expenseId = "exp_2")) // Sarah's train ticket in Alex's Tokyo group
+    exists("Edit expense")
+    composeTestRule.onNode(hasText("Bullet Train to Kyoto") and hasSetTextAction()).assertExists()
+  }
+
+  @Test
+  fun edit_notCreatorNorOwner_showsReadOnly() {
+    setComposer(ExpenseComposer(expenseId = "exp_5")) // Michael's BBQ expense in Michael's group
+    exists("Only the person who added this expense or the group owner can change it")
+  }
+
+  @Test
+  fun draft_survivesStateRestoration() {
+    val restorationTester = StateRestorationTester(composeTestRule)
+    restorationTester.setContent {
+      ExpenseComposerScreen(ExpenseComposer(groupId = "group_tokyo"), viewModel, onSaved = { savedId = it }, onCancel = { cancelled = true })
+    }
+    composeTestRule.waitForIdle()
+    type("Description", "Draft dinner")
+    type("Amount (USD)", "100")
+    click("Exact")
+    type("Your share", "25")
+
+    restorationTester.emulateSavedInstanceStateRestore()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNode(hasText("Draft dinner") and hasSetTextAction()).assertExists()
+    composeTestRule.onNode(hasText("25") and hasSetTextAction()).assertExists()
+    exists("Remaining $75.00")
+    assertNull(savedId)
+  }
+}
