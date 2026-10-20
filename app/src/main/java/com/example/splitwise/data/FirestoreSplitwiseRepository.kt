@@ -66,6 +66,11 @@ class FirestoreSplitwiseRepository(
     private val _sessionState = MutableStateFlow<SessionState>(SessionState.Restoring)
     override val sessionState: StateFlow<SessionState> = _sessionState.asStateFlow()
 
+    // M2 scaffold: driven by the snapshot listeners once the sync-state agent implements it.
+    private val _syncState = MutableStateFlow<SyncState>(SyncState.Loading)
+    override val syncState: StateFlow<SyncState> = _syncState.asStateFlow()
+    override fun retrySync(): Unit = TODO("M2 sync-state")
+
     // Main-thread scope for the auth listener's profile load; cancelled in close().
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var profileJob: Job? = null

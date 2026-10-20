@@ -11,3 +11,17 @@ import kotlinx.serialization.Serializable
 @Serializable data object CreateAccount : NavKey
 
 @Serializable data class ForgotPassword(val email: String = "") : NavKey
+
+// Signed-in app shell (M2). Top-level destinations each keep their own back stack.
+@Serializable data object Overview : NavKey
+
+@Serializable data object GroupsAndPeople : NavKey
+
+@Serializable data object Activity : NavKey
+
+@Serializable data object Account : NavKey
+
+// Detail routes carry stable IDs so they survive process death and can be deep-linked later.
+@Serializable data class GroupDetail(val groupId: String) : NavKey
+
+@Serializable data class PersonDetail(val personId: String) : NavKey

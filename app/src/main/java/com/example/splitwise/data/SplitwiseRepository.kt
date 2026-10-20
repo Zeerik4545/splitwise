@@ -57,8 +57,21 @@ interface AuthenticationRepository {
     fun signOut()
 }
 
+/** Health of the realtime ledger data, so screens can tell loading, offline and failure apart from empty. */
+sealed interface SyncState {
+    /** No snapshot received yet for the current session. */
+    object Loading : SyncState
+    /** Data is usable. [fromCache] = served from the local cache (offline or not yet confirmed by the server). */
+    data class Synced(val fromCache: Boolean, val lastSyncedAt: Long?) : SyncState
+    /** A listener failed. [permissionDenied] = the user lost access (rules rejected the query). */
+    data class Failed(val message: String, val permissionDenied: Boolean) : SyncState
+}
+
 /** Shared-ledger reads, writes, and queries. */
 interface LedgerRepository {
+    val syncState: StateFlow<SyncState>
+    /** Re-attaches realtime listeners after a failure. */
+    fun retrySync()
     val members: StateFlow<List<Member>>
     val groups: StateFlow<List<Group>>
     val expenses: StateFlow<List<Expense>>
@@ -273,6 +286,11 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
 
     private val _currentUser = MutableStateFlow<Member?>(userMe)
     override val currentUser: StateFlow<Member?> = _currentUser.asStateFlow()
+
+    // M2 scaffold: the sync-state agent may add test hooks; in-memory data is always in sync.
+    private val _syncState = MutableStateFlow<SyncState>(SyncState.Synced(fromCache = false, lastSyncedAt = null))
+    override val syncState: StateFlow<SyncState> = _syncState.asStateFlow()
+    override fun retrySync() = Unit
 
     private val _sessionState = MutableStateFlow<SessionState>(SessionState.SignedIn(userMe, isEmailVerified = true))
     override val sessionState: StateFlow<SessionState> = _sessionState.asStateFlow()
