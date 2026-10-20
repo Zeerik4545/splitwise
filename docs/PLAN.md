@@ -145,7 +145,7 @@ Status (2026-10-20, branch `m2-shell`): **done.**
 - Shell: four tabs, each with its own back stack, plus real `GroupDetail`/`PersonDetail` routes and an Account screen.
 - Shared states: `SyncState` from the four Firestore listeners, and `SyncStateContainer` for loading / empty / offline banner / error with retry / permission lost.
 - `Formatters`: locale-aware money and dates.
-- Found and fixed: Firestore rules rejected the app's own expense and settlement list queries. They now have separate `get` and `list` rules, with regression tests. **This needs a production rules deploy.**
+- Found and fixed: Firestore rules rejected the app's own expense and settlement list queries. They now have separate `get` and `list` rules, with regression tests. Deployed to production 2026-10-20, together with the M3 schema v2 rules.
 - Tests: 66 unit tests and 50 device tests pass.
 
 - Real Navigation routes: Overview, Groups & People, Activity, Account, plus detail routes with stable IDs and restoration.
