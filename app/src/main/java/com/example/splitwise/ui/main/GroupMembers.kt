@@ -1,0 +1,426 @@
+package com.example.splitwise.ui.main
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.PersonRemove
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.example.splitwise.R
+import com.example.splitwise.data.model.Group
+import com.example.splitwise.data.model.GroupCategory
+import com.example.splitwise.data.model.Invitation
+import com.example.splitwise.data.model.Member
+import com.example.splitwise.domain.money.Money
+import com.example.splitwise.ui.components.AvatarBadge
+import com.example.splitwise.ui.components.RoleBadge
+import com.example.splitwise.ui.format.Formatters
+import kotlinx.coroutines.launch
+
+/** Membership operations for one group, wired to the ViewModel by the shell. */
+class GroupMemberActions(
+    val addGuest: suspend (name: String) -> Result<*>,
+    val invite: suspend (email: String) -> Result<*>,
+    val update: suspend (name: String, category: GroupCategory) -> Result<*>,
+    val remove: suspend (memberOrGuestId: String) -> Result<*>,
+    val leave: suspend () -> Result<*>,
+    val cancelInvite: suspend (invitationId: String) -> Result<*>,
+    val hasOpenBalance: (memberOrGuestId: String) -> Boolean,
+    /** Policy message when the user can't leave (owner / open balance), else null. */
+    val leaveBlockedReason: () -> String?,
+    val onLeft: () -> Unit,
+    val showMessage: (String) -> Unit,
+)
+
+sealed interface MemberDialog {
+    data object AddGuest : MemberDialog
+    data object Invite : MemberDialog
+    data object Edit : MemberDialog
+    data class Remove(val member: Member) : MemberDialog
+    data object Leave : MemberDialog
+    data class LeaveBlocked(val reason: String) : MemberDialog
+    data class CancelInvite(val invitation: Invitation) : MemberDialog
+}
+
+/** Members (owner badge, "You"), guests (guest badge), pending invites, and the membership actions. */
+@OptIn(ExperimentalLayoutApi::class)
+fun LazyListScope.groupMemberItems(
+    group: Group,
+    members: List<Member>,
+    pendingInvites: List<Invitation>,
+    memberBalances: Map<String, Money>,
+    currentUserId: String,
+    actions: GroupMemberActions,
+    openDialog: (MemberDialog) -> Unit,
+) {
+    val isOwner = group.createdBy == currentUserId
+    item(key = "members_header") {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionHeader(stringResource(R.string.group_members_title))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { openDialog(MemberDialog.AddGuest) }) { Text(stringResource(R.string.group_add_guest)) }
+                OutlinedButton(onClick = { openDialog(MemberDialog.Invite) }) { Text(stringResource(R.string.group_invite_by_email)) }
+                OutlinedButton(onClick = { openDialog(MemberDialog.Edit) }) { Text(stringResource(R.string.group_edit)) }
+            }
+        }
+    }
+    items(members, key = { "member_" + it.id }) { member ->
+        val canRemove = isOwner && member.id != currentUserId
+        MemberRow(
+            member = member,
+            isYou = member.id == currentUserId,
+            isOwner = member.id == group.createdBy,
+            balance = memberBalances[member.id] ?: Money.zero(group.currency),
+            groupName = group.name,
+            removable = if (canRemove) !actions.hasOpenBalance(member.id) else null,
+            onRemove = { openDialog(MemberDialog.Remove(member)) },
+        )
+    }
+    if (pendingInvites.isNotEmpty()) {
+        item(key = "invites_header") { SectionHeader(stringResource(R.string.group_pending_invites)) }
+        items(pendingInvites, key = { "invite_" + it.id }) { invitation ->
+            PendingInviteRow(
+                invitation = invitation,
+                canCancel = invitation.invitedBy == currentUserId,
+                onCancel = { openDialog(MemberDialog.CancelInvite(invitation)) },
+            )
+        }
+    }
+    if (!isOwner) {
+        item(key = "leave") {
+            OutlinedButton(
+                onClick = { openDialog(actions.leaveBlockedReason()?.let { MemberDialog.LeaveBlocked(it) } ?: MemberDialog.Leave) },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(stringResource(R.string.group_leave)) }
+        }
+    }
+}
+
+/** [removable]: null = no remove action; false = shown disabled with the open-balance explanation. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MemberRow(
+    member: Member,
+    isYou: Boolean,
+    isOwner: Boolean,
+    balance: Money,
+    groupName: String,
+    removable: Boolean?,
+    onRemove: () -> Unit,
+) {
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            AvatarBadge(initials = member.initials, colorHex = member.avatarColorHex, size = 38.dp)
+            Column(
+                Modifier
+                    .weight(1f)
+                    .padding(horizontal = 12.dp),
+            ) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = if (isYou) stringResource(R.string.member_name_you, member.name) else member.name,
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    if (isOwner) RoleBadge(stringResource(R.string.badge_owner))
+                    if (member.isGuest) RoleBadge(stringResource(R.string.badge_guest))
+                }
+                Text(
+                    text = when {
+                        balance.isPositive -> stringResource(R.string.member_balance_owed, Formatters.money(balance))
+                        balance.isNegative -> stringResource(R.string.member_balance_owes, Formatters.money(-balance))
+                        else -> stringResource(R.string.people_settled)
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (removable == false) {
+                    Text(
+                        text = stringResource(R.string.member_remove_blocked),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (removable != null) {
+                IconButton(onClick = onRemove, enabled = removable) {
+                    Icon(Icons.Default.PersonRemove, contentDescription = stringResource(R.string.member_remove_action, member.name, groupName))
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PendingInviteRow(invitation: Invitation, canCancel: Boolean, onCancel: () -> Unit) {
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        FlowRow(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Email, contentDescription = null)
+                Column(Modifier.padding(start = 12.dp)) {
+                    Text(invitation.email, style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        stringResource(R.string.invite_pending_by, invitation.inviterName),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (canCancel) {
+                val description = stringResource(R.string.invite_cancel_action, invitation.email)
+                TextButton(onClick = onCancel, modifier = Modifier.semantics { contentDescription = description }) {
+                    Text(stringResource(R.string.invite_cancel))
+                }
+            }
+        }
+    }
+}
+
+/** Every membership dialog; results come back through [GroupMemberActions.showMessage]. */
+@Composable
+fun GroupMemberDialogs(
+    dialog: MemberDialog?,
+    group: Group,
+    actions: GroupMemberActions,
+    onDismiss: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val resources = LocalResources.current
+    val failed = { e: Throwable -> e.message ?: resources.getString(R.string.error_unknown) }
+
+    /** Confirmed actions close the dialog first and report the outcome in a snackbar. */
+    fun runAndReport(action: suspend () -> Result<*>, success: String?, onSuccess: () -> Unit = {}) {
+        onDismiss()
+        scope.launch {
+            action().fold(
+                onSuccess = {
+                    success?.let(actions.showMessage)
+                    onSuccess()
+                },
+                onFailure = { actions.showMessage(failed(it)) },
+            )
+        }
+    }
+
+    when (dialog) {
+        null -> Unit
+        MemberDialog.AddGuest -> TextEntryDialog(
+            title = stringResource(R.string.group_add_guest_title, group.name),
+            label = stringResource(R.string.composer_guest_name_label),
+            confirmLabel = stringResource(R.string.group_add_guest),
+            keyboardType = KeyboardType.Text,
+            onDismiss = onDismiss,
+            onSubmit = { name ->
+                actions.addGuest(name).onSuccess { actions.showMessage(resources.getString(R.string.group_guest_added, name.trim())) }
+            },
+        )
+        MemberDialog.Invite -> TextEntryDialog(
+            title = stringResource(R.string.group_invite_title, group.name),
+            label = stringResource(R.string.composer_invite_email_label),
+            confirmLabel = stringResource(R.string.group_send_invite),
+            keyboardType = KeyboardType.Email,
+            onDismiss = onDismiss,
+            onSubmit = { email ->
+                actions.invite(email).onSuccess {
+                    actions.showMessage(resources.getString(R.string.invite_sent, Invitation.normalize(email)))
+                }
+            },
+        )
+        MemberDialog.Edit -> EditGroupDialog(group = group, onDismiss = onDismiss, onSave = actions.update)
+        is MemberDialog.Remove -> ConfirmDialog(
+            title = stringResource(R.string.member_remove_title, dialog.member.name),
+            body = stringResource(R.string.member_remove_body, dialog.member.name, group.name),
+            confirmLabel = stringResource(R.string.member_remove_confirm),
+            onDismiss = onDismiss,
+            onConfirm = {
+                runAndReport(
+                    { actions.remove(dialog.member.id) },
+                    resources.getString(R.string.member_removed, dialog.member.name, group.name),
+                )
+            },
+        )
+        MemberDialog.Leave -> ConfirmDialog(
+            title = stringResource(R.string.group_leave_title, group.name),
+            body = stringResource(R.string.group_leave_body),
+            confirmLabel = stringResource(R.string.group_leave),
+            onDismiss = onDismiss,
+            onConfirm = { runAndReport(actions.leave, resources.getString(R.string.group_left, group.name), actions.onLeft) },
+        )
+        is MemberDialog.LeaveBlocked -> AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text(stringResource(R.string.group_leave_blocked_title)) },
+            text = { Text(dialog.reason) },
+            confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_ok)) } },
+        )
+        is MemberDialog.CancelInvite -> ConfirmDialog(
+            title = stringResource(R.string.invite_cancel_title),
+            body = stringResource(R.string.invite_cancel_body, dialog.invitation.email, group.name),
+            confirmLabel = stringResource(R.string.invite_cancel),
+            onDismiss = onDismiss,
+            onConfirm = { runAndReport({ actions.cancelInvite(dialog.invitation.id) }, resources.getString(R.string.invite_cancelled)) },
+        )
+    }
+}
+
+@Composable
+fun ConfirmDialog(title: String, body: String, confirmLabel: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(body) },
+        confirmButton = { Button(onClick = onConfirm) { Text(confirmLabel) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    )
+}
+
+/** One-field dialog that stays open with the error inline until [onSubmit] succeeds. */
+@Composable
+private fun TextEntryDialog(
+    title: String,
+    label: String,
+    confirmLabel: String,
+    keyboardType: KeyboardType,
+    onDismiss: () -> Unit,
+    onSubmit: suspend (String) -> Result<*>,
+) {
+    val scope = rememberCoroutineScope()
+    val resources = LocalResources.current
+    var value by rememberSaveable { mutableStateOf("") }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    var busy by rememberSaveable { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = value,
+                onValueChange = {
+                    value = it
+                    error = null
+                },
+                label = { Text(label) },
+                isError = error != null,
+                supportingText = error?.let { { Text(it) } },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = {
+            Button(
+                enabled = !busy && value.isNotBlank(),
+                onClick = {
+                    scope.launch {
+                        busy = true
+                        onSubmit(value).fold(
+                            onSuccess = { onDismiss() },
+                            onFailure = { error = it.message ?: resources.getString(R.string.error_unknown) },
+                        )
+                        busy = false
+                    }
+                },
+            ) { Text(confirmLabel) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text(stringResource(R.string.action_cancel)) } },
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EditGroupDialog(
+    group: Group,
+    onDismiss: () -> Unit,
+    onSave: suspend (String, GroupCategory) -> Result<*>,
+) {
+    val scope = rememberCoroutineScope()
+    val resources = LocalResources.current
+    var name by rememberSaveable { mutableStateOf(group.name) }
+    var category by rememberSaveable { mutableStateOf(group.category) }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    var busy by rememberSaveable { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text(stringResource(R.string.group_edit_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = {
+                        name = it
+                        error = null
+                    },
+                    label = { Text(stringResource(R.string.composer_name_label)) },
+                    isError = error != null,
+                    supportingText = error?.let { { Text(it) } },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(stringResource(R.string.group_category_label), style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GroupCategory.entries.forEach {
+                        FilterChip(selected = category == it, onClick = { category = it }, label = { Text(it.displayName) })
+                    }
+                }
+                Text(
+                    stringResource(R.string.group_currency_locked, group.currency.code),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !busy && name.isNotBlank(),
+                onClick = {
+                    scope.launch {
+                        busy = true
+                        onSave(name, category).fold(
+                            onSuccess = { onDismiss() },
+                            onFailure = { error = it.message ?: resources.getString(R.string.error_unknown) },
+                        )
+                        busy = false
+                    }
+                },
+            ) { Text(stringResource(R.string.action_save)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text(stringResource(R.string.action_cancel)) } },
+    )
+}

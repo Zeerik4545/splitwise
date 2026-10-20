@@ -1,5 +1,6 @@
 package com.example.splitwise.ui.main
 
+import com.example.splitwise.NewGroup
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.navigation3.runtime.NavKey
 import com.example.splitwise.GroupDetail
@@ -58,5 +59,18 @@ class ShellNavStateTest {
         nav.goBack()
         assertEquals(TopLevelTab.OVERVIEW, nav.selectedTab)
         assertEquals(listOf(TopLevelTab.OVERVIEW.root), nav.currentStack)
+    }
+
+    @Test
+    fun replaceTop_swapsComposerForCreatedGroup_soBackSkipsIt() {
+        val nav = newState()
+        nav.selectTab(TopLevelTab.GROUPS_AND_PEOPLE)
+        nav.push(NewGroup)
+
+        nav.replaceTop(GroupDetail("g1"))
+        assertEquals(listOf(TopLevelTab.GROUPS_AND_PEOPLE.root, GroupDetail("g1")), nav.currentStack)
+
+        nav.goBack()
+        assertTrue(nav.isAtRoot)
     }
 }

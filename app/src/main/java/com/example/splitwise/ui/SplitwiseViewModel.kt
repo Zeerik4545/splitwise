@@ -9,9 +9,14 @@ import com.example.splitwise.data.SyncState
 import com.example.splitwise.data.model.Debt
 import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.Group
+import com.example.splitwise.data.model.GroupCategory
+import com.example.splitwise.data.model.Guest
+import com.example.splitwise.data.model.Invitation
+import com.example.splitwise.data.model.InvitationStatus
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.model.Settlement
 import com.example.splitwise.domain.ledger.LedgerCalculator
+import com.example.splitwise.domain.ledger.MembershipPolicy
 import com.example.splitwise.domain.money.Money
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -19,13 +24,21 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
-/** [userBalance] and [totalSpend] are in the group's currency. */
+/**
+ * [userBalance] and [totalSpend] are in the group's currency. [members] are the registered members
+ * followed by the group's guests as `Member(isGuest = true)`, so both can be shown, paid by and split with.
+ * [pendingInvites] are the group's pending invitations the user can see (the ones they sent).
+ */
 data class GroupUiModel(
     val group: Group,
     val members: List<Member>,
     val userBalance: Money,
-    val totalSpend: Money
+    val totalSpend: Money,
+    val pendingInvites: List<Invitation> = emptyList()
 )
+
+/** A guest shown and split like a member; never a user account. */
+fun Guest.asMember(): Member = Member(id = id, name = name, avatarColorHex = 0xFF757575, isGuest = true)
 
 /** [balancesWithUser]: one non-zero amount per currency; positive = the friend owes the user. */
 data class FriendUiModel(
@@ -50,16 +63,24 @@ data class SplitwiseUiState(
     val overallDebts: List<Debt> = emptyList(),
     /** One entry per currency the user has activity in, ordered by currency code. */
     val summaries: List<CurrencySummary> = emptyList(),
+    /** Pending invitations addressed to the user. */
+    val incomingInvitations: List<Invitation> = emptyList(),
+    /** Invitations the user sent, any status. */
+    val outgoingInvitations: List<Invitation> = emptyList(),
     /** False until the first state is computed from the repositories, so screens show loading, not empty or "no access". */
     val isLoaded: Boolean = false
-)
+) {
+    /** [members] plus every guest of the user's groups: for resolving names in lists, never for friend pickers. */
+    val displayMembers: List<Member> get() = members + groups.flatMap { g -> g.members.filter { it.isGuest } }
+}
 
 private data class RepoState(
     val currentUser: Member?,
     val members: List<Member>,
     val groups: List<Group>,
     val expenses: List<Expense>,
-    val settlements: List<Settlement>
+    val settlements: List<Settlement>,
+    val invitations: List<Invitation> = emptyList()
 )
 
 class SplitwiseViewModel(
@@ -86,7 +107,7 @@ class SplitwiseViewModel(
         ledgerRepository.settlements
     ) { currentUser, members, groups, expenses, settlements ->
         RepoState(currentUser, members, groups, expenses, settlements)
-    }
+    }.combine(ledgerRepository.invitations) { repo, invitations -> repo.copy(invitations = invitations) }
 
     val uiState: StateFlow<SplitwiseUiState> = repoState.map { repo ->
         val currentUser = repo.currentUser
@@ -111,9 +132,10 @@ class SplitwiseViewModel(
                 val groupSettlements = repo.settlements.filter { it.groupId == group.id && it.amount.currency == group.currency }
                 GroupUiModel(
                     group = group,
-                    members = group.memberIds.mapNotNull { memberMap[it] },
+                    members = group.memberIds.mapNotNull { memberMap[it] } + group.guests.map { it.asMember() },
                     userBalance = ledgerCalculator.balances(groupExpenses, groupSettlements)[group.currency]?.get(currentUserId) ?: zero,
-                    totalSpend = groupExpenses.fold(zero) { sum, e -> sum + e.total }
+                    totalSpend = groupExpenses.fold(zero) { sum, e -> sum + e.total },
+                    pendingInvites = repo.invitations.filter { it.groupId == group.id && it.status == InvitationStatus.PENDING }
                 )
             }
 
@@ -153,7 +175,16 @@ class SplitwiseViewModel(
             val allowedMemberIds = (friendIdsSet + userGroups.flatMap { it.memberIds } + currentUserId).distinct()
             val visibleMembers = allowedMemberIds.mapNotNull { memberMap[it] }
 
-            val simplifiedDebts = ledgerCalculator.simplifiedDebts(userExpenses, userSettlements)
+            // Simplified per context (each group, plus direct expenses) so every debt carries the
+            // groupId a settlement of it must be recorded under.
+            val simplifiedDebts = (userExpenses.map { it.groupId } + userSettlements.map { it.groupId }).distinct()
+                .flatMap { groupId ->
+                    ledgerCalculator.simplifiedDebts(
+                        userExpenses.filter { it.groupId == groupId },
+                        userSettlements.filter { it.groupId == groupId },
+                        groupId
+                    )
+                }
                 .filter { it.fromMemberId == currentUserId || it.toMemberId == currentUserId }
 
             val summaries = ledgerCalculator.balances(userExpenses, userSettlements).mapNotNull { (currency, ledger) ->
@@ -176,6 +207,11 @@ class SplitwiseViewModel(
                 allSettlements = userSettlements,
                 overallDebts = simplifiedDebts,
                 summaries = summaries,
+                incomingInvitations = repo.invitations.filter {
+                    it.invitedBy != currentUserId && it.status == InvitationStatus.PENDING &&
+                        it.email == Invitation.normalize(currentUser.email)
+                },
+                outgoingInvitations = repo.invitations.filter { it.invitedBy == currentUserId },
                 isLoaded = true
             )
         }
@@ -197,10 +233,42 @@ class SplitwiseViewModel(
         authenticationRepository.signOut()
     }
 
-    suspend fun addGroup(group: Group): Result<Group> = ledgerRepository.addGroup(group)
+    // ---- M4: groups, guests, invitations ----
 
-    suspend fun addMember(name: String, email: String = ""): Result<Member> {
-        return ledgerRepository.addMember(name, email)
+    suspend fun createGroup(group: Group, inviteEmails: List<String>): Result<Group> =
+        ledgerRepository.createGroup(group, inviteEmails)
+
+    suspend fun updateGroup(groupId: String, name: String, category: GroupCategory): Result<Unit> =
+        ledgerRepository.updateGroup(groupId, name, category)
+
+    suspend fun addGuest(groupId: String, name: String): Result<Guest> = ledgerRepository.addGuest(groupId, name)
+
+    suspend fun inviteToGroup(groupId: String, email: String): Result<Invitation> = ledgerRepository.inviteToGroup(groupId, email)
+
+    suspend fun removeFromGroup(groupId: String, memberOrGuestId: String): Result<Unit> =
+        ledgerRepository.removeFromGroup(groupId, memberOrGuestId)
+
+    suspend fun leaveGroup(groupId: String): Result<Unit> = ledgerRepository.leaveGroup(groupId)
+
+    suspend fun acceptInvitation(invitationId: String): Result<Unit> = ledgerRepository.acceptInvitation(invitationId)
+
+    suspend fun declineInvitation(invitationId: String): Result<Unit> = ledgerRepository.declineInvitation(invitationId)
+
+    suspend fun cancelInvitation(invitationId: String): Result<Unit> = ledgerRepository.cancelInvitation(invitationId)
+
+    /** True while [memberId] owes or is owed anything in [groupId]; removing them is blocked then. */
+    fun hasOpenBalance(groupId: String, memberId: String): Boolean {
+        val group = ledgerRepository.groups.value.firstOrNull { it.id == groupId } ?: return false
+        return MembershipPolicy.hasOpenBalance(memberId, group, ledgerRepository.expenses.value, ledgerRepository.settlements.value)
+    }
+
+    /** Why the signed-in user can't leave [groupId] right now (owner, or open balance), or null if they can. */
+    fun leaveBlockedReason(groupId: String): String? {
+        val group = ledgerRepository.groups.value.firstOrNull { it.id == groupId } ?: return null
+        val userId = authenticationRepository.currentUser.value?.id ?: return null
+        return runCatching {
+            MembershipPolicy.requireCanLeave(userId, group, ledgerRepository.expenses.value, ledgerRepository.settlements.value)
+        }.exceptionOrNull()?.message
     }
 
     suspend fun addExpense(expense: Expense): Result<Expense> = ledgerRepository.addExpense(expense)

@@ -30,6 +30,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.splitwise.R
@@ -41,7 +44,6 @@ import com.example.splitwise.data.model.Member
 import com.example.splitwise.ui.SplitwiseUiState
 import com.example.splitwise.ui.SplitwiseViewModel
 import com.example.splitwise.ui.dialogs.AddExpenseDialog
-import com.example.splitwise.ui.dialogs.CreateGroupDialog
 import com.example.splitwise.ui.dialogs.DeleteExpenseConfirmationDialog
 import com.example.splitwise.ui.dialogs.SettleUpDialog
 import com.example.splitwise.ui.format.Formatters
@@ -50,7 +52,6 @@ import kotlinx.coroutines.launch
 /** A dialog any shell destination can open. Group/person IDs scope the dialog to that context. */
 sealed interface ShellDialog {
     data class AddExpense(val groupId: String? = null, val friendId: String? = null) : ShellDialog
-    data object CreateGroup : ShellDialog
     data class SettleUp(val debt: Debt?, val groupId: String? = null, val friendId: String? = null) : ShellDialog
     data class DeleteExpense(val expense: Expense) : ShellDialog
     data object AddFriend : ShellDialog
@@ -81,13 +82,6 @@ fun ShellDialogHost(
             onDismiss = onDismiss,
             onConfirm = viewModel::addExpense,
         )
-        ShellDialog.CreateGroup -> CreateGroupDialog(
-            availableMembers = uiState.members,
-            currentUserId = currentUser.id,
-            onDismiss = onDismiss,
-            onConfirm = viewModel::addGroup,
-            onAddNewMember = { name -> viewModel.addMember(name) },
-        )
         is ShellDialog.SettleUp -> {
             // Context-safe settlement (UX-05, MF-14): scope members and debts to the group/person it was opened from.
             val groupFallback = stringResource(R.string.settle_context_group)
@@ -111,7 +105,8 @@ fun ShellDialogHost(
                     Triple(listOfNotNull(currentUser, friend), friend?.name ?: friendFallback, friendDebt)
                 }
                 else -> Triple(
-                    listOf(currentUser) + uiState.friends.map { it.member },
+                    // Anyone an Overview debt can involve: friends, co-members and guests.
+                    listOf(currentUser) + uiState.displayMembers.filter { it.id != currentUser.id },
                     null,
                     uiState.overallDebts,
                 )
@@ -123,7 +118,8 @@ fun ShellDialogHost(
                 contextName = contextName,
                 debts = contextDebts,
                 onDismiss = onDismiss,
-                onConfirm = { viewModel.settleUp(it.copy(groupId = dialog.groupId)) },
+                // The dialog fills groupId from the debt being settled (Overview debts carry their group).
+                onConfirm = { viewModel.settleUp(if (dialog.groupId != null) it.copy(groupId = dialog.groupId) else it) },
             )
         }
         is ShellDialog.DeleteExpense -> {
@@ -173,7 +169,10 @@ fun ShellDialogHost(
     }
 }
 
-/** Email-based friend discovery. Stays open with an inline error until the add succeeds. */
+/**
+ * Email-based friend discovery. Stays open with an inline error until the add succeeds. An email
+ * without an account becomes a friend invitation; the dialog then says so instead of closing.
+ */
 @Composable
 private fun AddFriendDialog(
     onAddFriend: suspend (email: String, nameIfNew: String) -> AddFriendResult,
@@ -182,8 +181,8 @@ private fun AddFriendDialog(
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
     var email by remember { mutableStateOf("") }
-    var name by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    var invitedEmail by remember { mutableStateOf<String?>(null) }
     var isAdding by remember { mutableStateOf(false) }
 
     AlertDialog(
@@ -196,42 +195,41 @@ private fun AddFriendDialog(
             }
         },
         text = {
-            Column {
+            val sentTo = invitedEmail
+            if (sentTo != null) {
                 Text(
-                    text = stringResource(R.string.add_friend_body),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = stringResource(R.string.invite_sent, sentTo),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
-                Spacer(modifier = Modifier.height(14.dp))
-                OutlinedTextField(
-                    value = email,
-                    onValueChange = {
-                        email = it
-                        error = null
-                    },
-                    label = { Text(stringResource(R.string.add_friend_email_label)) },
-                    placeholder = { Text(stringResource(R.string.add_friend_email_placeholder)) },
-                    singleLine = true,
-                    isError = error != null,
-                    supportingText = error?.let { message -> { Text(message) } },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = {
-                        name = it
-                        error = null
-                    },
-                    label = { Text(stringResource(R.string.add_friend_name_label)) },
-                    placeholder = { Text(stringResource(R.string.add_friend_name_placeholder)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+            } else {
+                Column {
+                    Text(
+                        text = stringResource(R.string.add_friend_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = {
+                            email = it
+                            error = null
+                        },
+                        label = { Text(stringResource(R.string.add_friend_email_label)) },
+                        placeholder = { Text(stringResource(R.string.add_friend_email_placeholder)) },
+                        singleLine = true,
+                        isError = error != null,
+                        supportingText = error?.let { message -> { Text(message) } },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         },
         confirmButton = {
-            Button(
+            if (invitedEmail != null) {
+                Button(onClick = onDismiss) { Text(stringResource(R.string.picker_done)) }
+            } else Button(
                 enabled = !isAdding,
                 onClick = {
                     val cleanEmail = email.trim()
@@ -241,16 +239,20 @@ private fun AddFriendDialog(
                     }
                     scope.launch {
                         isAdding = true
-                        val result = onAddFriend(cleanEmail, name.trim())
+                        val result = onAddFriend(cleanEmail, "")
                         isAdding = false
                         error = when (result) {
-                            is AddFriendResult.Success, is AddFriendResult.Invited -> null // M4 scaffold: UI agent adds "invite sent" feedback
+                            is AddFriendResult.Success, is AddFriendResult.Invited -> null
                             is AddFriendResult.AlreadyFriends -> resources.getString(R.string.add_friend_error_already_friends, result.friend.name)
                             AddFriendResult.CannotAddSelf -> resources.getString(R.string.add_friend_error_self)
                             AddFriendResult.InvalidEmail -> resources.getString(R.string.add_friend_error_invalid_email)
                             is AddFriendResult.Error -> result.message
                         }
-                        if (result is AddFriendResult.Success || result is AddFriendResult.Invited) onDismiss()
+                        when (result) {
+                            is AddFriendResult.Success -> onDismiss()
+                            is AddFriendResult.Invited -> invitedEmail = result.invitation.email
+                            else -> Unit
+                        }
                     }
                 },
             ) {
@@ -266,7 +268,9 @@ private fun AddFriendDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.add_friend_cancel)) }
+            if (invitedEmail == null) {
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.add_friend_cancel)) }
+            }
         },
     )
 }

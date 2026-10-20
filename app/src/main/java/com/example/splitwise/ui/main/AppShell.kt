@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -35,6 +36,7 @@ import com.example.splitwise.Account
 import com.example.splitwise.Activity
 import com.example.splitwise.GroupDetail
 import com.example.splitwise.GroupsAndPeople
+import com.example.splitwise.NewGroup
 import com.example.splitwise.Overview
 import com.example.splitwise.PersonDetail
 import com.example.splitwise.R
@@ -45,6 +47,7 @@ import com.example.splitwise.ui.SplitwiseViewModel
 import com.example.splitwise.ui.common.LoadingState
 import com.example.splitwise.ui.common.PermissionLostState
 import com.example.splitwise.ui.common.SyncStateContainer
+import kotlinx.coroutines.launch
 
 /**
  * Signed-in app shell: bottom navigation over four top-level destinations, each with its own
@@ -62,19 +65,25 @@ fun AppShell(viewModel: SplitwiseViewModel, modifier: Modifier = Modifier) {
     // Until the first ledger state is computed, show loading rather than empty lists or "no access".
     val syncState = if (uiState.isLoaded) repoSyncState else SyncState.Loading
     val showFab = nav.isAtRoot && nav.selectedTab in setOf(TopLevelTab.OVERVIEW, TopLevelTab.GROUPS_AND_PEOPLE)
+    // The full-screen composer hides the bottom bar so tab switches can't strand a half-made draft.
+    val inComposer = nav.currentStack.lastOrNull() is NewGroup
+    val scope = rememberCoroutineScope()
+    val showMessage: (String) -> Unit = { message -> scope.launch { snackbarHostState.showSnackbar(message) } }
 
     Scaffold(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            NavigationBar {
-                TopLevelTab.entries.forEach { tab ->
-                    NavigationBarItem(
-                        selected = nav.selectedTab == tab,
-                        onClick = { nav.selectTab(tab) },
-                        icon = { Icon(tab.icon, contentDescription = null) },
-                        label = { Text(stringResource(tab.label)) },
-                    )
+            if (!inComposer) {
+                NavigationBar {
+                    TopLevelTab.entries.forEach { tab ->
+                        NavigationBarItem(
+                            selected = nav.selectedTab == tab,
+                            onClick = { nav.selectTab(tab) },
+                            icon = { Icon(tab.icon, contentDescription = null) },
+                            label = { Text(stringResource(tab.label)) },
+                        )
+                    }
                 }
             }
         },
@@ -101,6 +110,7 @@ fun AppShell(viewModel: SplitwiseViewModel, modifier: Modifier = Modifier) {
                 syncState = syncState,
                 viewModel = viewModel,
                 openDialog = { dialog = it },
+                showMessage = showMessage,
                 modifier = contentModifier,
             )
         }
@@ -126,9 +136,11 @@ private fun ShellNavDisplay(
     syncState: SyncState,
     viewModel: SplitwiseViewModel,
     openDialog: (ShellDialog) -> Unit,
+    showMessage: (String) -> Unit,
     modifier: Modifier,
 ) {
     val retry = viewModel::retrySync
+    val newGroup = { nav.push(NewGroup) }
     val provider = entryProvider<NavKey> {
         entry<Overview> {
             TopLevelScaffold(R.string.nav_overview) {
@@ -138,6 +150,7 @@ private fun ShellNavDisplay(
                     syncState = syncState,
                     onRetry = retry,
                     openDialog = openDialog,
+                    onNewGroup = newGroup,
                     onSeeAllActivity = { nav.selectTab(TopLevelTab.ACTIVITY) },
                 )
             }
@@ -150,9 +163,25 @@ private fun ShellNavDisplay(
                     onRetry = retry,
                     onGroupClick = { nav.push(GroupDetail(it)) },
                     onPersonClick = { nav.push(PersonDetail(it)) },
+                    onNewGroup = newGroup,
                     openDialog = openDialog,
+                    invitationActions = InvitationActions(
+                        accept = { viewModel.acceptInvitation(it.id) },
+                        decline = { viewModel.declineInvitation(it.id) },
+                        cancel = { viewModel.cancelInvitation(it.id) },
+                        showMessage = showMessage,
+                    ),
                 )
             }
+        }
+        entry<NewGroup> {
+            GroupComposerScreen(
+                currentUser = currentUser,
+                people = uiState.members,
+                onCreate = viewModel::createGroup,
+                onCreated = { nav.replaceTop(GroupDetail(it)) },
+                onCancel = nav::goBack,
+            )
         }
         entry<Activity> {
             TopLevelScaffold(R.string.nav_activity) {
@@ -167,7 +196,7 @@ private fun ShellNavDisplay(
                     ActivityTab(
                         expenses = uiState.allExpenses,
                         settlements = uiState.allSettlements,
-                        members = uiState.members,
+                        members = uiState.displayMembers,
                         groups = uiState.groups.map { it.group },
                         currentUserId = currentUser.id,
                         onDeleteExpense = { openDialog(ShellDialog.DeleteExpense(it)) },
@@ -203,6 +232,18 @@ private fun ShellNavDisplay(
                         onAddExpense = { openDialog(ShellDialog.AddExpense(groupId = key.groupId)) },
                         onSettleUp = { openDialog(ShellDialog.SettleUp(it, groupId = key.groupId)) },
                         onDeleteExpense = { openDialog(ShellDialog.DeleteExpense(it)) },
+                        memberActions = GroupMemberActions(
+                            addGuest = { viewModel.addGuest(key.groupId, it) },
+                            invite = { viewModel.inviteToGroup(key.groupId, it) },
+                            update = { name, category -> viewModel.updateGroup(key.groupId, name, category) },
+                            remove = { viewModel.removeFromGroup(key.groupId, it) },
+                            leave = { viewModel.leaveGroup(key.groupId) },
+                            cancelInvite = { viewModel.cancelInvitation(it) },
+                            hasOpenBalance = { viewModel.hasOpenBalance(key.groupId, it) },
+                            leaveBlockedReason = { viewModel.leaveBlockedReason(key.groupId) },
+                            onLeft = nav::goBack,
+                            showMessage = showMessage,
+                        ),
                     )
                 }
             }
@@ -225,7 +266,7 @@ private fun ShellNavDisplay(
                         sharedExpenses = viewModel.getSharedExpensesWithFriend(person.id),
                         sharedSettlements = viewModel.getSharedSettlementsWithFriend(person.id),
                         currentUserId = currentUser.id,
-                        allMembers = uiState.members,
+                        allMembers = uiState.displayMembers,
                         allGroups = uiState.groups.map { it.group },
                         onBack = nav::goBack,
                         onAddExpenseWithFriend = { openDialog(ShellDialog.AddExpense(friendId = person.id)) },

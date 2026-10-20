@@ -3,6 +3,7 @@ package com.example.splitwise.data
 import com.example.splitwise.data.model.GroupCategory
 import com.example.splitwise.data.model.Guest
 import com.example.splitwise.data.model.Invitation
+import com.example.splitwise.data.model.InvitationStatus
 import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.ExpenseCategory
 import com.example.splitwise.data.model.Group
@@ -10,6 +11,7 @@ import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.model.Settlement
 import com.example.splitwise.data.model.Split
 import com.example.splitwise.domain.ledger.LedgerValidation
+import com.example.splitwise.domain.ledger.MembershipPolicy
 import com.example.splitwise.domain.money.Currencies
 import com.example.splitwise.domain.money.Money
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -68,7 +70,8 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
             name = "Trip to Tokyo 🇯🇵",
             category = GroupCategory.TRIP,
             memberIds = listOf(userMe.id, memberSarah.id, memberDavid.id),
-            createdBy = userMe.id
+            createdBy = userMe.id,
+            guests = listOf(Guest(id = "guest_kenji", name = "Kenji"))
         ),
         Group(
             id = "group_apt",
@@ -91,6 +94,46 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
             currency = Currencies.PKR,
             memberIds = listOf(userMe.id, memberDavid.id),
             createdBy = memberDavid.id
+        ),
+        // Not visible to Alex until they accept David's pending invitation below.
+        Group(
+            id = "group_ski",
+            name = "Ski Weekend ⛷️",
+            category = GroupCategory.TRIP,
+            memberIds = listOf(memberDavid.id, memberSarah.id),
+            createdBy = memberDavid.id
+        )
+    )
+
+    private val initialInvitations = listOf(
+        // Addressed to the signed-in user.
+        Invitation(
+            id = Invitation.groupInviteId("group_ski", userMe.email),
+            email = userMe.email,
+            groupId = "group_ski",
+            groupName = "Ski Weekend ⛷️",
+            invitedBy = memberDavid.id,
+            inviterName = memberDavid.name,
+            status = InvitationStatus.PENDING
+        ),
+        // Sent by the signed-in user.
+        Invitation(
+            id = Invitation.groupInviteId("group_tokyo", "mia@example.com"),
+            email = "mia@example.com",
+            groupId = "group_tokyo",
+            groupName = "Trip to Tokyo 🇯🇵",
+            invitedBy = userMe.id,
+            inviterName = userMe.name,
+            status = InvitationStatus.PENDING
+        ),
+        Invitation(
+            id = Invitation.friendInviteId(userMe.id, "priya@example.com"),
+            email = "priya@example.com",
+            groupId = null,
+            groupName = "",
+            invitedBy = userMe.id,
+            inviterName = userMe.name,
+            status = InvitationStatus.PENDING
         )
     )
 
@@ -225,6 +268,20 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
     ) {
         _currentUser.value = member
         _sessionState.value = if (member == null) SessionState.SignedOut else SessionState.SignedIn(member, verified)
+        _invitations.value = visibleInvitations(member)
+    }
+
+    private val allInvitations = MutableStateFlow(initialInvitations)
+    private val _invitations = MutableStateFlow(visibleInvitations(userMe))
+    override val invitations: StateFlow<List<Invitation>> = _invitations.asStateFlow()
+
+    /** What the rules let [user] read: pending invitations to their email, and everything they sent. */
+    private fun visibleInvitations(user: Member?): List<Invitation> {
+        if (user == null) return emptyList()
+        val email = Invitation.normalize(user.email)
+        return allInvitations.value.filter {
+            (it.email == email && it.status == InvitationStatus.PENDING) || it.invitedBy == user.id
+        }
     }
 
     /** Fake convention: [idToken] is the Google account's email address. */
@@ -318,71 +375,49 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         _groups.value.find { it.id == stamped.id } ?: stamped.also { _groups.value = listOf(it) + _groups.value }
     }
 
-    override suspend fun addMember(name: String, email: String): Result<Member> = runCatching {
-        val current = _currentUser.value
-        val cleanEmail = email.trim().lowercase()
-        val colors = listOf(0xFF009688, 0xFF4CAF50, 0xFF00BCD4, 0xFF673AB7, 0xFFE91E63, 0xFFFF5722)
-        val newMember = Member(
-            id = "user_" + UUID.randomUUID().toString().take(8),
-            name = name.trim(),
-            email = cleanEmail,
-            avatarColorHex = colors.random(),
-            friendIds = if (current != null) listOf(current.id) else emptyList()
-        )
-        _members.value = _members.value + newMember
-        if (current != null) {
-            val updated = current.copy(friendIds = (current.friendIds + newMember.id).distinct())
-            setCurrentUser(updated)
-            _members.value = _members.value.map { if (it.id == current.id) updated else it }
-        }
-        newMember
-    }
+    @Deprecated("M4: placeholder people are replaced by guests (addGuest) and invitations; remove once unused")
+    override suspend fun addMember(name: String, email: String): Result<Member> =
+        Result.failure(UnsupportedOperationException("Placeholder people were replaced by guests and invitations"))
 
     override suspend fun addFriendByEmail(email: String, nameIfNew: String): AddFriendResult {
         val current = _currentUser.value ?: return AddFriendResult.Error("No user logged in")
-        val cleanEmail = email.trim().lowercase()
-        if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
+        val cleanEmail = Invitation.normalize(email)
+        if (!isPlausibleEmail(cleanEmail)) {
             return AddFriendResult.InvalidEmail
         }
-        if (cleanEmail == current.email.trim().lowercase()) {
+        if (cleanEmail == Invitation.normalize(current.email)) {
             return AddFriendResult.CannotAddSelf
         }
-        val existing = _members.value.find { it.email.trim().lowercase() == cleanEmail }
-        return if (existing != null) {
-            if (current.friendIds.contains(existing.id)) {
-                AddFriendResult.AlreadyFriends(existing)
-            } else {
-                val updatedCurrent = current.copy(friendIds = (current.friendIds + existing.id).distinct())
-                val updatedFriend = existing.copy(friendIds = (existing.friendIds + current.id).distinct())
-                setCurrentUser(updatedCurrent)
-                _members.value = _members.value.map { m ->
-                    when (m.id) {
-                        current.id -> updatedCurrent
-                        existing.id -> updatedFriend
-                        else -> m
-                    }
-                }
+        val existing = _members.value.find { Invitation.normalize(it.email) == cleanEmail }
+        return when {
+            // No account yet: an invitation, never a placeholder user.
+            existing == null -> runCatching {
+                upsertInvitation(Invitation.friendInviteId(current.id, cleanEmail), cleanEmail, null, current)
+            }.fold({ AddFriendResult.Invited(it) }, { AddFriendResult.Error(it.message ?: "Couldn't send the invitation") })
+            existing.id in current.friendIds -> AddFriendResult.AlreadyFriends(existing)
+            else -> {
+                linkFriends(current.id, existing.id)
                 AddFriendResult.Success(existing, isNewUser = false)
             }
-        } else {
-            val friendName = if (nameIfNew.isNotBlank()) nameIfNew.trim() else cleanEmail.substringBefore("@").replaceFirstChar { it.uppercase() }
-            val colors = listOf(0xFF009688, 0xFF4CAF50, 0xFF00BCD4, 0xFF673AB7, 0xFFE91E63, 0xFFFF5722)
-            val newMember = Member(
-                id = "user_" + UUID.randomUUID().toString().take(8),
-                name = friendName,
-                email = cleanEmail,
-                avatarColorHex = colors.random(),
-                friendIds = listOf(current.id)
-            )
-            val updatedCurrent = current.copy(friendIds = (current.friendIds + newMember.id).distinct())
-            setCurrentUser(updatedCurrent)
-            _members.value = _members.value.map { if (it.id == current.id) updatedCurrent else it } + newMember
-            AddFriendResult.Success(newMember, isNewUser = true)
         }
+    }
+
+    /** Mutual friendship: each user's [Member.friendIds] gains the other. */
+    private fun linkFriends(aId: String, bId: String) {
+        _members.value = _members.value.map { m ->
+            when (m.id) {
+                aId -> m.copy(friendIds = (m.friendIds + bId).distinct())
+                bId -> m.copy(friendIds = (m.friendIds + aId).distinct())
+                else -> m
+            }
+        }
+        val me = _currentUser.value ?: return
+        _members.value.find { it.id == me.id }?.let { setCurrentUser(it.copy(isCurrentUser = true)) }
     }
 
     override suspend fun addExpense(expense: Expense): Result<Expense> = runCatching {
         val stamped = prepareExpense(expense, _currentUser.value?.id)
+        stamped.groupId?.let { MembershipPolicy.requireGroupParticipants(stamped, requireGroup(it)) }
         _expenses.value.find { it.id == stamped.id } ?: stamped.also { _expenses.value = listOf(it) + _expenses.value }
     }
 
@@ -409,15 +444,148 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         return _settlements.value.sharedWith(currentUserId, friendId)
     }
 
-    // M4 scaffold: implemented by the fake/UI agent.
-    override val invitations: StateFlow<List<Invitation>> = MutableStateFlow<List<Invitation>>(emptyList()).asStateFlow()
-    override suspend fun createGroup(group: Group, inviteEmails: List<String>): Result<Group> = TODO("M4 fake/UI")
-    override suspend fun updateGroup(groupId: String, name: String, category: GroupCategory): Result<Unit> = TODO("M4 fake/UI")
-    override suspend fun addGuest(groupId: String, name: String): Result<Guest> = TODO("M4 fake/UI")
-    override suspend fun inviteToGroup(groupId: String, email: String): Result<Invitation> = TODO("M4 fake/UI")
-    override suspend fun removeFromGroup(groupId: String, memberOrGuestId: String): Result<Unit> = TODO("M4 fake/UI")
-    override suspend fun leaveGroup(groupId: String): Result<Unit> = TODO("M4 fake/UI")
-    override suspend fun acceptInvitation(invitationId: String): Result<Unit> = TODO("M4 fake/UI")
-    override suspend fun declineInvitation(invitationId: String): Result<Unit> = TODO("M4 fake/UI")
-    override suspend fun cancelInvitation(invitationId: String): Result<Unit> = TODO("M4 fake/UI")
+    // ---- M4: groups, guests, invitations (mirrors docs/FIRESTORE_SCHEMA.md "M4 additions") ----
+
+    private fun me(): Member = requireNotNull(_currentUser.value) { "No user logged in" }
+
+    private fun requireGroup(groupId: String): Group = requireNotNull(getGroup(groupId)) { "Group not found" }
+
+    private fun requireMemberOf(groupId: String, user: Member): Group =
+        requireGroup(groupId).also { require(user.id in it.memberIds) { "You're not a member of ${it.name}" } }
+
+    private fun saveGroup(group: Group) {
+        _groups.value = _groups.value.map { if (it.id == group.id) group else it }
+    }
+
+    private fun cleanName(name: String, label: String): String = name.trim().also {
+        require(it.isNotEmpty()) { "$label can't be blank" }
+        require(it.length <= LedgerValidation.MAX_NAME_LENGTH) { "$label must be at most ${LedgerValidation.MAX_NAME_LENGTH} characters" }
+    }
+
+    private fun cleanInviteEmail(email: String, inviter: Member): String = Invitation.normalize(email).also {
+        require(isPlausibleEmail(it) && it.length <= 100) { "Enter a valid email address" }
+        require(it != Invitation.normalize(inviter.email)) { "You can't invite yourself" }
+    }
+
+    private fun saveInvitation(invitation: Invitation) {
+        allInvitations.value = allInvitations.value.filterNot { it.id == invitation.id } + invitation
+        _invitations.value = visibleInvitations(_currentUser.value)
+    }
+
+    /** Same deterministic id twice = one invitation: a pending one is returned as is; the inviter may re-send a declined/cancelled one. */
+    private fun upsertInvitation(id: String, email: String, group: Group?, inviter: Member): Invitation {
+        val existing = allInvitations.value.find { it.id == id }
+        if (existing?.status == InvitationStatus.PENDING) return existing
+        if (existing != null) {
+            require(existing.invitedBy == inviter.id && existing.status != InvitationStatus.ACCEPTED) {
+                "$email has already been invited"
+            }
+        }
+        val invitation = existing?.copy(status = InvitationStatus.PENDING) ?: Invitation(
+            id = id,
+            email = email,
+            groupId = group?.id,
+            groupName = group?.name.orEmpty(),
+            invitedBy = inviter.id,
+            inviterName = inviter.name,
+            status = InvitationStatus.PENDING
+        )
+        saveInvitation(invitation)
+        return invitation
+    }
+
+    private fun requireInvitation(invitationId: String): Invitation =
+        requireNotNull(allInvitations.value.find { it.id == invitationId }) { "Invitation not found" }
+
+    /** Invitee-only transition out of PENDING. */
+    private fun respond(invitationId: String, status: InvitationStatus): Invitation {
+        val user = me()
+        val invitation = requireInvitation(invitationId)
+        require(invitation.email == Invitation.normalize(user.email)) { "This invitation isn't addressed to you" }
+        require(invitation.status == InvitationStatus.PENDING) { "This invitation is no longer pending" }
+        return invitation.copy(status = status)
+    }
+
+    override suspend fun createGroup(group: Group, inviteEmails: List<String>): Result<Group> = runCatching {
+        val user = me()
+        // Idempotent: retrying a create that already landed returns the stored group.
+        _groups.value.find { it.id == group.id }?.let { return@runCatching it }
+        val emails = inviteEmails.map { cleanInviteEmail(it, user) }.distinct()
+        val guests = group.guests.map { guest ->
+            require(Guest.isGuestId(guest.id)) { "Invalid guest id" }
+            guest.copy(name = cleanName(guest.name, "Guest name"))
+        }
+        require(guests.size <= MembershipPolicy.MAX_GUESTS) { "A group can have at most ${MembershipPolicy.MAX_GUESTS} guests" }
+        require(guests.map { it.id }.toSet().size == guests.size) { "Each guest can appear only once" }
+        val stamped = prepareGroup(group.copy(guests = guests), user.id)
+        require(stamped.memberIds.size > 1 || guests.isNotEmpty() || emails.isNotEmpty()) {
+            "Add at least one person, guest or invitation"
+        }
+        // Everything is validated above, so this "batch" can't half-apply.
+        _groups.value = listOf(stamped) + _groups.value
+        emails.forEach { upsertInvitation(Invitation.groupInviteId(stamped.id, it), it, stamped, user) }
+        stamped
+    }
+
+    override suspend fun updateGroup(groupId: String, name: String, category: GroupCategory): Result<Unit> = runCatching {
+        val group = requireMemberOf(groupId, me())
+        saveGroup(group.copy(name = cleanName(name, "Group name"), category = category))
+    }
+
+    override suspend fun addGuest(groupId: String, name: String): Result<Guest> = runCatching {
+        val group = requireMemberOf(groupId, me())
+        require(group.guests.size < MembershipPolicy.MAX_GUESTS) { "A group can have at most ${MembershipPolicy.MAX_GUESTS} guests" }
+        val guest = Guest(id = Guest.ID_PREFIX + UUID.randomUUID(), name = cleanName(name, "Guest name"))
+        saveGroup(group.copy(guests = group.guests + guest))
+        guest
+    }
+
+    override suspend fun inviteToGroup(groupId: String, email: String): Result<Invitation> = runCatching {
+        val user = me()
+        val group = requireMemberOf(groupId, user)
+        val clean = cleanInviteEmail(email, user)
+        val member = _members.value.find { Invitation.normalize(it.email) == clean }
+        require(member == null || member.id !in group.memberIds) { "${member?.name} is already in ${group.name}" }
+        upsertInvitation(Invitation.groupInviteId(group.id, clean), clean, group, user)
+    }
+
+    override suspend fun removeFromGroup(groupId: String, memberOrGuestId: String): Result<Unit> = runCatching {
+        val user = me()
+        val group = requireMemberOf(groupId, user)
+        require(group.createdBy == user.id) { "Only the owner of ${group.name} can remove people" }
+        require(memberOrGuestId in MembershipPolicy.participantIds(group)) { "That person isn't in ${group.name}" }
+        MembershipPolicy.requireCanLeave(memberOrGuestId, group, _expenses.value, _settlements.value)
+        saveGroup(group.copy(memberIds = group.memberIds - memberOrGuestId, guests = group.guests.filterNot { it.id == memberOrGuestId }))
+    }
+
+    override suspend fun leaveGroup(groupId: String): Result<Unit> = runCatching {
+        val user = me()
+        val group = requireMemberOf(groupId, user)
+        MembershipPolicy.requireCanLeave(user.id, group, _expenses.value, _settlements.value)
+        saveGroup(group.copy(memberIds = group.memberIds - user.id))
+    }
+
+    override suspend fun acceptInvitation(invitationId: String): Result<Unit> = runCatching {
+        val user = me()
+        val accepted = respond(invitationId, InvitationStatus.ACCEPTED)
+        val groupId = accepted.groupId
+        if (groupId != null) {
+            val group = requireGroup(groupId)
+            saveGroup(group.copy(memberIds = (group.memberIds + user.id).distinct()))
+        } else {
+            linkFriends(user.id, accepted.invitedBy)
+        }
+        saveInvitation(accepted)
+    }
+
+    override suspend fun declineInvitation(invitationId: String): Result<Unit> = runCatching {
+        saveInvitation(respond(invitationId, InvitationStatus.DECLINED))
+    }
+
+    override suspend fun cancelInvitation(invitationId: String): Result<Unit> = runCatching {
+        val invitation = requireInvitation(invitationId)
+        require(invitation.invitedBy == me().id) { "Only the person who sent this invitation can cancel it" }
+        require(invitation.status == InvitationStatus.PENDING) { "This invitation is no longer pending" }
+        saveInvitation(invitation.copy(status = InvitationStatus.CANCELLED))
+    }
 }
