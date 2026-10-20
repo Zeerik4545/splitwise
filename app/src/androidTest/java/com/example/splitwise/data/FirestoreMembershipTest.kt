@@ -112,7 +112,7 @@ class FirestoreMembershipTest {
         within { repo.groups.first { list -> list.any { it.id == id && predicate(it) } } }.single { it.id == id }
 
     @Test
-    fun groupInvite_inviteeJoinsAndSeesTheWholeGroupLedger() = runBlocking {
+    fun groupInvite_inviteeJoinsAndSeesTheWholeGroupLedger() = runBlocking<Unit> {
         val alEmail = newEmail("al")
         val beaEmail = newEmail("bea")
         val al = signUp("Al", alEmail)
@@ -158,7 +158,7 @@ class FirestoreMembershipTest {
     }
 
     @Test
-    fun memberWithOpenBalance_cantLeaveUntilSettled() = runBlocking {
+    fun memberWithOpenBalance_cantLeaveUntilSettled() = runBlocking<Unit> {
         val beaEmail = newEmail("bea")
         val bea = signUp("Bea", beaEmail)
         repo.signOut()
@@ -186,7 +186,7 @@ class FirestoreMembershipTest {
     }
 
     @Test
-    fun owner_removesGuestsOnlyWithoutOpenBalance() = runBlocking {
+    fun owner_removesGuestsOnlyWithoutOpenBalance() = runBlocking<Unit> {
         val al = signUp("Al", newEmail("al"))
         val sam = Guest(Guest.ID_PREFIX + newId(), "Sam")
         val group = repo.createGroup(Group(id = newId(), name = "Picnic", currency = Currencies.PKR, memberIds = emptyList(), guests = listOf(sam)), emptyList()).getOrThrow()
@@ -209,7 +209,7 @@ class FirestoreMembershipTest {
     }
 
     @Test
-    fun friendInviteToUnknownEmail_acceptedLater_makesMutualFriends() = runBlocking {
+    fun friendInviteToUnknownEmail_acceptedLater_makesMutualFriends() = runBlocking<Unit> {
         val alEmail = newEmail("al")
         val cyEmail = newEmail("cy")
         val al = signUp("Al", alEmail)
@@ -245,7 +245,7 @@ class FirestoreMembershipTest {
     }
 
     @Test
-    fun declineAndCancel_andReinviteAfterCancel() = runBlocking {
+    fun declineAndCancel_andReinviteAfterCancel() = runBlocking<Unit> {
         val alEmail = newEmail("al")
         val deeEmail = newEmail("dee")
         val eveEmail = newEmail("eve")

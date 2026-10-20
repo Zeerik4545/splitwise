@@ -24,6 +24,8 @@ internal class LiveQuery(
     val key: String,
     val query: Query,
     val dropOnDenied: Boolean = false,
+    /** Also deliver metadata-only snapshots (pending write -> server-confirmed) to [onSnapshot]. */
+    val includeMetadataChanges: Boolean = false,
     val onRemoved: () -> Unit = {},
     val onSnapshot: (QuerySnapshot) -> Unit
 )
@@ -125,7 +127,7 @@ internal class LedgerListeners(private val queriesFor: (userId: String) -> List<
             }
             if (snapshot == null) return@addSnapshotListener
             // documentChanges excludes metadata-only changes, so an empty list means nothing to re-map.
-            if (first || snapshot.documentChanges.isNotEmpty()) spec.onSnapshot(snapshot)
+            if (first || spec.includeMetadataChanges || snapshot.documentChanges.isNotEmpty()) spec.onSnapshot(snapshot)
             first = false
             _syncState.value = tracker.onSnapshot(spec.key, snapshot.metadata.isFromCache)
         }

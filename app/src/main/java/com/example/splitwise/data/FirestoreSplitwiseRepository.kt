@@ -65,7 +65,7 @@ class FirestoreSplitwiseRepository(
      * when the groups change and when the verified email may have changed.
      */
     private fun liveQueries(userId: String): List<LiveQuery> {
-        val groupIds = groupsSource.groups.value.map { it.id }
+        val groupIds = groupsSource.groups.value.map { it.id }.filter { it in groupsSource.confirmedGroupIds }
         return listOf(usersSource.liveQuery(), groupsSource.liveQuery(userId, listeners::reconcile)) +
             expensesSource.liveQueries(userId, groupIds) +
             settlementsSource.liveQueries(userId, groupIds) +

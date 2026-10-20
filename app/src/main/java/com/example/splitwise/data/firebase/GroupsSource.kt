@@ -26,17 +26,31 @@ internal class GroupsSource(private val firestore: FirebaseFirestore) {
 
     private fun ref(groupId: String) = firestore.collection(GroupDto.COLLECTION).document(groupId)
 
-    /** [onChanged] runs after each new groups snapshot, so group-scoped listeners can follow membership. */
+    /**
+     * Groups whose membership the server has confirmed (no pending local write). Group-scoped
+     * listeners attach only for these: right after creating or joining a group, the server would
+     * still deny `groupId == G` queries, and a denied listener is dropped.
+     */
+    var confirmedGroupIds: Set<String> = emptySet()
+        private set
+
+    /** [onChanged] runs when the groups or their confirmed set change, so group-scoped listeners can follow membership. */
     fun liveQuery(userId: String, onChanged: () -> Unit) = LiveQuery(
         GroupDto.COLLECTION,
-        firestore.collection(GroupDto.COLLECTION).whereArrayContains(GroupDto.MEMBER_IDS, userId)
+        firestore.collection(GroupDto.COLLECTION).whereArrayContains(GroupDto.MEMBER_IDS, userId),
+        includeMetadataChanges = true
     ) { snapshot ->
-        _groups.value = snapshot.documents.mapNotNull(GroupDto::fromSnapshot)
+        val groups = snapshot.documents.mapNotNull(GroupDto::fromSnapshot)
+        val confirmed = snapshot.documents.filterNot { it.metadata.hasPendingWrites() }.map { it.id }.toSet()
+        if (groups == _groups.value && confirmed == confirmedGroupIds) return@LiveQuery
+        _groups.value = groups
+        confirmedGroupIds = confirmed
         onChanged()
     }
 
     fun clear() {
         _groups.value = emptyList()
+        confirmedGroupIds = emptySet()
     }
 
     /** The loaded group, else a one-off read (e.g. right after creating it, before the listener caught up). */
