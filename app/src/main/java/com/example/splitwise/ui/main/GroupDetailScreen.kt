@@ -29,8 +29,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -50,7 +48,7 @@ import com.example.splitwise.ui.GroupUiModel
 import com.example.splitwise.ui.components.AvatarBadge
 import com.example.splitwise.ui.components.DebtItemRow
 import com.example.splitwise.ui.components.ExpenseItemRow
-import java.util.Locale
+import com.example.splitwise.ui.format.Formatters
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,7 +62,6 @@ fun GroupDetailScreen(
     onAddExpense: () -> Unit,
     onSettleUp: (Debt?) -> Unit,
     onDeleteExpense: (Expense) -> Unit,
-    snackbarHostState: SnackbarHostState? = null,
     modifier: Modifier = Modifier
 ) {
     val memberMap = groupUi.members.associateBy { it.id }
@@ -77,11 +74,6 @@ fun GroupDetailScreen(
     }
 
     Scaffold(
-        snackbarHost = {
-            if (snackbarHostState != null) {
-                SnackbarHost(snackbarHostState)
-            }
-        },
         topBar = {
             TopAppBar(
                 title = {
@@ -131,18 +123,18 @@ fun GroupDetailScreen(
                         Spacer(modifier = Modifier.height(4.dp))
 
                         val userBal = groupUi.userBalance
-                        val absBal = String.format(Locale.US, "%.2f", kotlin.math.abs(userBal))
+                        val absBal = Formatters.money(kotlin.math.abs(userBal))
 
                         if (userBal > 0.01) {
                             Text(
-                                text = "You are owed $$absBal",
+                                text = "You are owed $absBal",
                                 style = MaterialTheme.typography.headlineMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = OwedGreen
                             )
                         } else if (userBal < -0.01) {
                             Text(
-                                text = "You owe $$absBal",
+                                text = "You owe $absBal",
                                 style = MaterialTheme.typography.headlineMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = OwesOrange
@@ -158,7 +150,7 @@ fun GroupDetailScreen(
 
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "Total group spend: $" + String.format(Locale.US, "%.2f", groupUi.totalSpend),
+                            text = "Total group spend: ${Formatters.money(groupUi.totalSpend)}",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -257,13 +249,13 @@ fun GroupDetailScreen(
 
                         if (bal > 0.01) {
                             Text(
-                                text = "+$" + String.format(Locale.US, "%.2f", bal),
+                                text = "+" + Formatters.money(bal),
                                 fontWeight = FontWeight.Bold,
                                 color = OwedGreen
                             )
                         } else if (bal < -0.01) {
                             Text(
-                                text = "-$" + String.format(Locale.US, "%.2f", kotlin.math.abs(bal)),
+                                text = Formatters.money(bal),
                                 fontWeight = FontWeight.Bold,
                                 color = OwesOrange
                             )

@@ -1,0 +1,118 @@
+package com.example.splitwise.ui.main
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.example.splitwise.R
+import com.example.splitwise.data.SyncState
+import com.example.splitwise.ui.SplitwiseUiState
+import com.example.splitwise.ui.common.EmptyState
+import com.example.splitwise.ui.common.SyncStateContainer
+import com.example.splitwise.ui.components.BalanceSummaryCard
+import com.example.splitwise.ui.components.DebtItemRow
+
+private const val RECENT_ACTIVITY_LIMIT = 5
+
+/** Bottom list padding so the last row can scroll clear of the Add expense FAB. */
+internal val FabClearance = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp)
+
+@Composable
+fun OverviewScreen(
+    uiState: SplitwiseUiState,
+    currentUserId: String,
+    syncState: SyncState,
+    onRetry: () -> Unit,
+    openDialog: (ShellDialog) -> Unit,
+    onSeeAllActivity: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val recent = activityItems(uiState.allExpenses, uiState.allSettlements).take(RECENT_ACTIVITY_LIMIT)
+    SyncStateContainer(
+        syncState = syncState,
+        isEmpty = uiState.groups.isEmpty() && uiState.friends.isEmpty() && recent.isEmpty(),
+        onRetry = onRetry,
+        modifier = modifier,
+        empty = {
+            EmptyState(
+                title = stringResource(R.string.overview_empty_title),
+                body = stringResource(R.string.overview_empty_body),
+                actionLabel = stringResource(R.string.overview_create_group),
+                onAction = { openDialog(ShellDialog.CreateGroup) },
+            )
+        },
+    ) {
+        val memberMap = uiState.members.associateBy { it.id }
+        val groupMap = uiState.groups.associate { it.group.id to it.group }
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = FabClearance,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            item { BalanceSummaryCard(summary = uiState.summary) }
+
+            item { SectionHeader(stringResource(R.string.overview_next_actions)) }
+            if (uiState.overallDebts.isEmpty()) {
+                item {
+                    Text(
+                        text = stringResource(R.string.overview_all_settled),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                items(uiState.overallDebts) { debt ->
+                    DebtItemRow(
+                        debt = debt,
+                        fromMember = memberMap[debt.fromMemberId],
+                        toMember = memberMap[debt.toMemberId],
+                        currentUserId = currentUserId,
+                        onSettle = { openDialog(ShellDialog.SettleUp(debt)) },
+                    )
+                }
+            }
+
+            if (recent.isNotEmpty()) {
+                item {
+                    SectionHeader(stringResource(R.string.overview_recent_activity)) {
+                        TextButton(onClick = onSeeAllActivity) { Text(stringResource(R.string.overview_see_all)) }
+                    }
+                }
+                items(recent, key = { it.id }) { item ->
+                    ActivityItemCard(item, memberMap, groupMap, currentUserId) {
+                        openDialog(ShellDialog.DeleteExpense(it))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SectionHeader(title: String, action: @Composable () -> Unit = {}) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.semantics { heading() },
+        )
+        action()
+    }
+}

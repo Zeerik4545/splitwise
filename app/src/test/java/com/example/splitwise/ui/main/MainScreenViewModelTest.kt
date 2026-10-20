@@ -26,27 +26,12 @@ class MainScreenViewModelTest {
     }
 
     @Test
-    fun viewModel_selectGroup_updatesSelectedGroupId() = runTest {
+    fun viewModel_exposesRepositorySyncState_andMarksStateLoaded() = runTest {
         val repo = DefaultSplitwiseRepository()
         val viewModel = SplitwiseViewModel(repo)
 
-        viewModel.selectGroup("group_tokyo")
-        assertEquals("group_tokyo", viewModel.selectedGroupId.value)
-
-        viewModel.selectGroup(null)
-        assertEquals(null, viewModel.selectedGroupId.value)
-    }
-
-    @Test
-    fun viewModel_selectFriend_updatesSelectedFriendId() = runTest {
-        val repo = DefaultSplitwiseRepository()
-        val viewModel = SplitwiseViewModel(repo)
-
-        viewModel.selectFriend("user_sarah")
-        assertEquals("user_sarah", viewModel.selectedFriendId.value)
-
-        viewModel.selectFriend(null)
-        assertEquals(null, viewModel.selectedFriendId.value)
+        assertEquals(repo.syncState.value, viewModel.syncState.value)
+        assertTrue(viewModel.uiState.filter { it.isLoaded }.first().groups.isNotEmpty())
     }
 
     @Test

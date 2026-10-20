@@ -53,4 +53,66 @@
     <string name="auth_verify_resent">Verification email sent to %1$s.</string>
     <string name="auth_verify_resend_failed">We couldn\'t resend the email. Try again later.</string>
     <string name="auth_verify_use_different_account">Use a different account</string>
+
+    <!-- App shell: navigation -->
+    <string name="nav_overview">Overview</string>
+    <string name="nav_groups_people">Groups &amp; People</string>
+    <string name="nav_activity">Activity</string>
+    <string name="nav_account">Account</string>
+    <string name="shell_add_expense">Add expense</string>
+
+    <!-- Overview -->
+    <string name="overview_next_actions">Next actions</string>
+    <string name="overview_all_settled">You\'re all settled up.</string>
+    <string name="overview_recent_activity">Recent activity</string>
+    <string name="overview_see_all">See all</string>
+    <string name="overview_empty_title">Nothing to split yet</string>
+    <string name="overview_empty_body">Create a group or add a friend, then add your first expense.</string>
+    <string name="overview_create_group">Create a group</string>
+
+    <!-- Groups & People -->
+    <string name="groups_segment">Groups</string>
+    <string name="people_segment">People</string>
+    <string name="groups_new">New group</string>
+    <string name="groups_empty_title">No groups yet</string>
+    <string name="groups_empty_body">Create a group to share expenses with several people.</string>
+    <string name="people_add">Add friend</string>
+    <string name="people_empty_title">No friends yet</string>
+    <string name="people_empty_body">Add a friend by email to split bills one-on-one.</string>
+    <string name="people_owes_you">owes you</string>
+    <string name="people_you_owe">you owe</string>
+    <string name="people_settled">settled</string>
+
+    <!-- Activity -->
+    <string name="activity_empty_title">No activity yet</string>
+    <string name="activity_empty_body">Expenses and payments you\'re part of show up here.</string>
+    <string name="activity_settlement">%1$s paid %2$s %3$s</string>
+    <string name="activity_settlement_subtitle">Payment settled • %1$s</string>
+    <string name="name_you">You</string>
+    <string name="name_someone">Someone</string>
+
+    <!-- Account -->
+    <string name="account_privacy_title">Protected by security rules</string>
+    <string name="account_privacy_body">Your financial ledger is protected by Firestore Security Rules. Only you, your friends, and co-members of your groups can access shared expenses. Friends can find and split with you using: %1$s</string>
+    <string name="account_sign_out">Sign out</string>
+
+    <!-- Shell dialogs -->
+    <string name="settle_context_group">Group</string>
+    <string name="settle_context_friend">Friend</string>
+    <string name="expense_deleted">Deleted \"%1$s\" (%2$s)</string>
+    <string name="expense_deleted_undo">Undo</string>
+    <string name="expense_delete_failed">Failed to delete expense: %1$s</string>
+    <string name="error_unknown">Unknown error</string>
+    <string name="add_friend_title">Add a Friend</string>
+    <string name="add_friend_body">Enter your friend\'s email address. If they already use Splitwise, they will be linked instantly. If not, they can see shared expenses as soon as they sign up.</string>
+    <string name="add_friend_email_label">Friend\'s Email *</string>
+    <string name="add_friend_email_placeholder">friend@example.com</string>
+    <string name="add_friend_name_label">Friend\'s Name (optional)</string>
+    <string name="add_friend_name_placeholder">Used if friend hasn\'t signed up yet</string>
+    <string name="add_friend_error_email_required">Please enter an email address</string>
+    <string name="add_friend_error_already_friends">%1$s is already in your friends list</string>
+    <string name="add_friend_error_self">You cannot add yourself as a friend</string>
+    <string name="add_friend_error_invalid_email">Please enter a valid email address (e.g. friend@example.com)</string>
+    <string name="add_friend_confirm">Add Friend</string>
+    <string name="add_friend_cancel">Cancel</string>
 </resources>

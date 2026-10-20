@@ -29,8 +29,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -50,9 +48,7 @@ import com.example.splitwise.theme.OwedGreen
 import com.example.splitwise.theme.OwesOrange
 import com.example.splitwise.ui.components.AvatarBadge
 import com.example.splitwise.ui.components.ExpenseItemRow
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import com.example.splitwise.ui.format.Formatters
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,18 +64,12 @@ fun FriendDetailScreen(
     onAddExpenseWithFriend: () -> Unit,
     onSettleUp: (Debt) -> Unit,
     onDeleteExpense: (Expense) -> Unit,
-    snackbarHostState: SnackbarHostState? = null,
     modifier: Modifier = Modifier
 ) {
     val memberMap = allMembers.associateBy { it.id }
     val groupMap = allGroups.associateBy { it.id }
 
     Scaffold(
-        snackbarHost = {
-            if (snackbarHostState != null) {
-                SnackbarHost(snackbarHostState)
-            }
-        },
         topBar = {
             TopAppBar(
                 title = {
@@ -142,18 +132,18 @@ fun FriendDetailScreen(
                         )
                         Spacer(modifier = Modifier.height(6.dp))
 
-                        val absBal = String.format(Locale.US, "%.2f", kotlin.math.abs(balanceWithUser))
+                        val absBal = Formatters.money(kotlin.math.abs(balanceWithUser))
 
                         if (balanceWithUser > 0.01) {
                             Text(
-                                text = "${friend.name} owes you $$absBal",
+                                text = "${friend.name} owes you $absBal",
                                 style = MaterialTheme.typography.headlineMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = OwedGreen
                             )
                         } else if (balanceWithUser < -0.01) {
                             Text(
-                                text = "You owe ${friend.name} $$absBal",
+                                text = "You owe ${friend.name} $absBal",
                                 style = MaterialTheme.typography.headlineMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = OwesOrange
@@ -258,8 +248,7 @@ fun FriendDetailScreen(
                 items(sharedSettlements, key = { it.id }) { s ->
                     val fromName = if (s.fromMemberId == currentUserId) "You" else memberMap[s.fromMemberId]?.name ?: "Someone"
                     val toName = if (s.toMemberId == currentUserId) "You" else memberMap[s.toMemberId]?.name ?: "Someone"
-                    val dateFormat = SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
-                    val dateStr = dateFormat.format(Date(s.timestamp))
+                    val dateStr = Formatters.shortDate(s.timestamp)
 
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -283,7 +272,7 @@ fun FriendDetailScreen(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "$fromName paid $toName $$" + String.format(Locale.US, "%.2f", s.amount),
+                                    text = "$fromName paid $toName ${Formatters.money(s.amount)}",
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.SemiBold
                                 )

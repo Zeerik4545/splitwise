@@ -1,0 +1,242 @@
+package com.example.splitwise.ui.main
+
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import com.example.splitwise.data.DefaultSplitwiseRepository
+import com.example.splitwise.ui.SplitwiseViewModel
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Rule
+import org.junit.Test
+
+/** UI tests for the signed-in [AppShell] on the in-memory sample repository. */
+class AppShellTest {
+
+  @get:Rule val composeTestRule = createAndroidComposeRule<ComponentActivity>()
+
+  private val repository = DefaultSplitwiseRepository()
+  private val viewModel = SplitwiseViewModel(repository)
+
+  private fun setShell() {
+    composeTestRule.setContent { AppShell(viewModel = viewModel) }
+    composeTestRule.waitForIdle()
+  }
+
+  /** Bottom-bar item (the top bar repeats the label, but it isn't clickable). */
+  private fun tab(label: String): SemanticsNodeInteraction =
+    composeTestRule.onNode(hasText(label) and hasClickAction())
+
+  private fun openTab(label: String) {
+    tab(label).performClick()
+    composeTestRule.waitForIdle()
+  }
+
+  private fun click(text: String) {
+    composeTestRule.onNodeWithText(text).performClick()
+    composeTestRule.waitForIdle()
+  }
+
+  @Test
+  fun bottomBar_switchesBetweenDestinations() {
+    setShell()
+    tab("Overview").assertIsSelected()
+    composeTestRule.onNodeWithText("Next actions").assertExists()
+
+    openTab("Groups & People")
+    tab("Groups & People").assertIsSelected()
+    composeTestRule.onNodeWithText("New group").assertExists()
+
+    openTab("Activity")
+    tab("Activity").assertIsSelected()
+    composeTestRule.onAllNodesWithContentDescription("Delete Expense")[0].assertExists()
+
+    openTab("Account")
+    tab("Account").assertIsSelected()
+    composeTestRule.onNodeWithText("Sign out").assertExists()
+  }
+
+  @Test
+  fun groupRow_opensGroupDetail_andBackReturnsToList() {
+    setShell()
+    openTab("Groups & People")
+    click("Trip to Tokyo 🇯🇵")
+    composeTestRule.onNodeWithText("Group Members").assertExists()
+    tab("Groups & People").assertIsSelected()
+
+    composeTestRule.onNodeWithContentDescription("Back").performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithText("Group Members").assertDoesNotExist()
+    composeTestRule.onNodeWithText("New group").assertExists()
+  }
+
+  @Test
+  fun personRow_opensPersonDetail() {
+    setShell()
+    openTab("Groups & People")
+    click("People")
+    click("Sarah Chen")
+
+    composeTestRule.onNodeWithText("BALANCE WITH SARAH CHEN").assertExists()
+  }
+
+  @Test
+  fun reselectingCurrentTab_popsToRoot() {
+    setShell()
+    openTab("Groups & People")
+    click("Trip to Tokyo 🇯🇵")
+    composeTestRule.onNodeWithText("Group Members").assertExists()
+
+    openTab("Groups & People")
+
+    composeTestRule.onNodeWithText("Group Members").assertDoesNotExist()
+    composeTestRule.onNodeWithText("New group").assertExists()
+  }
+
+  @Test
+  fun eachTabKeepsItsOwnBackStack() {
+    setShell()
+    openTab("Groups & People")
+    click("Trip to Tokyo 🇯🇵")
+
+    openTab("Activity")
+    openTab("Groups & People")
+
+    composeTestRule.onNodeWithText("Group Members").assertExists()
+  }
+
+  @Test
+  fun systemBack_atNonOverviewRoot_returnsToOverview() {
+    setShell()
+    openTab("Account")
+
+    composeTestRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+    composeTestRule.waitForIdle()
+
+    tab("Overview").assertIsSelected()
+    composeTestRule.onNodeWithText("Next actions").assertExists()
+  }
+
+  @Test
+  fun account_signOut_callsThrough() {
+    setShell()
+    openTab("Account")
+    composeTestRule.onNodeWithText("alex@example.com").assertExists()
+
+    click("Sign out")
+
+    assertNull(repository.currentUser.value)
+  }
+
+  @Test
+  fun stateRestoration_keepsSelectedTabAndDetail() {
+    val restorationTester = StateRestorationTester(composeTestRule)
+    restorationTester.setContent { AppShell(viewModel = viewModel) }
+    openTab("Groups & People")
+    click("Trip to Tokyo 🇯🇵")
+
+    restorationTester.emulateSavedInstanceStateRestore()
+    composeTestRule.waitForIdle()
+
+    tab("Groups & People").assertIsSelected()
+    composeTestRule.onNodeWithText("Group Members").assertExists()
+    // The restored stack still has the list underneath.
+    composeTestRule.onNodeWithContentDescription("Back").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithText("New group").assertExists()
+  }
+
+  @Test
+  fun deleteExpense_showsConfirmationDialog_andCanCancel() {
+    setShell()
+    openTab("Activity")
+
+    composeTestRule.onAllNodesWithContentDescription("Delete Expense")[0].performClick()
+    composeTestRule.waitForIdle()
+
+    // Confirmation dialog must appear (UX-04, MF-05)
+    composeTestRule.onNodeWithText("Delete Expense?").assertExists()
+    click("Cancel")
+    composeTestRule.onNodeWithText("Delete Expense?").assertDoesNotExist()
+  }
+
+  @Test
+  fun deleteExpense_confirms_showsUndoSnackbar_andRestoresOnUndo() {
+    setShell()
+    val initialCount = viewModel.uiState.value.allExpenses.size
+    openTab("Activity")
+
+    composeTestRule.onAllNodesWithContentDescription("Delete Expense")[0].performClick()
+    composeTestRule.waitForIdle()
+    click("Delete Expense")
+
+    composeTestRule.waitUntil(5_000) { viewModel.uiState.value.allExpenses.size == initialCount - 1 }
+    composeTestRule.onNodeWithText("Undo").assertExists()
+
+    click("Undo")
+
+    composeTestRule.waitUntil(5_000) { viewModel.uiState.value.allExpenses.size == initialCount }
+  }
+
+  @Test
+  fun settleUp_fromOverviewDebt_opensContextSafeSettlementDialog() {
+    setShell()
+
+    composeTestRule.onAllNodesWithText("Settle")[0].performClick()
+    composeTestRule.waitForIdle()
+
+    // Settlement dialog must appear with context-safe info (UX-05, MF-14)
+    composeTestRule.onNodeWithText("Record a Payment (Settle Up)").assertExists()
+    composeTestRule.onNodeWithText("Current Outstanding Debt").assertExists()
+    composeTestRule.onNodeWithText("Confirm Payment").assertExists()
+
+    click("Cancel")
+    composeTestRule.onNodeWithText("Record a Payment (Settle Up)").assertDoesNotExist()
+  }
+
+  @Test
+  fun addExpense_showsInlineValidation_andDismissesCleanly() {
+    setShell()
+    composeTestRule.onNodeWithContentDescription("Add expense").performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithText("Add an Expense").assertExists()
+    click("Save Expense")
+
+    // Inline field validation error must appear (UX-07)
+    composeTestRule.onNodeWithText("Please enter an expense description").assertExists()
+
+    click("Cancel")
+    composeTestRule.onNodeWithText("Add an Expense").assertDoesNotExist()
+  }
+
+  @Test
+  fun createGroup_quickAddMember_keepsLocalDraftUntilConfirmed() {
+    setShell()
+    openTab("Groups & People")
+    click("New group")
+    composeTestRule.onNodeWithText("Create a New Group").assertExists()
+
+    composeTestRule.onNodeWithText("Add new person").performTextInput("Maya Draft")
+    composeTestRule.onNodeWithContentDescription("Add Person to Draft").performClick()
+    composeTestRule.waitForIdle()
+
+    // Draft appears locally only (UX-09)
+    composeTestRule.onNodeWithText("• Maya Draft (new draft)").assertExists()
+
+    click("Cancel")
+    composeTestRule.onNodeWithText("Create a New Group").assertDoesNotExist()
+    assertEquals(0, viewModel.uiState.value.members.count { it.name == "Maya Draft" })
+  }
+}
