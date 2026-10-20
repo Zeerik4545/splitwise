@@ -1,11 +1,11 @@
 package com.example.splitwise.data.model
 
-import kotlinx.serialization.Serializable
+import com.example.splitwise.domain.money.Money
 
-@Serializable
+/** [fromMemberId] owes [toMemberId] a positive [amount]; a debt is always within one currency. */
 data class Debt(
     val fromMemberId: String,
     val toMemberId: String,
-    val amount: Double,
+    val amount: Money,
     val groupId: String? = null
 )

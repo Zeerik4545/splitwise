@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.ExpenseCategory
 import com.example.splitwise.data.model.Member
+import com.example.splitwise.domain.money.Money
 import com.example.splitwise.theme.OwedGreen
 import com.example.splitwise.theme.OwesOrange
 import com.example.splitwise.ui.format.Formatters
@@ -85,9 +86,9 @@ fun ExpenseItemRow(
 
             val payerName = if (payer?.id == currentUserId) "You" else payer?.name ?: "Someone"
             val subtitle = if (groupName != null) {
-                "$payerName paid ${Formatters.money(expense.totalAmount)} • $groupName"
+                "$payerName paid ${Formatters.money(expense.total)} • $groupName"
             } else {
-                "$payerName paid ${Formatters.money(expense.totalAmount)}"
+                "$payerName paid ${Formatters.money(expense.total)}"
             }
 
             Text(
@@ -101,15 +102,15 @@ fun ExpenseItemRow(
 
         // What you lent or borrowed
         val userSplit = expense.splits.find { it.memberId == currentUserId }
-        val userSplitAmount = userSplit?.amount ?: 0.0
+        val userSplitAmount = userSplit?.amount ?: Money.zero(expense.total.currency)
 
         Column(
             horizontalAlignment = Alignment.End
         ) {
             if (expense.paidById == currentUserId) {
                 // You paid
-                val lentAmount = expense.totalAmount - userSplitAmount
-                if (lentAmount > 0.01) {
+                val lentAmount = expense.total - userSplitAmount
+                if (lentAmount.isPositive) {
                     Text(
                         text = "you lent",
                         style = MaterialTheme.typography.labelSmall,
@@ -128,7 +129,7 @@ fun ExpenseItemRow(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-            } else if (userSplit != null && userSplit.amount > 0.01) {
+            } else if (userSplit != null && userSplit.amount.isPositive) {
                 // Someone else paid, you borrowed
                 Text(
                     text = "you borrowed",

@@ -62,7 +62,7 @@ fun OverviewScreen(
             contentPadding = FabClearance,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item { BalanceSummaryCard(summary = uiState.summary) }
+            items(uiState.summaries, key = { it.net.currency.code }) { BalanceSummaryCard(summary = it) }
 
             item { SectionHeader(stringResource(R.string.overview_next_actions)) }
             if (uiState.overallDebts.isEmpty()) {

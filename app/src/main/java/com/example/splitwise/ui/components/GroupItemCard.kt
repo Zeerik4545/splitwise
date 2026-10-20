@@ -102,7 +102,7 @@ fun GroupItemCard(
                 horizontalAlignment = Alignment.End
             ) {
                 val bal = groupUi.userBalance
-                if (bal > 0.01) {
+                if (bal.isPositive) {
                     Text(
                         text = "you are owed",
                         style = MaterialTheme.typography.labelSmall,
@@ -114,14 +114,14 @@ fun GroupItemCard(
                         fontWeight = FontWeight.Bold,
                         color = OwedGreen
                     )
-                } else if (bal < -0.01) {
+                } else if (bal.isNegative) {
                     Text(
                         text = "you owe",
                         style = MaterialTheme.typography.labelSmall,
                         color = OwesOrange
                     )
                     Text(
-                        text = Formatters.money(kotlin.math.abs(bal)),
+                        text = Formatters.money(-bal),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = OwesOrange

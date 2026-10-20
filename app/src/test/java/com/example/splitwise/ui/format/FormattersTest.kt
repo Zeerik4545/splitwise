@@ -1,5 +1,9 @@
 package com.example.splitwise.ui.format
 
+import com.example.splitwise.domain.money.Currencies
+import com.example.splitwise.domain.money.Money
+import com.example.splitwise.domain.money.MoneyParseResult
+import com.example.splitwise.domain.money.MoneyParser
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -36,50 +40,57 @@ class FormattersTest {
 
     private val thisYear get() = Calendar.getInstance().get(Calendar.YEAR)
 
+    private fun usd(minor: Long) = Money(minor, Currencies.USD)
+
     @Test
-    fun moneyCents_enUS() {
-        assertEquals("$10.50", Formatters.moneyCents(1050, Locale.US))
-        assertEquals("-$10.50", Formatters.moneyCents(-1050, Locale.US))
-        assertEquals("$0.00", Formatters.moneyCents(0, Locale.US))
-        assertEquals("$1,234,567.89", Formatters.moneyCents(123_456_789, Locale.US))
-        assertEquals("$0.01", Formatters.moneyCents(1, Locale.US))
+    fun money_usd_enUS() {
+        assertEquals("\$10.50", Formatters.money(usd(1050), Locale.US))
+        assertEquals("-\$10.50", Formatters.money(usd(-1050), Locale.US))
+        assertEquals("\$0.00", Formatters.money(usd(0), Locale.US))
+        assertEquals("\$1,234,567.89", Formatters.money(usd(123_456_789), Locale.US))
+        assertEquals("\$0.01", Formatters.money(usd(1), Locale.US))
     }
 
     @Test
-    fun moneyCents_noFloatingPointDriftOnHugeValues() {
+    fun money_noFloatingPointDriftOnHugeValues() {
         // 2^53 + 1 cents can't be represented exactly as a Double; BigDecimal keeps the last digit.
-        assertEquals("$90,071,992,547,409.93", Formatters.moneyCents(9_007_199_254_740_993L, Locale.US))
+        assertEquals("\$90,071,992,547,409.93", Formatters.money(usd(9_007_199_254_740_993L), Locale.US))
     }
 
     @Test
-    fun moneyCents_deDE() {
-        val s = Formatters.moneyCents(123_456_789, Locale.GERMANY).plainSpaces()
-        assertTrue(s, s.contains("1.234.567,89"))
-        assertTrue(s, s.contains("$"))
-        val neg = Formatters.moneyCents(-1050, Locale.GERMANY).plainSpaces()
-        assertTrue(neg, neg.contains("10,50"))
-        assertTrue(neg, neg.contains("-") || neg.contains("−"))
-    }
+    fun money_usesTheMoneysOwnCurrency() {
+        val eurDe = Formatters.money(Money(123_456_789, Currencies.EUR), Locale.GERMANY).plainSpaces()
+        assertTrue(eurDe, eurDe.contains("1.234.567,89"))
+        assertTrue(eurDe, eurDe.contains("€"))
+        assertEquals("€10.50", Formatters.money(Money(1050, Currencies.EUR), Locale.US))
+        val eurFr = Formatters.money(Money(-1050, Currencies.EUR), Locale.FRANCE).plainSpaces()
+        assertTrue(eurFr, eurFr.contains("10,50") && eurFr.contains("€"))
+        assertTrue(eurFr, eurFr.contains("-") || eurFr.contains("−"))
 
-    @Test
-    fun moneyCents_frFR() {
-        val s = Formatters.moneyCents(123_456_789, Locale.FRANCE).plainSpaces()
-        assertTrue(s, s.contains("1 234 567,89"))
-        assertTrue(s, s.contains("$"))
-        val neg = Formatters.moneyCents(-1050, Locale.FRANCE).plainSpaces()
-        assertTrue(neg, neg.contains("10,50"))
-        assertTrue(neg, neg.contains("-") || neg.contains("−"))
-    }
-
-    @Test
-    fun money_delegatesViaCents() {
-        assertEquals("$0.30", Formatters.money(0.1 + 0.2, Locale.US))
-        assertEquals("-$10.50", Formatters.money(-10.5, Locale.US))
+        val pkrUs = Formatters.money(Money(123_456, Currencies.PKR), Locale.US).plainSpaces()
+        assertTrue(pkrUs, pkrUs.contains("1,234.56"))
+        assertTrue(pkrUs, pkrUs.contains("PKR") || pkrUs.contains("Rs"))
+        assertFalse(pkrUs, pkrUs.contains("\$"))
+        // Always the currency's 2 minor digits, even in a locale whose own currency has none.
+        val pkrPk = Formatters.money(Money(900_000, Currencies.PKR), Locale("en", "PK")).plainSpaces()
+        assertTrue(pkrPk, pkrPk.contains("9,000.00"))
     }
 
     @Test
     fun usesDefaultLocale() {
-        assertEquals("$10.50", Formatters.moneyCents(1050))
+        assertEquals("\$10.50", Formatters.money(usd(1050)))
+    }
+
+    @Test
+    fun plainAmount_roundTripsThroughMoneyParser() {
+        for (locale in listOf(Locale.US, Locale.GERMANY, Locale.FRANCE, Locale("en", "IN"), Locale("ar", "SA"))) {
+            for (money in listOf(usd(1), usd(1050), usd(123_456_789), Money(900_000, Currencies.PKR), Money(5, Currencies.SAR))) {
+                val text = Formatters.plainAmount(money, locale)
+                assertEquals("$locale '$text'", MoneyParseResult.Ok(money), MoneyParser.parse(text, money.currency, locale))
+            }
+        }
+        assertEquals("1234567.89", Formatters.plainAmount(usd(123_456_789), Locale.US))
+        assertEquals("10,50", Formatters.plainAmount(usd(1050), Locale.GERMANY))
     }
 
     @Test

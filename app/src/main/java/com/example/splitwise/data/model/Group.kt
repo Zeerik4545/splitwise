@@ -1,8 +1,8 @@
 package com.example.splitwise.data.model
 
-import kotlinx.serialization.Serializable
+import com.example.splitwise.domain.money.Currencies
+import com.example.splitwise.domain.money.CurrencyCode
 
-@Serializable
 enum class GroupCategory(val displayName: String) {
     TRIP("Trip"),
     HOME("Apartment / Home"),
@@ -10,11 +10,12 @@ enum class GroupCategory(val displayName: String) {
     OTHER("Other")
 }
 
-@Serializable
+/** [id] is client-generated (idempotency key). [currency] is fixed at creation; [createdBy] is set by the repository. */
 data class Group(
     val id: String,
     val name: String,
     val category: GroupCategory = GroupCategory.OTHER,
+    val currency: CurrencyCode = Currencies.default,
     val memberIds: List<String>,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdBy: String = ""
 )

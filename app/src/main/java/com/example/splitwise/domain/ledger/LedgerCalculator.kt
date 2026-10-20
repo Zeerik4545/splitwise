@@ -3,154 +3,100 @@ package com.example.splitwise.domain.ledger
 import com.example.splitwise.data.model.Debt
 import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.Settlement
-import com.example.splitwise.domain.financial.CurrencyUtils
+import com.example.splitwise.domain.money.CurrencyCode
+import com.example.splitwise.domain.money.Money
 import kotlin.math.min
 
 /**
- * Pure ledger calculations powered by integer minor-unit (cents) arithmetic
- * to guarantee zero penny loss and deterministic zero-sum ledger invariants.
+ * Net balances per currency: currency → memberId → net amount. Positive = the member is owed
+ * money (creditor), negative = the member owes (debtor). Currencies are never combined.
+ */
+typealias Balances = Map<CurrencyCode, Map<String, Money>>
+
+/**
+ * Pure ledger math on [Money]. Every currency is its own closed ledger that sums to zero; amounts
+ * of different currencies are never added, netted or simplified against each other ([Money]
+ * throws on a mismatch, e.g. an expense whose splits aren't in the total's currency).
+ * Results are ordered by currency code, so they are deterministic.
  */
 class LedgerCalculator {
 
-    /**
-     * Calculates net balances for the specified members in decimal currency.
-     * Positive value indicates the member is owed money (creditor).
-     * Negative value indicates the member owes money (debtor).
-     */
-    fun calculateBalances(
-        memberIds: Collection<String>,
-        expenses: List<Expense>,
-        settlements: List<Settlement>,
-        groupId: String? = null
-    ): Map<String, Double> {
-        val balancesCents = calculateBalancesInCents(memberIds, expenses, settlements, groupId)
-        return balancesCents.mapValues { (_, cents) -> CurrencyUtils.toDecimal(cents) }
+    fun balances(expenses: List<Expense>, settlements: List<Settlement>): Balances {
+        val out = mutableMapOf<CurrencyCode, MutableMap<String, Money>>()
+        fun add(memberId: String, amount: Money) {
+            val ledger = out.getOrPut(amount.currency) { linkedMapOf() }
+            ledger[memberId] = ledger[memberId]?.plus(amount) ?: amount
+        }
+        for (e in expenses) {
+            add(e.paidById, e.total)
+            for (s in e.splits) add(s.memberId, Money.zero(e.total.currency) - s.amount)
+        }
+        for (s in settlements) {
+            add(s.fromMemberId, s.amount)
+            add(s.toMemberId, -s.amount)
+        }
+        return out.toSortedMap(compareBy { it.code })
     }
 
     /**
-     * Calculates net balances strictly in minor-unit integer cents (Long).
+     * Greedy debt simplification, per currency: largest debtor pays largest creditor (ties by
+     * memberId) until everyone in that currency is settled. Debts carry [groupId].
      */
-    fun calculateBalancesInCents(
-        memberIds: Collection<String>,
-        expenses: List<Expense>,
-        settlements: List<Settlement>,
-        groupId: String? = null
-    ): Map<String, Long> {
-        val balances = linkedMapOf<String, Long>()
-        memberIds.distinct().forEach { balances[it] = 0L }
+    fun simplifiedDebts(expenses: List<Expense>, settlements: List<Settlement>, groupId: String? = null): List<Debt> =
+        balances(expenses, settlements).flatMap { (currency, ledger) -> simplify(currency, ledger, groupId) }
 
-        expenses.asSequence()
-            .filter { groupId == null || it.groupId == groupId }
-            .forEach { expense ->
-                val paidCents = CurrencyUtils.toCents(expense.totalAmount)
-                balances[expense.paidById] = balances.getOrDefault(expense.paidById, 0L) + paidCents
-                expense.splits.forEach { split ->
-                    val splitCents = CurrencyUtils.toCents(split.amount)
-                    balances[split.memberId] = balances.getOrDefault(split.memberId, 0L) - splitCents
-                }
-            }
-
-        settlements.asSequence()
-            .filter { groupId == null || it.groupId == groupId }
-            .forEach { settlement ->
-                val settleCents = CurrencyUtils.toCents(settlement.amount)
-                balances[settlement.fromMemberId] =
-                    balances.getOrDefault(settlement.fromMemberId, 0L) + settleCents
-                balances[settlement.toMemberId] =
-                    balances.getOrDefault(settlement.toMemberId, 0L) - settleCents
-            }
-
-        return balances
-    }
-
-    /**
-     * Simplifies debts among the group participants using exact minor-unit integer cents.
-     */
-    fun calculateSimplifiedDebts(
-        memberIds: Collection<String>,
-        expenses: List<Expense>,
-        settlements: List<Settlement>,
-        groupId: String? = null
-    ): List<Debt> {
-        data class BalanceItem(val memberId: String, var amountCents: Long)
-
-        val balancesCents = calculateBalancesInCents(memberIds, expenses, settlements, groupId)
-        val debtors = balancesCents
-            .filterValues { it < 0L }
-            .map { BalanceItem(it.key, -it.value) }
-            .sortedWith(compareByDescending<BalanceItem> { it.amountCents }.thenBy { it.memberId })
-            .toMutableList()
-        val creditors = balancesCents
-            .filterValues { it > 0L }
-            .map { BalanceItem(it.key, it.value) }
-            .sortedWith(compareByDescending<BalanceItem> { it.amountCents }.thenBy { it.memberId })
-            .toMutableList()
+    private fun simplify(currency: CurrencyCode, ledger: Map<String, Money>, groupId: String?): List<Debt> {
+        class Item(val memberId: String, var minor: Long)
+        val order = compareByDescending<Item> { it.minor }.thenBy { it.memberId }
+        val debtors = ledger.filterValues { it.isNegative }.map { Item(it.key, -it.value.minorUnits) }.sortedWith(order)
+        val creditors = ledger.filterValues { it.isPositive }.map { Item(it.key, it.value.minorUnits) }.sortedWith(order)
 
         val debts = mutableListOf<Debt>()
-        var debtorIndex = 0
-        var creditorIndex = 0
-
-        while (debtorIndex < debtors.size && creditorIndex < creditors.size) {
-            val debtor = debtors[debtorIndex]
-            val creditor = creditors[creditorIndex]
-            val amountCents = min(debtor.amountCents, creditor.amountCents)
-
-            if (amountCents > 0L) {
-                debts += Debt(
-                    fromMemberId = debtor.memberId,
-                    toMemberId = creditor.memberId,
-                    amount = CurrencyUtils.toDecimal(amountCents),
-                    groupId = groupId
-                )
-            }
-
-            debtor.amountCents -= amountCents
-            creditor.amountCents -= amountCents
-            if (debtor.amountCents <= 0L) debtorIndex++
-            if (creditor.amountCents <= 0L) creditorIndex++
+        var d = 0
+        var c = 0
+        while (d < debtors.size && c < creditors.size) {
+            val debtor = debtors[d]
+            val creditor = creditors[c]
+            val amount = min(debtor.minor, creditor.minor)
+            if (amount > 0L) debts += Debt(debtor.memberId, creditor.memberId, Money(amount, currency), groupId)
+            debtor.minor -= amount
+            creditor.minor -= amount
+            if (debtor.minor == 0L) d++
+            if (creditor.minor == 0L) c++
         }
-
         return debts
     }
 
     /**
-     * Calculates the direct 1-on-1 balance between current user and a friend,
-     * ignoring group expenses.
+     * Direct (non-group) balance between [currentUserId] and [friendId], one non-zero [Money] per
+     * currency, ordered by currency code. Positive = the friend owes the current user.
      */
-    fun calculateDirectBalance(
+    fun directBalance(
         currentUserId: String,
         friendId: String,
         expenses: List<Expense>,
         settlements: List<Settlement>
-    ): Double {
-        var balanceCents = 0L
-
-        expenses.asSequence()
-            .filter { it.groupId.isNullOrEmpty() }
-            .forEach { expense ->
-                val userSplit = expense.splits.firstOrNull { it.memberId == currentUserId }
-                val friendSplit = expense.splits.firstOrNull { it.memberId == friendId }
-                val userShareCents = if (userSplit != null) CurrencyUtils.toCents(userSplit.amount) else 0L
-                val friendShareCents = if (friendSplit != null) CurrencyUtils.toCents(friendSplit.amount) else 0L
-
-                when (expense.paidById) {
-                    currentUserId -> balanceCents += friendShareCents
-                    friendId -> balanceCents -= userShareCents
-                }
+    ): List<Money> {
+        val out = mutableMapOf<CurrencyCode, Money>()
+        fun add(amount: Money) {
+            out[amount.currency] = out[amount.currency]?.plus(amount) ?: amount
+        }
+        for (e in expenses) {
+            if (!e.groupId.isNullOrEmpty()) continue
+            val zero = Money.zero(e.total.currency)
+            val share = { id: String -> e.splits.firstOrNull { it.memberId == id }?.amount ?: zero }
+            when (e.paidById) {
+                currentUserId -> add(share(friendId))
+                friendId -> add(-share(currentUserId))
             }
-
-        settlements.asSequence()
-            .filter { it.groupId.isNullOrEmpty() }
-            .forEach { settlement ->
-                val settleCents = CurrencyUtils.toCents(settlement.amount)
-                when {
-                    settlement.fromMemberId == friendId && settlement.toMemberId == currentUserId ->
-                        balanceCents -= settleCents
-                    settlement.fromMemberId == currentUserId && settlement.toMemberId == friendId ->
-                        balanceCents += settleCents
-                }
+        }
+        for (s in settlements) {
+            if (!s.groupId.isNullOrEmpty()) continue
+            when {
+                s.fromMemberId == friendId && s.toMemberId == currentUserId -> add(-s.amount)
+                s.fromMemberId == currentUserId && s.toMemberId == friendId -> add(s.amount)
             }
-
-        return CurrencyUtils.toDecimal(balanceCents)
+        }
+        return out.values.filterNot { it.isZero }.sortedBy { it.currency.code }
     }
 }

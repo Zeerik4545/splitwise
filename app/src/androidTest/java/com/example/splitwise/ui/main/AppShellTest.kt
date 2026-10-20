@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -13,10 +14,14 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import com.example.splitwise.data.DefaultSplitwiseRepository
+import com.example.splitwise.domain.money.Currencies
+import com.example.splitwise.domain.money.Money
 import com.example.splitwise.ui.SplitwiseViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -239,4 +244,56 @@ class AppShellTest {
     composeTestRule.onNodeWithText("Create a New Group").assertDoesNotExist()
     assertEquals(0, viewModel.uiState.value.members.count { it.name == "Maya Draft" })
   }
+
+  @Test
+  fun overview_showsOneBalanceCardPerCurrency() {
+    setShell()
+    composeTestRule.onNodeWithText("PKR BALANCE").assertExists()
+    composeTestRule.onNodeWithText("USD BALANCE").assertExists()
+  }
+
+  @Test
+  fun addExpense_inPkrGroup_usesGroupCurrency_andSplitsExactly() {
+    setShell()
+    openTab("Groups & People")
+    click("Lahore Visit 🇵🇰")
+    click("Add Expense")
+
+    composeTestRule.onNodeWithText("Amount (PKR) *").assertExists()
+    composeTestRule.onNodeWithText("Description *").performTextInput("Chai")
+    composeTestRule.onNodeWithText("Amount (PKR) *").performTextInput("1001")
+    click("Save Expense")
+
+    composeTestRule.waitUntil(5_000) { repository.expenses.value.any { it.title == "Chai" } }
+    val chai = repository.expenses.value.first { it.title == "Chai" }
+    assertEquals(Money(100_100, Currencies.PKR), chai.total)
+    assertEquals(listOf(Money(50_050, Currencies.PKR), Money(50_050, Currencies.PKR)), chai.splits.map { it.amount })
+  }
+
+  @Test
+  fun addExpense_invalidAmount_showsFieldError() {
+    setShell()
+    composeTestRule.onNodeWithContentDescription("Add expense").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithText("Description *").performTextInput("Lunch")
+    composeTestRule.onNode(hasText("Amount (", substring = true) and hasSetTextAction()).performTextInput("12.345")
+    click("Save Expense")
+
+    composeTestRule.onNodeWithText("Use at most 2 decimal places").assertExists()
+  }
+
+  @Test
+  fun settleUp_blocksOverpayment() {
+    setShell()
+    composeTestRule.onAllNodesWithText("Settle")[0].performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNode(hasText("Payment Amount", substring = true) and hasSetTextAction())
+      .performTextReplacement("99999")
+    click("Confirm Payment")
+
+    composeTestRule.onNodeWithText("more than the outstanding debt", substring = true).assertExists()
+    assertTrue(repository.settlements.value.isEmpty())
+  }
 }
+

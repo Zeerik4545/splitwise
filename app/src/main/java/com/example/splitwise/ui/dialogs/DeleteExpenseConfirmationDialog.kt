@@ -104,7 +104,7 @@ fun DeleteExpenseConfirmationDialog(
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
-                                text = Formatters.money(expense.totalAmount),
+                                text = Formatters.money(expense.total),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.error

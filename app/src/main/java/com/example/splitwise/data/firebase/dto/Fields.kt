@@ -2,9 +2,11 @@ package com.example.splitwise.data.firebase.dto
 
 import android.util.Log
 import com.example.splitwise.data.firebase.LOG_TAG
+import com.example.splitwise.domain.money.Currencies
+import com.example.splitwise.domain.money.CurrencyCode
 import com.google.firebase.firestore.DocumentSnapshot
 
-// Typed reads over a document's field map, matching DocumentSnapshot.getString/getLong/getDouble:
+// Typed reads over a document's field map, matching DocumentSnapshot.getString/getLong:
 // null when the field is absent, an exception when it holds the wrong type (the mappers turn that
 // into "malformed document").
 
@@ -17,16 +19,46 @@ internal fun Map<String, Any?>.string(key: String): String? = field<String>(key)
 
 internal fun Map<String, Any?>.long(key: String): Long? = field<Number>(key)?.toLong()
 
-internal fun Map<String, Any?>.double(key: String): Double? = field<Number>(key)?.toDouble()
-
 @Suppress("UNCHECKED_CAST")
 internal fun Map<String, Any?>.stringList(key: String): List<String> = (this[key] as? List<String>) ?: emptyList()
 
-/** Runs a DTO's `fromMap` on [this] document; a malformed document is logged by ID and skipped. */
+/** A required string; throws when absent or not a string. */
+internal fun Map<String, Any?>.requireString(key: String): String =
+    string(key) ?: throw IllegalArgumentException("Field '$key' is missing")
+
+/** A required integer (Firestore int64). Floating-point values, even 10.0, are rejected. */
+internal fun Map<String, Any?>.requireInt(key: String): Long = when (val v = this[key]) {
+    is Long -> v
+    is Int -> v.toLong()
+    null -> throw IllegalArgumentException("Field '$key' is missing")
+    else -> throw IllegalArgumentException("Field '$key' is not an integer")
+}
+
+/** A required, supported ISO 4217 currency code. */
+internal fun Map<String, Any?>.requireCurrency(key: String): CurrencyCode {
+    val code = requireString(key)
+    return Currencies.fromCode(code) ?: throw IllegalArgumentException("Unsupported currency '$code'")
+}
+
+internal const val SCHEMA_VERSION = "schemaVersion"
+internal const val CURRENT_SCHEMA_VERSION = 2L
+
+/** v2 documents carry the integer `schemaVersion: 2`; anything else is legacy and ignored. */
+internal fun Map<String, Any?>.isSchemaV2(): Boolean = when (val v = this[SCHEMA_VERSION]) {
+    is Long -> v == CURRENT_SCHEMA_VERSION
+    is Int -> v.toLong() == CURRENT_SCHEMA_VERSION
+    else -> false
+}
+
+/** Runs a DTO's `fromMap` on [this] document; a legacy or malformed document is logged by ID and skipped. */
 internal inline fun <T> DocumentSnapshot.mapOrSkip(
     collection: String,
     fromMap: (id: String, data: Map<String, Any?>) -> T?
-): T? = fromMap(id, data.orEmpty()) ?: run {
-    Log.w(LOG_TAG, "Skipping malformed $collection document $id")
-    null
+): T? {
+    val fields = data.orEmpty()
+    return fromMap(id, fields) ?: run {
+        val kind = if (collection == UserDto.COLLECTION || fields.isSchemaV2()) "malformed" else "legacy (pre-v2)"
+        Log.w(LOG_TAG, "Skipping $kind $collection document $id")
+        null
+    }
 }

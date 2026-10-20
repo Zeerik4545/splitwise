@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.splitwise.R
 import com.example.splitwise.data.AddFriendResult
+import com.example.splitwise.data.newId
 import com.example.splitwise.data.model.Debt
 import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.Member
@@ -78,15 +79,13 @@ fun ShellDialogHost(
             preselectedGroupId = dialog.groupId,
             preselectedFriendId = dialog.friendId,
             onDismiss = onDismiss,
-            onConfirm = { title, amount, paidById, splits, category, groupId, notes ->
-                viewModel.addExpense(title, amount, paidById, splits, category, groupId, notes)
-            },
+            onConfirm = viewModel::addExpense,
         )
         ShellDialog.CreateGroup -> CreateGroupDialog(
             availableMembers = uiState.members,
             currentUserId = currentUser.id,
             onDismiss = onDismiss,
-            onConfirm = { name, category, memberIds -> viewModel.addGroup(name, category, memberIds) },
+            onConfirm = viewModel::addGroup,
             onAddNewMember = { name -> viewModel.addMember(name) },
         )
         is ShellDialog.SettleUp -> {
@@ -104,11 +103,10 @@ fun ShellDialogHost(
                 }
                 dialog.friendId != null -> {
                     val friend = uiState.members.find { it.id == dialog.friendId }
-                    val friendBal = viewModel.getFriendBalance(dialog.friendId)
-                    val friendDebt = when {
-                        friendBal < -0.01 -> listOf(Debt(fromMemberId = currentUser.id, toMemberId = dialog.friendId, amount = -friendBal))
-                        friendBal > 0.01 -> listOf(Debt(fromMemberId = dialog.friendId, toMemberId = currentUser.id, amount = friendBal))
-                        else -> emptyList()
+                    // One debt per currency the two of them have a direct balance in.
+                    val friendDebt = viewModel.getFriendBalance(dialog.friendId).map { bal ->
+                        if (bal.isNegative) Debt(fromMemberId = currentUser.id, toMemberId = dialog.friendId, amount = -bal)
+                        else Debt(fromMemberId = dialog.friendId, toMemberId = currentUser.id, amount = bal)
                     }
                     Triple(listOfNotNull(currentUser, friend), friend?.name ?: friendFallback, friendDebt)
                 }
@@ -125,7 +123,7 @@ fun ShellDialogHost(
                 contextName = contextName,
                 debts = contextDebts,
                 onDismiss = onDismiss,
-                onConfirm = { fromId, toId, amount -> viewModel.settleUp(fromId, toId, amount, dialog.groupId) },
+                onConfirm = { viewModel.settleUp(it.copy(groupId = dialog.groupId)) },
             )
         }
         is ShellDialog.DeleteExpense -> {
@@ -149,20 +147,13 @@ fun ShellDialogHost(
 
                         if (result.isSuccess) {
                             val snackResult = snackbarHostState.showSnackbar(
-                                message = resources.getString(R.string.expense_deleted, toDelete.title, Formatters.money(toDelete.totalAmount)),
+                                message = resources.getString(R.string.expense_deleted, toDelete.title, Formatters.money(toDelete.total)),
                                 actionLabel = resources.getString(R.string.expense_deleted_undo),
                                 duration = SnackbarDuration.Short,
                             )
                             if (snackResult == SnackbarResult.ActionPerformed) {
-                                viewModel.addExpense(
-                                    title = toDelete.title,
-                                    amount = toDelete.totalAmount,
-                                    paidById = toDelete.paidById,
-                                    splits = toDelete.splits,
-                                    category = toDelete.category,
-                                    groupId = toDelete.groupId,
-                                    notes = toDelete.notes,
-                                )
+                                // Same fields (incl. the user-selected date) under a fresh id.
+                                viewModel.addExpense(toDelete.copy(id = newId()))
                             }
                         } else {
                             val reason = result.exceptionOrNull()?.message ?: resources.getString(R.string.error_unknown)

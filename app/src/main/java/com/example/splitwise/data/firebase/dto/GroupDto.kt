@@ -2,9 +2,11 @@ package com.example.splitwise.data.firebase.dto
 
 import com.example.splitwise.data.model.Group
 import com.example.splitwise.data.model.GroupCategory
+import com.example.splitwise.domain.ledger.LedgerValidation
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
 
-/** `groups/{groupId}` (schema v1) <-> [Group]. */
+/** `groups/{groupId}` (schema v2, docs/FIRESTORE_SCHEMA.md) <-> [Group]. */
 internal object GroupDto {
     const val COLLECTION = "groups"
     const val MEMBER_IDS = "memberIds"
@@ -12,31 +14,39 @@ internal object GroupDto {
     private const val ID = "id"
     private const val NAME = "name"
     private const val CATEGORY = "category"
+    private const val CURRENCY = "currency"
+    private const val CREATED_BY = "createdBy"
     private const val CREATED_AT = "createdAt"
 
     fun fromSnapshot(doc: DocumentSnapshot): Group? = doc.mapOrSkip(COLLECTION, ::fromMap)
 
-    /** Null when `name` is missing or a field has the wrong type. Unknown categories become OTHER. */
+    /** Null for legacy (non-v2) or malformed documents. Unknown categories become OTHER. */
     fun fromMap(docId: String, data: Map<String, Any?>): Group? = try {
-        val id = data.string(ID) ?: docId
-        val name = data.string(NAME)
-        if (name == null) null else Group(
-            id = id,
-            name = name,
+        if (!data.isSchemaV2()) null else Group(
+            id = data.requireString(ID),
+            name = data.requireString(NAME),
             category = enumOr(data.string(CATEGORY), GroupCategory.OTHER),
+            currency = data.requireCurrency(CURRENCY),
             memberIds = data.stringList(MEMBER_IDS),
-            createdAt = data.long(CREATED_AT) ?: System.currentTimeMillis()
-        )
+            createdBy = data.requireString(CREATED_BY)
+        ).also {
+            require(it.id == docId) { "id != document ID" }
+            LedgerValidation.requireValid(it, it.createdBy)
+        }
     } catch (e: Exception) {
         null
     }
 
+    /** The create payload: `createdAt` is the server time, so this is only ever written once. */
     fun toMap(group: Group): Map<String, Any?> = mapOf(
         ID to group.id,
         NAME to group.name,
         CATEGORY to group.category.name,
+        CURRENCY to group.currency.code,
         MEMBER_IDS to group.memberIds,
-        CREATED_AT to group.createdAt
+        CREATED_BY to group.createdBy,
+        CREATED_AT to FieldValue.serverTimestamp(),
+        SCHEMA_VERSION to CURRENT_SCHEMA_VERSION
     )
 }
 

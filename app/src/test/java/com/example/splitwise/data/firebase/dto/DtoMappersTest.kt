@@ -7,6 +7,9 @@ import com.example.splitwise.data.model.GroupCategory
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.model.Settlement
 import com.example.splitwise.data.model.Split
+import com.example.splitwise.domain.money.Currencies
+import com.example.splitwise.domain.money.Money
+import com.google.firebase.firestore.FieldValue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -57,24 +60,65 @@ class DtoMappersTest {
         UserDto.mergeProfile(member, mapOf("name" to 1L))
     }
 
+    // --- schema v2 ---
+
+    private val usd = { minor: Long -> Money(minor, Currencies.USD) }
+
+    @Test
+    fun v2WritesExactSchemaFieldsWithIntegerMoneyAndServerTimestamp() {
+        assertEquals(
+            setOf("id", "name", "category", "currency", "memberIds", "createdBy", "createdAt", "schemaVersion"),
+            GroupDto.toMap(group).keys
+        )
+        val e = ExpenseDto.toMap(expense)
+        assertEquals(
+            setOf(
+                "id", "groupId", "title", "currency", "totalMinor", "paidById", "splits", "participantIds",
+                "category", "timestamp", "notes", "createdBy", "createdAt", "schemaVersion"
+            ),
+            e.keys
+        )
+        assertEquals(3_001L, e["totalMinor"])
+        assertEquals("EUR", e["currency"])
+        assertEquals(listOf(mapOf("memberId" to "u1", "amountMinor" to 1_501L), mapOf("memberId" to "u2", "amountMinor" to 1_500L)), e["splits"])
+        assertEquals(2L, e["schemaVersion"])
+        assertEquals(FieldValue.serverTimestamp(), e["createdAt"])
+        assertEquals(
+            setOf(
+                "id", "groupId", "currency", "amountMinor", "fromMemberId", "toMemberId", "participantIds",
+                "timestamp", "createdBy", "createdAt", "schemaVersion"
+            ),
+            SettlementDto.toMap(settlement).keys
+        )
+    }
+
     // --- groups ---
+
+    private val group = Group(id = "g1", name = "Trip", category = GroupCategory.TRIP, currency = Currencies.PKR, memberIds = listOf("u1", "u2"), createdBy = "u1")
 
     @Test
     fun groupRoundTrip() {
-        val group = Group(id = "g1", name = "Trip", category = GroupCategory.TRIP, memberIds = listOf("u1", "u2"), createdAt = 5L)
         assertEquals(group, GroupDto.fromMap("g1", GroupDto.toMap(group)))
     }
 
     @Test
     fun groupUnknownCategoryBecomesOther() {
-        val group = GroupDto.fromMap("g1", mapOf("name" to "G", "category" to "PARTY", "createdAt" to 1L))
-        assertEquals(GroupCategory.OTHER, group?.category)
+        val map = GroupDto.toMap(group) + ("category" to "PARTY")
+        assertEquals(GroupCategory.OTHER, GroupDto.fromMap("g1", map)?.category)
     }
 
     @Test
-    fun malformedGroupIsNull() {
-        assertNull(GroupDto.fromMap("g1", mapOf("category" to "TRIP")))
-        assertNull(GroupDto.fromMap("g1", mapOf("name" to "G", "createdAt" to "yesterday")))
+    fun legacyOrMalformedGroupIsNull() {
+        val valid = GroupDto.toMap(group)
+        assertNull("v1: no schemaVersion", GroupDto.fromMap("g1", mapOf("id" to "g1", "name" to "G", "memberIds" to listOf("u1"))))
+        assertNull(GroupDto.fromMap("g1", valid + ("schemaVersion" to 1L)))
+        assertNull(GroupDto.fromMap("g1", valid + ("schemaVersion" to 2.0)))
+        assertNull(GroupDto.fromMap("g1", valid - "name"))
+        assertNull(GroupDto.fromMap("g1", valid + ("currency" to "JPY")))
+        assertNull(GroupDto.fromMap("g1", valid - "currency"))
+        assertNull(GroupDto.fromMap("g1", valid - "createdBy"))
+        assertNull("creator must be a member", GroupDto.fromMap("g1", valid + ("createdBy" to "u9")))
+        assertNull("id must match the document", GroupDto.fromMap("other", valid))
     }
 
     // --- expenses ---
@@ -83,12 +127,13 @@ class DtoMappersTest {
         id = "e1",
         groupId = "g1",
         title = "Dinner",
-        totalAmount = 30.0,
+        total = Money(3_001, Currencies.EUR),
         paidById = "u1",
-        splits = listOf(Split("u1", 15.0), Split("u2", 15.0)),
+        splits = listOf(Split("u1", Money(1_501, Currencies.EUR)), Split("u2", Money(1_500, Currencies.EUR))),
         category = ExpenseCategory.FOOD_AND_DRINKS,
         timestamp = 9L,
-        notes = "n"
+        notes = "n",
+        createdBy = "u1"
     )
 
     @Test
@@ -98,47 +143,66 @@ class DtoMappersTest {
 
     @Test
     fun expenseWritesParticipantsAndBlankGroupForDirect() {
-        val map = ExpenseDto.toMap(expense.copy(groupId = null, paidById = "u3"))
-        assertEquals(listOf("u1", "u2", "u3"), map["participantIds"])
+        val direct = expense.copy(groupId = null, paidById = "u3", createdBy = "u3")
+        val map = ExpenseDto.toMap(direct)
+        assertEquals(listOf("u3", "u1", "u2"), map["participantIds"])
         assertEquals("", map["groupId"])
-        // v1 quirk kept: a direct expense reads back with groupId "" rather than null.
-        assertEquals("", ExpenseDto.fromMap("e1", map)?.groupId)
+        assertEquals(direct, ExpenseDto.fromMap("e1", map))
     }
 
     @Test
-    fun expenseNumbersAcceptAnyNumericType() {
-        val map = ExpenseDto.toMap(expense).toMutableMap()
-        map["totalAmount"] = 30L
-        map["splits"] = listOf(mapOf("memberId" to "u1", "amount" to 30L), mapOf("amount" to 1.0))
-        val read = ExpenseDto.fromMap("e1", map)
-        assertEquals(30.0, read!!.totalAmount, 0.0)
-        assertEquals(listOf(Split("u1", 30.0)), read.splits) // split without memberId dropped
-    }
-
-    @Test
-    fun malformedExpenseIsNull() {
+    fun legacyOrMalformedExpenseIsNull() {
         val valid = ExpenseDto.toMap(expense)
+        val v1 = mapOf(
+            "id" to "e1", "groupId" to "", "title" to "Dinner", "totalAmount" to 30.0, "paidById" to "u1",
+            "splits" to listOf(mapOf("memberId" to "u1", "amount" to 30.0)), "participantIds" to listOf("u1"),
+            "category" to "OTHER", "timestamp" to 1L, "notes" to ""
+        )
+        assertNull("v1 document", ExpenseDto.fromMap("e1", v1))
+        assertNull(ExpenseDto.fromMap("e1", valid - "schemaVersion"))
         assertNull(ExpenseDto.fromMap("e1", valid - "title"))
         assertNull(ExpenseDto.fromMap("e1", valid - "paidById"))
-        assertNull(ExpenseDto.fromMap("e1", valid + ("totalAmount" to "30")))
-        assertNull(ExpenseDto.fromMap("e1", valid + ("splits" to listOf("not a map"))))
+        assertNull("unsupported currency", ExpenseDto.fromMap("e1", valid + ("currency" to "JPY")))
+        assertNull("float total", ExpenseDto.fromMap("e1", valid + ("totalMinor" to 3_001.0)))
+        assertNull("string total", ExpenseDto.fromMap("e1", valid + ("totalMinor" to "3001")))
+        assertNull(
+            "float split",
+            ExpenseDto.fromMap("e1", valid + ("splits" to listOf(mapOf("memberId" to "u1", "amountMinor" to 3_001.0))))
+        )
+        assertNull(
+            "splits don't sum to total",
+            ExpenseDto.fromMap("e1", valid + ("splits" to listOf(mapOf("memberId" to "u1", "amountMinor" to 3_000L))))
+        )
+        assertNull("split not a map", ExpenseDto.fromMap("e1", valid + ("splits" to listOf("not a map"))))
+        assertNull("creator not a participant", ExpenseDto.fromMap("e1", valid + ("createdBy" to "u9")))
+        assertNull(ExpenseDto.fromMap("e1", valid - "createdBy"))
+        assertNull(ExpenseDto.fromMap("other", valid))
     }
 
     // --- settlements ---
 
-    private val settlement = Settlement(id = "s1", groupId = "g1", fromMemberId = "u1", toMemberId = "u2", amount = 12.5, timestamp = 3L)
+    private val settlement = Settlement(id = "s1", groupId = null, fromMemberId = "u1", toMemberId = "u2", amount = usd(1_250), timestamp = 3L, createdBy = "u2")
 
     @Test
     fun settlementRoundTrip() {
         assertEquals(settlement, SettlementDto.fromMap("s1", SettlementDto.toMap(settlement)))
         assertEquals(listOf("u1", "u2"), SettlementDto.toMap(settlement)["participantIds"])
+        assertEquals("", SettlementDto.toMap(settlement)["groupId"])
+        assertEquals(1_250L, SettlementDto.toMap(settlement)["amountMinor"])
     }
 
     @Test
-    fun malformedSettlementIsNull() {
+    fun legacyOrMalformedSettlementIsNull() {
         val valid = SettlementDto.toMap(settlement)
+        val v1 = mapOf("id" to "s1", "groupId" to "", "fromMemberId" to "u1", "toMemberId" to "u2", "amount" to 12.5, "timestamp" to 3L)
+        assertNull("v1 document", SettlementDto.fromMap("s1", v1))
         assertNull(SettlementDto.fromMap("s1", valid - "fromMemberId"))
         assertNull(SettlementDto.fromMap("s1", valid - "toMemberId"))
         assertNull(SettlementDto.fromMap("s1", valid + ("timestamp" to "today")))
+        assertNull(SettlementDto.fromMap("s1", valid + ("amountMinor" to 12.5)))
+        assertNull(SettlementDto.fromMap("s1", valid + ("amountMinor" to 0L)))
+        assertNull(SettlementDto.fromMap("s1", valid + ("currency" to "XYZ")))
+        assertNull(SettlementDto.fromMap("s1", valid + ("toMemberId" to "u1")))
+        assertNull(SettlementDto.fromMap("s1", valid + ("createdBy" to "u9")))
     }
 }

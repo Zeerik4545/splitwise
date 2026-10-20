@@ -39,7 +39,7 @@ Four promises drive every decision:
 | Money | Integer minor units plus ISO 4217 currency. Never binary floating point. |
 | Group currency | Chosen at creation; locked after the first financial event. |
 | Mixed currency | Separate balances per currency; never summed or converted silently. |
-| Rounding | Leftover minor units go to participants in stable order (already implemented in `CurrencyUtils.splitEqually`). Shown before save. |
+| Rounding | Leftover minor units go to participants in stable order (`SplitEngine`: one each to the lowest memberIds). Shown before save. |
 | Overpayment | Blocked in settle-up. |
 | Expense edits | The creator (later: also group admin) may correct. Each revision keeps actor, reason and timestamp. |
 | Deletion | Soft delete, 30-second undo, audit event retained. |
@@ -96,7 +96,7 @@ Verified on the `Medium_Phone` emulator and in unit tests (former audit mileston
 |---|---|---|
 | Real Firebase email/password auth, password toggle, typed auth errors, mock bypasses removed | `AuthScreenTest` 7/7 | No Google sign-in, email verification, reset or launch/session screen yet |
 | Firestore rules with participant isolation; scoped `whereArrayContains` queries | `FirestoreSecurityRulesTest` 5/5 (emulator) | Rules key on `participantIds` / `memberIds` only; no roles yet |
-| Integer-cent split math, zero-sum `LedgerCalculator` | `CurrencyUtilsTest`, `LedgerCalculatorTest` | Model fields are still `Double`; no currency field; no `Money` type |
+| `Money` end to end, per-currency zero-sum `LedgerCalculator`, Firestore schema v2 | `LedgerCalculatorTest`, `DtoMappersTest`, `FirestoreLedgerWritesTest` (emulator) | Split method isn't stored; composer only offers equal / full-amount splits |
 | Suspend `Result<T>` writes, in-flight spinners, dialogs stay open on failure | `SplitwiseRepositoryTest`, `MainScreenViewModelTest` | No idempotency keys, no transactions, no offline/pending state |
 | Delete confirmation + Undo snackbar | `MainScreenTest` | Hard delete, and Undo re-creates the expense with a new ID and timestamp |
 | Context-scoped settle-up with balance preview and overpayment warning | `MainScreenTest` | Warns but doesn't block; dialog rather than composer + review |
@@ -153,6 +153,8 @@ Status (2026-10-20, branch `m2-shell`): **done.**
 - Strings in resources from day one; one locale-aware money/date formatter.
 
 ### M3: Ledger foundation
+
+Status (2026-10-20, branch `m3-ledger`): **Money migration done.** Models, ledger, DTOs (schema v2), repositories, ViewModel and UI use `Money`; no `Double` in money paths. Balances, debts and Overview cards are per currency. Creates take a client id and are idempotent (write; on a rules denial, an existing doc means the earlier attempt succeeded: a transactional read can't be used because the rules deny `get` on a missing doc). Still open below: roles / soft-delete rules.
 
 - A `Money(minorUnits: Long, currency)` domain type that replaces every `Double`.
 - Split engine for equal, exact, percentage and shares. Results sum exactly, and the remainder is shown in a preview.

@@ -42,6 +42,7 @@ import com.example.splitwise.data.model.Debt
 import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.GroupCategory
 import com.example.splitwise.data.model.Member
+import com.example.splitwise.domain.money.Money
 import com.example.splitwise.theme.OwedGreen
 import com.example.splitwise.theme.OwesOrange
 import com.example.splitwise.ui.GroupUiModel
@@ -56,7 +57,7 @@ fun GroupDetailScreen(
     groupUi: GroupUiModel,
     expenses: List<Expense>,
     debts: List<Debt>,
-    memberBalances: Map<String, Double>,
+    memberBalances: Map<String, Money>,
     currentUserId: String,
     onBack: () -> Unit,
     onAddExpense: () -> Unit,
@@ -123,16 +124,16 @@ fun GroupDetailScreen(
                         Spacer(modifier = Modifier.height(4.dp))
 
                         val userBal = groupUi.userBalance
-                        val absBal = Formatters.money(kotlin.math.abs(userBal))
+                        val absBal = Formatters.money(if (userBal.isNegative) -userBal else userBal)
 
-                        if (userBal > 0.01) {
+                        if (userBal.isPositive) {
                             Text(
                                 text = "You are owed $absBal",
                                 style = MaterialTheme.typography.headlineMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = OwedGreen
                             )
-                        } else if (userBal < -0.01) {
+                        } else if (userBal.isNegative) {
                             Text(
                                 text = "You owe $absBal",
                                 style = MaterialTheme.typography.headlineMedium,
@@ -220,7 +221,7 @@ fun GroupDetailScreen(
             }
 
             items(groupUi.members) { member ->
-                val bal = memberBalances[member.id] ?: 0.0
+                val bal = memberBalances[member.id] ?: Money.zero(groupUi.group.currency)
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
@@ -247,13 +248,13 @@ fun GroupDetailScreen(
                             )
                         }
 
-                        if (bal > 0.01) {
+                        if (bal.isPositive) {
                             Text(
                                 text = "+" + Formatters.money(bal),
                                 fontWeight = FontWeight.Bold,
                                 color = OwedGreen
                             )
-                        } else if (bal < -0.01) {
+                        } else if (bal.isNegative) {
                             Text(
                                 text = Formatters.money(bal),
                                 fontWeight = FontWeight.Bold,

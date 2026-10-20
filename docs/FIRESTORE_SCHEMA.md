@@ -83,4 +83,4 @@ Status: target for M3. The app, security rules and tests must all agree with thi
   - `list` is allowed for queries constrained by `participantIds array-contains uid`.
   - Create needs a valid v2 document with `createdBy == uid`.
   - Update and delete are limited to participants. Soft delete and revisions arrive in M5; until then, delete stays as it is.
-- **Idempotent retries:** a second `set()` on an existing ID is an update. It must keep every immutable field (`id`, `createdBy`, `createdAt`, `currency`, `schemaVersion`), so the app does idempotent creates in a transaction: if the document already exists, it treats the write as already done.
+- **Idempotent retries:** a second `set()` on an existing ID is an update. It must keep every immutable field (`id`, `createdBy`, `createdAt`, `currency`, `schemaVersion`), so a blind retry is denied. The app (`DocumentReference.createOnce`) writes, and on PERMISSION_DENIED reads the document from the server: if it exists, the write was already done. (A `runTransaction { get → set }` doesn't work: `get` on a missing document is denied because the read rules dereference `resource.data`.)
