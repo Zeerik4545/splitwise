@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performScrollTo
 import com.example.splitwise.data.DefaultSplitwiseRepository
 import com.example.splitwise.data.SyncState
@@ -45,7 +46,8 @@ class ExpenseDetailTest {
     }
 
     private fun click(text: String) {
-        composeTestRule.onNodeWithText(text).performScrollTo().performClick()
+        // Menu items, dialog buttons and snackbar actions aren't inside a scrollable; scroll only when possible.
+        composeTestRule.onNodeWithText(text).apply { runCatching { performScrollTo() } }.performClick()
         composeTestRule.waitForIdle()
     }
 
@@ -151,7 +153,8 @@ class ExpenseDetailTest {
         // exp_3: added by David in Apartment 4B, which David owns.
         setDetail("exp_3")
 
-        text("High-speed Fiber Internet").assertExists()
+        // Shown in the top bar and as the page heading.
+        composeTestRule.onAllNodesWithText("High-speed Fiber Internet")[0].assertExists()
         text("David Kim paid; your share is $30.00, so you owe David Kim $30.00").assertExists()
         composeTestRule.onNodeWithContentDescription("More options for High-speed Fiber Internet").assertDoesNotExist()
     }
