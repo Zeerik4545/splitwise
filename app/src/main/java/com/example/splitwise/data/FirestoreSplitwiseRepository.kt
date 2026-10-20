@@ -6,15 +6,10 @@ import com.example.splitwise.data.firebase.GroupsSource
 import com.example.splitwise.data.firebase.LedgerListeners
 import com.example.splitwise.data.firebase.SettlementsSource
 import com.example.splitwise.data.firebase.UsersSource
-import com.example.splitwise.data.model.Debt
 import com.example.splitwise.data.model.Expense
-import com.example.splitwise.data.model.ExpenseCategory
 import com.example.splitwise.data.model.Group
-import com.example.splitwise.data.model.GroupCategory
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.model.Settlement
-import com.example.splitwise.data.model.Split
-import com.example.splitwise.domain.ledger.LedgerCalculator
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestore
@@ -35,7 +30,6 @@ class FirestoreSplitwiseRepository(
     private val expensesSource = ExpensesSource(firestore)
     private val settlementsSource = SettlementsSource(firestore)
     private val listeners = LedgerListeners(listOf(usersSource, groupsSource, expensesSource, settlementsSource))
-    private val ledgerCalculator = LedgerCalculator()
 
     override val currentUser: StateFlow<Member?> = identity.currentUser
     override val sessionState: StateFlow<SessionState> = identity.sessionState
@@ -102,32 +96,22 @@ class FirestoreSplitwiseRepository(
 
     // --- Ledger writes ---
 
-    override suspend fun addGroup(name: String, category: GroupCategory, memberIds: List<String>): Result<Group> =
-        groupsSource.add(name, category, memberIds, currentUserId = currentUser.value?.id)
+    override suspend fun addGroup(group: Group): Result<Group> = groupsSource.add(group, currentUserId())
 
     override suspend fun addMember(name: String, email: String): Result<Member> = usersSource.addMember(name, email)
 
     override suspend fun addFriendByEmail(email: String, nameIfNew: String): AddFriendResult =
         usersSource.addFriendByEmail(email, nameIfNew)
 
-    override suspend fun addExpense(
-        title: String,
-        amount: Double,
-        paidById: String,
-        splits: List<Split>,
-        category: ExpenseCategory,
-        groupId: String?,
-        notes: String
-    ): Result<Expense> = expensesSource.add(title, amount, paidById, splits, category, groupId, notes)
+    override suspend fun addExpense(expense: Expense): Result<Expense> = expensesSource.add(expense, currentUserId())
 
     override suspend fun deleteExpense(expenseId: String): Result<Unit> = expensesSource.delete(expenseId)
 
-    override suspend fun addSettlement(
-        fromMemberId: String,
-        toMemberId: String,
-        amount: Double,
-        groupId: String?
-    ): Result<Settlement> = settlementsSource.add(fromMemberId, toMemberId, amount, groupId)
+    override suspend fun addSettlement(settlement: Settlement): Result<Settlement> =
+        settlementsSource.add(settlement, currentUserId())
+
+    /** Identity comes from Firebase Auth, never from cached UI state. */
+    private fun currentUserId(): String? = auth.currentUser?.uid
 
     // --- Queries over the synced state ---
 
@@ -139,47 +123,13 @@ class FirestoreSplitwiseRepository(
         return groups.value.find { it.id == id }
     }
 
-    override fun calculateBalances(groupId: String?): Map<String, Double> {
-        return ledgerCalculator.calculateBalances(
-            memberIds = members.value.map { it.id },
-            expenses = expenses.value,
-            settlements = settlements.value,
-            groupId = groupId
-        )
-    }
-
-    override fun calculateSimplifiedDebts(groupId: String?): List<Debt> {
-        return ledgerCalculator.calculateSimplifiedDebts(
-            memberIds = members.value.map { it.id },
-            expenses = expenses.value,
-            settlements = settlements.value,
-            groupId = groupId
-        )
-    }
-
     override fun getSharedExpensesWithFriend(friendId: String): List<Expense> {
         val currentUserId = currentUser.value?.id ?: return emptyList()
-        return expenses.value.filter { expense ->
-            val involvedIds = (expense.splits.map { it.memberId } + expense.paidById).toSet()
-            involvedIds.contains(currentUserId) && involvedIds.contains(friendId)
-        }
+        return expenses.value.sharedWith(currentUserId, friendId)
     }
 
     override fun getSharedSettlementsWithFriend(friendId: String): List<Settlement> {
         val currentUserId = currentUser.value?.id ?: return emptyList()
-        return settlements.value.filter { s ->
-            (s.fromMemberId == currentUserId && s.toMemberId == friendId) ||
-            (s.fromMemberId == friendId && s.toMemberId == currentUserId)
-        }
-    }
-
-    override fun getFriendDirectBalance(friendId: String): Double {
-        val currentUserId = currentUser.value?.id ?: return 0.0
-        return ledgerCalculator.calculateDirectBalance(
-            currentUserId = currentUserId,
-            friendId = friendId,
-            expenses = expenses.value,
-            settlements = settlements.value
-        )
+        return settlements.value.sharedWith(currentUserId, friendId)
     }
 }

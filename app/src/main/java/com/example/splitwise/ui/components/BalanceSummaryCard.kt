@@ -28,12 +28,16 @@ import com.example.splitwise.theme.AzureDeep
 import com.example.splitwise.theme.InkNavy
 import com.example.splitwise.theme.OwedGreenOnDark
 import com.example.splitwise.theme.OwesOrangeOnDark
-import com.example.splitwise.ui.UserSummary
+import androidx.compose.ui.res.stringResource
+import com.example.splitwise.R
+import com.example.splitwise.domain.money.Money
+import com.example.splitwise.ui.CurrencySummary
 import com.example.splitwise.ui.format.Formatters
 
+/** The user's balance in one currency; Overview shows one card per currency (never a converted total). */
 @Composable
 fun BalanceSummaryCard(
-    summary: UserSummary,
+    summary: CurrencySummary,
     modifier: Modifier = Modifier,
 ) {
     val heroShape = RoundedCornerShape(28.dp)
@@ -55,7 +59,7 @@ fun BalanceSummaryCard(
                 .padding(22.dp),
         ) {
             Text(
-                text = "TOTAL BALANCE",
+                text = stringResource(R.string.balance_card_title, summary.net.currency.code),
                 style = MaterialTheme.typography.labelMedium,
                 color = Color.White.copy(alpha = 0.74f),
                 letterSpacing = 1.2.sp,
@@ -63,25 +67,23 @@ fun BalanceSummaryCard(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            val net = summary.netBalance
+            val net = summary.net
 
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
-                    text = when {
-                        net > 0.01 -> "+" + Formatters.money(net)
-                        net < -0.01 -> Formatters.money(net)
-                        else -> Formatters.moneyCents(0)
-                    },
+                    text = if (net.isPositive) "+" + Formatters.money(net) else Formatters.money(net),
                     style = MaterialTheme.typography.headlineLarge,
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
                 )
                 Text(
-                    text = when {
-                        net > 0.01 -> "  you are owed"
-                        net < -0.01 -> "  you owe"
-                        else -> "  settled up"
-                    },
+                    text = "  " + stringResource(
+                        when {
+                            net.isPositive -> R.string.balance_you_are_owed
+                            net.isNegative -> R.string.balance_you_owe
+                            else -> R.string.balance_settled_up
+                        }
+                    ),
                     style = MaterialTheme.typography.titleSmall,
                     color = Color.White.copy(alpha = 0.78f),
                     modifier = Modifier.padding(bottom = 4.dp),
@@ -95,14 +97,14 @@ fun BalanceSummaryCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 BalanceMetric(
-                    label = "You are owed",
-                    amount = summary.totalYouAreOwed,
+                    label = stringResource(R.string.balance_metric_owed),
+                    amount = summary.youAreOwed,
                     amountColor = OwedGreenOnDark,
                     modifier = Modifier.weight(1f),
                 )
                 BalanceMetric(
-                    label = "You owe",
-                    amount = summary.totalYouOwe,
+                    label = stringResource(R.string.balance_metric_owe),
+                    amount = summary.youOwe,
                     amountColor = OwesOrangeOnDark,
                     modifier = Modifier.weight(1f),
                 )
@@ -114,7 +116,7 @@ fun BalanceSummaryCard(
 @Composable
 private fun BalanceMetric(
     label: String,
-    amount: Double,
+    amount: Money,
     amountColor: Color,
     modifier: Modifier = Modifier,
 ) {

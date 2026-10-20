@@ -1,6 +1,7 @@
 package com.example.splitwise.ui.format
 
-import com.example.splitwise.domain.financial.CurrencyUtils
+import com.example.splitwise.domain.money.Currencies
+import com.example.splitwise.domain.money.Money
 import java.math.BigDecimal
 import java.text.DateFormat
 import java.text.NumberFormat
@@ -10,23 +11,35 @@ import java.util.Currency
 import java.util.Date
 import java.util.Locale
 
-// Amounts are USD until M3 introduces Money(minorUnits, currency).
 // Pure java.text/java.util so it stays JVM unit-testable and minSdk 24 safe (no java.time).
 
 /** The one place UI code turns money and dates into text. */
 object Formatters {
-    private val USD: Currency = Currency.getInstance("USD")
+    /**
+     * In the money's own currency, e.g. USD 1050 → "$10.50" (en-US), "10,50 €" for EUR in de-DE.
+     * Sign is preserved: -1050 USD → "-$10.50". Exact: minor units go through BigDecimal, never Double.
+     */
+    fun money(money: Money, locale: Locale = Locale.getDefault()): String {
+        val digits = Currencies.minorDigits(money.currency)
+        return NumberFormat.getCurrencyInstance(locale).apply {
+            currency = Currency.getInstance(money.currency.code)
+            minimumFractionDigits = digits
+            maximumFractionDigits = digits
+        }.format(BigDecimal.valueOf(money.minorUnits, digits))
+    }
 
-    /** e.g. 1050 → "$10.50" (en-US), "10,50 $US" (fr-FR). Sign is preserved: -1050 → "-$10.50". */
-    fun moneyCents(cents: Long, locale: Locale = Locale.getDefault()): String =
-        NumberFormat.getCurrencyInstance(locale).apply {
-            currency = USD
-            minimumFractionDigits = 2
-            maximumFractionDigits = 2
-        }.format(BigDecimal.valueOf(cents, 2))
-
-    /** Convenience for the current Double-based models. */
-    fun money(amount: Double, locale: Locale = Locale.getDefault()): String = moneyCents(CurrencyUtils.toCents(amount), locale)
+    /**
+     * The bare amount as a user would type it in [locale], e.g. "1234.50" (en-US) or "1234,50" (de-DE):
+     * no symbol, no grouping, so [com.example.splitwise.domain.money.MoneyParser] reads it back exactly.
+     */
+    fun plainAmount(money: Money, locale: Locale = Locale.getDefault()): String {
+        val digits = Currencies.minorDigits(money.currency)
+        return NumberFormat.getNumberInstance(locale).apply {
+            isGroupingUsed = false
+            minimumFractionDigits = digits
+            maximumFractionDigits = digits
+        }.format(BigDecimal.valueOf(money.minorUnits, digits))
+    }
 
     /** Short date for list rows, e.g. "Oct 20"; adds the year only when it isn't the current year. */
     fun shortDate(timestamp: Long, locale: Locale = Locale.getDefault()): String {

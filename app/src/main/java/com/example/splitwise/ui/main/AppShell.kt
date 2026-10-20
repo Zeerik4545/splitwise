@@ -221,7 +221,7 @@ private fun ShellNavDisplay(
                 } else {
                     FriendDetailScreen(
                         friend = person,
-                        balanceWithUser = viewModel.getFriendBalance(person.id),
+                        balancesWithUser = viewModel.getFriendBalance(person.id),
                         sharedExpenses = viewModel.getSharedExpensesWithFriend(person.id),
                         sharedSettlements = viewModel.getSharedSettlementsWithFriend(person.id),
                         currentUserId = currentUser.id,

@@ -44,6 +44,12 @@ import com.example.splitwise.data.model.GroupCategory
 import com.example.splitwise.data.model.Member
 import kotlinx.coroutines.launch
 
+import androidx.compose.ui.res.stringResource
+import com.example.splitwise.R
+import com.example.splitwise.data.newId
+import com.example.splitwise.domain.money.Currencies
+import com.example.splitwise.ui.components.CurrencyPicker
+
 /**
  * Group creation dialog featuring:
  * - Atomic member draft creation (UX-09): Quick-added members remain local to the draft
@@ -55,7 +61,7 @@ fun CreateGroupDialog(
     availableMembers: List<Member>,
     currentUserId: String,
     onDismiss: () -> Unit,
-    onConfirm: suspend (name: String, category: GroupCategory, memberIds: List<String>) -> Result<Group>,
+    onConfirm: suspend (Group) -> Result<Group>,
     onAddNewMember: suspend (name: String) -> Result<Member>
 ) {
     val scope = rememberCoroutineScope()
@@ -64,6 +70,9 @@ fun CreateGroupDialog(
     var groupName by remember { mutableStateOf("") }
     var groupNameError by remember { mutableStateOf<String?>(null) }
     var selectedCategory by remember { mutableStateOf(GroupCategory.TRIP) }
+    var selectedCurrency by remember { mutableStateOf(Currencies.default) }
+    // Idempotency key: one per dialog opening, reused if the create is retried.
+    val groupId = remember { newId() }
     var newMemberName by remember { mutableStateOf("") }
 
     val otherMembers = availableMembers.filter { it.id != currentUserId }
@@ -137,6 +146,21 @@ fun CreateGroupDialog(
                         )
                     }
                 }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Text(
+                    text = stringResource(R.string.currency_label),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                CurrencyPicker(selected = selectedCurrency, onSelect = { selectedCurrency = it })
+                Text(
+                    text = stringResource(R.string.group_currency_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
 
                 Spacer(modifier = Modifier.height(16.dp))
 
@@ -296,7 +320,15 @@ fun CreateGroupDialog(
                         val existingChosenIds = selectedMemberIds.filter { it.value }.keys.toList()
                         val allMemberIds = (existingChosenIds + newlyCreatedIds).distinct()
 
-                        val result = onConfirm(cleanGroupName, selectedCategory, allMemberIds)
+                        val result = onConfirm(
+                            Group(
+                                id = groupId,
+                                name = cleanGroupName,
+                                category = selectedCategory,
+                                currency = selectedCurrency,
+                                memberIds = allMemberIds
+                            )
+                        )
                         isSubmitting = false
                         if (result.isSuccess) {
                             onDismiss()

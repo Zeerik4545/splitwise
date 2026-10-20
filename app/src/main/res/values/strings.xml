@@ -115,4 +115,30 @@
     <string name="add_friend_error_invalid_email">Please enter a valid email address (e.g. friend@example.com)</string>
     <string name="add_friend_confirm">Add Friend</string>
     <string name="add_friend_cancel">Cancel</string>
+
+    <!-- Money: currency + amount input -->
+    <string name="currency_label">Currency</string>
+    <string name="currency_select">Select currency</string>
+    <string name="group_currency_hint">All expenses in this group use this currency.</string>
+    <string name="expense_amount_label">Amount (%1$s) *</string>
+    <string name="expense_error_split_invalid">This amount can\'t be split between the selected people.</string>
+    <string name="money_error_empty">Enter an amount</string>
+    <string name="money_error_not_a_number">Enter a number, like 12.50</string>
+    <string name="money_error_too_many_decimals">Use at most 2 decimal places</string>
+    <string name="money_error_not_positive">Amount must be greater than zero</string>
+    <string name="money_error_too_large">That amount is too large</string>
+    <string name="money_error_ambiguous">Check the separators: use your device\'s decimal mark, and group thousands correctly</string>
+
+    <!-- Money: balances (one card per currency, never converted) -->
+    <string name="balance_card_title">%1$s BALANCE</string>
+    <string name="balance_you_are_owed">you are owed</string>
+    <string name="balance_you_owe">you owe</string>
+    <string name="balance_settled_up">settled up</string>
+    <string name="balance_metric_owed">You are owed</string>
+    <string name="balance_metric_owe">You owe</string>
+
+    <!-- Settle up -->
+    <string name="settle_amount_label">Payment Amount (%1$s)</string>
+    <string name="settle_overpayment">Overpayment: exceeds the debt by %1$s</string>
+    <string name="settle_error_overpayment">A payment can\'t be more than the outstanding debt (%1$s).</string>
 </resources>

@@ -44,6 +44,7 @@ import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.Group
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.model.Settlement
+import com.example.splitwise.domain.money.Money
 import com.example.splitwise.theme.OwedGreen
 import com.example.splitwise.theme.OwesOrange
 import com.example.splitwise.ui.components.AvatarBadge
@@ -54,7 +55,7 @@ import com.example.splitwise.ui.format.Formatters
 @Composable
 fun FriendDetailScreen(
     friend: Member,
-    balanceWithUser: Double,
+    balancesWithUser: List<Money>,
     sharedExpenses: List<Expense>,
     sharedSettlements: List<Settlement>,
     currentUserId: String,
@@ -132,29 +133,31 @@ fun FriendDetailScreen(
                         )
                         Spacer(modifier = Modifier.height(6.dp))
 
-                        val absBal = Formatters.money(kotlin.math.abs(balanceWithUser))
-
-                        if (balanceWithUser > 0.01) {
-                            Text(
-                                text = "${friend.name} owes you $absBal",
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = OwedGreen
-                            )
-                        } else if (balanceWithUser < -0.01) {
-                            Text(
-                                text = "You owe ${friend.name} $absBal",
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = OwesOrange
-                            )
-                        } else {
+                        if (balancesWithUser.isEmpty()) {
                             Text(
                                 text = "You and ${friend.name} are settled up!",
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary
                             )
+                        }
+                        // One line per currency; currencies are never netted against each other.
+                        balancesWithUser.forEach { balance ->
+                            if (balance.isPositive) {
+                                Text(
+                                    text = "${friend.name} owes you ${Formatters.money(balance)}",
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = OwedGreen
+                                )
+                            } else {
+                                Text(
+                                    text = "You owe ${friend.name} ${Formatters.money(-balance)}",
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = OwesOrange
+                                )
+                            }
                         }
 
                         Spacer(modifier = Modifier.height(16.dp))
@@ -173,13 +176,14 @@ fun FriendDetailScreen(
                                 Text("Add Expense")
                             }
 
-                            if (kotlin.math.abs(balanceWithUser) > 0.01) {
+                            val firstBalance = balancesWithUser.firstOrNull()
+                            if (firstBalance != null) {
                                 OutlinedButton(
                                     onClick = {
-                                        val debt = if (balanceWithUser > 0) {
-                                            Debt(fromMemberId = friend.id, toMemberId = currentUserId, amount = balanceWithUser)
+                                        val debt = if (firstBalance.isPositive) {
+                                            Debt(fromMemberId = friend.id, toMemberId = currentUserId, amount = firstBalance)
                                         } else {
-                                            Debt(fromMemberId = currentUserId, toMemberId = friend.id, amount = -balanceWithUser)
+                                            Debt(fromMemberId = currentUserId, toMemberId = friend.id, amount = -firstBalance)
                                         }
                                         onSettleUp(debt)
                                     },

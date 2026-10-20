@@ -1,6 +1,5 @@
 package com.example.splitwise.data
 
-import com.example.splitwise.data.model.Debt
 import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.ExpenseCategory
 import com.example.splitwise.data.model.Group
@@ -8,14 +7,13 @@ import com.example.splitwise.data.model.GroupCategory
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.model.Settlement
 import com.example.splitwise.data.model.Split
-import com.example.splitwise.domain.financial.CurrencyUtils
-import com.example.splitwise.domain.ledger.LedgerCalculator
+import com.example.splitwise.domain.ledger.LedgerValidation
+import com.example.splitwise.domain.money.Currencies
+import com.example.splitwise.domain.money.Money
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
-import kotlin.math.abs
-import kotlin.math.round
 
 sealed class AddFriendResult {
     data class Success(val friend: Member, val isNewUser: Boolean) : AddFriendResult()
@@ -77,29 +75,60 @@ interface LedgerRepository {
     val expenses: StateFlow<List<Expense>>
     val settlements: StateFlow<List<Settlement>>
 
-    suspend fun addGroup(name: String, category: GroupCategory, memberIds: List<String>): Result<Group>
+    // Creates take a model built by the caller with a client-generated id ([newId]). The id is the
+    // document ID and the idempotency key: creating the same id twice stores one record and succeeds
+    // both times. The repository sets `createdBy` to the signed-in user and validates the record with
+    // [LedgerValidation] before anything is written.
+
+    /** The signed-in user is always added to [Group.memberIds]. */
+    suspend fun addGroup(group: Group): Result<Group>
     suspend fun addMember(name: String, email: String = ""): Result<Member>
     suspend fun addFriendByEmail(email: String, nameIfNew: String = ""): AddFriendResult
-    suspend fun addExpense(
-        title: String,
-        amount: Double,
-        paidById: String,
-        splits: List<Split>,
-        category: ExpenseCategory,
-        groupId: String? = null,
-        notes: String = ""
-    ): Result<Expense>
+    /** [Expense.timestamp] is the user-selected date. The signed-in user must be the payer or in the split. */
+    suspend fun addExpense(expense: Expense): Result<Expense>
     suspend fun deleteExpense(expenseId: String): Result<Unit>
-    suspend fun addSettlement(fromMemberId: String, toMemberId: String, amount: Double, groupId: String? = null): Result<Settlement>
+    /** The signed-in user must be the payer or the recipient. */
+    suspend fun addSettlement(settlement: Settlement): Result<Settlement>
 
     fun getMember(id: String): Member?
     fun getGroup(id: String): Group?
-    fun calculateBalances(groupId: String? = null): Map<String, Double>
-    fun calculateSimplifiedDebts(groupId: String? = null): List<Debt>
     fun getSharedExpensesWithFriend(friendId: String): List<Expense>
-    fun getFriendDirectBalance(friendId: String): Double
     fun getSharedSettlementsWithFriend(friendId: String): List<Settlement>
 }
+
+/** A new client-generated record id (UUID). Generate it once per draft and reuse it on retry. */
+fun newId(): String = UUID.randomUUID().toString()
+
+/** Creator-scoped checks shared by both repositories; returns the record stamped with [creatorId]. */
+internal fun prepareGroup(group: Group, creatorId: String?): Group {
+    requireNotNull(creatorId) { "No user logged in" }
+    val stamped = group.copy(name = group.name.trim(), memberIds = (group.memberIds + creatorId).distinct(), createdBy = creatorId)
+    LedgerValidation.requireValid(stamped, creatorId)
+    return stamped
+}
+
+internal fun prepareExpense(expense: Expense, creatorId: String?): Expense {
+    requireNotNull(creatorId) { "No user logged in" }
+    val stamped = expense.copy(title = expense.title.trim(), createdBy = creatorId)
+    LedgerValidation.requireValid(stamped, creatorId)
+    return stamped
+}
+
+internal fun prepareSettlement(settlement: Settlement, creatorId: String?): Settlement {
+    requireNotNull(creatorId) { "No user logged in" }
+    val stamped = settlement.copy(createdBy = creatorId)
+    LedgerValidation.requireValid(stamped, creatorId)
+    return stamped
+}
+
+/** Expenses that involve both the current user and [friendId] (group or direct). */
+internal fun List<Expense>.sharedWith(currentUserId: String, friendId: String): List<Expense> =
+    filter { currentUserId in it.participantIds && friendId in it.participantIds }
+
+/** Settlements between the current user and [friendId], either direction. */
+@JvmName("settlementsSharedWith")
+internal fun List<Settlement>.sharedWith(currentUserId: String, friendId: String): List<Settlement> =
+    filter { setOf(it.fromMemberId, it.toMemberId) == setOf(currentUserId, friendId) }
 
 /**
  * Compatibility facade for the current single-backend implementation.
@@ -117,8 +146,6 @@ private val plausibleEmail = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
 internal fun isPlausibleEmail(email: String): Boolean = plausibleEmail.matches(email)
 
 class DefaultSplitwiseRepository : SplitwiseRepository {
-
-    private val ledgerCalculator = LedgerCalculator()
 
     private val userMe = Member(
         id = "user_me",
@@ -168,107 +195,123 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
             id = "group_tokyo",
             name = "Trip to Tokyo 🇯🇵",
             category = GroupCategory.TRIP,
-            memberIds = listOf(userMe.id, memberSarah.id, memberDavid.id)
+            memberIds = listOf(userMe.id, memberSarah.id, memberDavid.id),
+            createdBy = userMe.id
         ),
         Group(
             id = "group_apt",
             name = "Apartment 4B 🏠",
             category = GroupCategory.HOME,
-            memberIds = listOf(userMe.id, memberDavid.id, memberEmma.id)
+            memberIds = listOf(userMe.id, memberDavid.id, memberEmma.id),
+            createdBy = memberDavid.id
         ),
         Group(
             id = "group_bbq",
             name = "Weekend BBQ 🍖",
             category = GroupCategory.OTHER,
-            memberIds = listOf(userMe.id, memberSarah.id, memberEmma.id, memberMichael.id)
+            memberIds = listOf(userMe.id, memberSarah.id, memberEmma.id, memberMichael.id),
+            createdBy = memberMichael.id
+        ),
+        Group(
+            id = "group_lahore",
+            name = "Lahore Visit 🇵🇰",
+            category = GroupCategory.TRIP,
+            currency = Currencies.PKR,
+            memberIds = listOf(userMe.id, memberDavid.id),
+            createdBy = memberDavid.id
         )
     )
+
+    private fun usd(minor: Long) = Money(minor, Currencies.USD)
+    private fun pkr(minor: Long) = Money(minor, Currencies.PKR)
+    private val day = 86_400_000L
+    private val hour = 3_600_000L
+    private val now = System.currentTimeMillis()
 
     private val initialExpenses = listOf(
         Expense(
             id = "exp_1",
             groupId = "group_tokyo",
             title = "Sushi Dinner at Shibuya",
-            totalAmount = 120.0,
+            total = usd(12_000),
             paidById = userMe.id,
-            splits = listOf(
-                Split(userMe.id, 40.0),
-                Split(memberSarah.id, 40.0),
-                Split(memberDavid.id, 40.0)
-            ),
+            splits = listOf(Split(userMe.id, usd(4_000)), Split(memberSarah.id, usd(4_000)), Split(memberDavid.id, usd(4_000))),
             category = ExpenseCategory.FOOD_AND_DRINKS,
-            timestamp = System.currentTimeMillis() - 86400000L * 2
+            timestamp = now - day * 2,
+            createdBy = userMe.id
         ),
         Expense(
             id = "exp_2",
             groupId = "group_tokyo",
             title = "Bullet Train to Kyoto",
-            totalAmount = 210.0,
+            total = usd(21_000),
             paidById = memberSarah.id,
-            splits = listOf(
-                Split(userMe.id, 70.0),
-                Split(memberSarah.id, 70.0),
-                Split(memberDavid.id, 70.0)
-            ),
+            splits = listOf(Split(userMe.id, usd(7_000)), Split(memberSarah.id, usd(7_000)), Split(memberDavid.id, usd(7_000))),
             category = ExpenseCategory.TRANSPORT,
-            timestamp = System.currentTimeMillis() - 86400000L
+            timestamp = now - day,
+            createdBy = memberSarah.id
         ),
         Expense(
             id = "exp_3",
             groupId = "group_apt",
             title = "High-speed Fiber Internet",
-            totalAmount = 90.0,
+            total = usd(9_000),
             paidById = memberDavid.id,
-            splits = listOf(
-                Split(userMe.id, 30.0),
-                Split(memberDavid.id, 30.0),
-                Split(memberEmma.id, 30.0)
-            ),
+            splits = listOf(Split(userMe.id, usd(3_000)), Split(memberDavid.id, usd(3_000)), Split(memberEmma.id, usd(3_000))),
             category = ExpenseCategory.RENT_AND_UTILITIES,
-            timestamp = System.currentTimeMillis() - 86400000L * 3
+            timestamp = now - day * 3,
+            createdBy = memberDavid.id
         ),
         Expense(
             id = "exp_4",
             groupId = "group_apt",
             title = "Trader Joe's Grocery Run",
-            totalAmount = 75.0,
+            total = usd(7_500),
             paidById = userMe.id,
-            splits = listOf(
-                Split(userMe.id, 25.0),
-                Split(memberDavid.id, 25.0),
-                Split(memberEmma.id, 25.0)
-            ),
+            splits = listOf(Split(userMe.id, usd(2_500)), Split(memberDavid.id, usd(2_500)), Split(memberEmma.id, usd(2_500))),
             category = ExpenseCategory.GROCERIES,
-            timestamp = System.currentTimeMillis() - 86400000L * 4
+            timestamp = now - day * 4,
+            createdBy = userMe.id
         ),
         Expense(
             id = "exp_5",
             groupId = "group_bbq",
             title = "BBQ Ribs & Grill Charcoal",
-            totalAmount = 88.0,
+            total = usd(8_800),
             paidById = memberMichael.id,
             splits = listOf(
-                Split(userMe.id, 22.0),
-                Split(memberSarah.id, 22.0),
-                Split(memberEmma.id, 22.0),
-                Split(memberMichael.id, 22.0)
+                Split(userMe.id, usd(2_200)),
+                Split(memberSarah.id, usd(2_200)),
+                Split(memberEmma.id, usd(2_200)),
+                Split(memberMichael.id, usd(2_200))
             ),
             category = ExpenseCategory.FOOD_AND_DRINKS,
-            timestamp = System.currentTimeMillis() - 3600000L * 5
+            timestamp = now - hour * 5,
+            createdBy = memberMichael.id
         ),
         // Direct 1-on-1 expense with friend Sarah
         Expense(
             id = "exp_6",
-            groupId = null, // Direct friend expense
+            groupId = null,
             title = "Blue Bottle Coffee",
-            totalAmount = 14.0,
+            total = usd(1_400),
             paidById = userMe.id,
-            splits = listOf(
-                Split(userMe.id, 7.0),
-                Split(memberSarah.id, 7.0)
-            ),
+            splits = listOf(Split(userMe.id, usd(700)), Split(memberSarah.id, usd(700))),
             category = ExpenseCategory.FOOD_AND_DRINKS,
-            timestamp = System.currentTimeMillis() - 3600000L * 2
+            timestamp = now - hour * 2,
+            createdBy = userMe.id
+        ),
+        // PKR group: keeps a second currency in the sample ledger.
+        Expense(
+            id = "exp_7",
+            groupId = "group_lahore",
+            title = "Food Street Dinner",
+            total = pkr(900_000),
+            paidById = memberDavid.id,
+            splits = listOf(Split(userMe.id, pkr(450_000)), Split(memberDavid.id, pkr(450_000))),
+            category = ExpenseCategory.FOOD_AND_DRINKS,
+            timestamp = now - day * 6,
+            createdBy = memberDavid.id
         )
     )
 
@@ -398,25 +441,9 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         setCurrentUser(null)
     }
 
-    override suspend fun addGroup(
-        name: String,
-        category: GroupCategory,
-        memberIds: List<String>
-    ): Result<Group> = runCatching {
-        val currentId = _currentUser.value?.id
-        val allMemberIds = if (currentId != null) {
-            (memberIds + currentId).distinct()
-        } else {
-            memberIds.distinct()
-        }
-        val newGroup = Group(
-            id = "group_" + UUID.randomUUID().toString().take(8),
-            name = name,
-            category = category,
-            memberIds = allMemberIds
-        )
-        _groups.value = listOf(newGroup) + _groups.value
-        newGroup
+    override suspend fun addGroup(group: Group): Result<Group> = runCatching {
+        val stamped = prepareGroup(group, _currentUser.value?.id)
+        _groups.value.find { it.id == stamped.id } ?: stamped.also { _groups.value = listOf(it) + _groups.value }
     }
 
     override suspend fun addMember(name: String, email: String): Result<Member> = runCatching {
@@ -482,108 +509,31 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         }
     }
 
-    override suspend fun addExpense(
-        title: String,
-        amount: Double,
-        paidById: String,
-        splits: List<Split>,
-        category: ExpenseCategory,
-        groupId: String?,
-        notes: String
-    ): Result<Expense> = runCatching {
-        val validation = CurrencyUtils.validateSplits(amount, splits)
-        require(validation.isSuccess) { validation.exceptionOrNull()?.message ?: "Invalid expense splits" }
-        require(title.isNotBlank()) { "Expense title cannot be blank" }
-
-        val newExpense = Expense(
-            id = "exp_" + UUID.randomUUID().toString().take(8),
-            groupId = groupId,
-            title = title.trim(),
-            totalAmount = CurrencyUtils.toDecimal(CurrencyUtils.toCents(amount)),
-            paidById = paidById,
-            splits = splits,
-            category = category,
-            timestamp = System.currentTimeMillis(),
-            notes = notes
-        )
-        _expenses.value = listOf(newExpense) + _expenses.value
-        newExpense
+    override suspend fun addExpense(expense: Expense): Result<Expense> = runCatching {
+        val stamped = prepareExpense(expense, _currentUser.value?.id)
+        _expenses.value.find { it.id == stamped.id } ?: stamped.also { _expenses.value = listOf(it) + _expenses.value }
     }
 
     override suspend fun deleteExpense(expenseId: String): Result<Unit> = runCatching {
         _expenses.value = _expenses.value.filterNot { it.id == expenseId }
     }
 
-    override suspend fun addSettlement(
-        fromMemberId: String,
-        toMemberId: String,
-        amount: Double,
-        groupId: String?
-    ): Result<Settlement> = runCatching {
-        require(amount > 0.0 && !amount.isNaN() && !amount.isInfinite()) { "Settlement amount must be greater than zero" }
-        require(fromMemberId != toMemberId) { "Cannot settle up with oneself" }
-
-        val newSettlement = Settlement(
-            id = "settle_" + UUID.randomUUID().toString().take(8),
-            groupId = groupId,
-            fromMemberId = fromMemberId,
-            toMemberId = toMemberId,
-            amount = CurrencyUtils.toDecimal(CurrencyUtils.toCents(amount)),
-            timestamp = System.currentTimeMillis()
-        )
-        _settlements.value = listOf(newSettlement) + _settlements.value
-        newSettlement
+    override suspend fun addSettlement(settlement: Settlement): Result<Settlement> = runCatching {
+        val stamped = prepareSettlement(settlement, _currentUser.value?.id)
+        _settlements.value.find { it.id == stamped.id } ?: stamped.also { _settlements.value = listOf(it) + _settlements.value }
     }
 
-    override fun getMember(id: String): Member? {
-        return _members.value.find { it.id == id }
-    }
+    override fun getMember(id: String): Member? = _members.value.find { it.id == id }
 
-    override fun getGroup(id: String): Group? {
-        return _groups.value.find { it.id == id }
-    }
-
-    override fun calculateBalances(groupId: String?): Map<String, Double> {
-        return ledgerCalculator.calculateBalances(
-            memberIds = _members.value.map { it.id },
-            expenses = _expenses.value,
-            settlements = _settlements.value,
-            groupId = groupId
-        )
-    }
-
-    override fun calculateSimplifiedDebts(groupId: String?): List<Debt> {
-        return ledgerCalculator.calculateSimplifiedDebts(
-            memberIds = _members.value.map { it.id },
-            expenses = _expenses.value,
-            settlements = _settlements.value,
-            groupId = groupId
-        )
-    }
+    override fun getGroup(id: String): Group? = _groups.value.find { it.id == id }
 
     override fun getSharedExpensesWithFriend(friendId: String): List<Expense> {
         val currentUserId = _currentUser.value?.id ?: return emptyList()
-        return _expenses.value.filter { expense ->
-            val involvedIds = (expense.splits.map { it.memberId } + expense.paidById).toSet()
-            involvedIds.contains(currentUserId) && involvedIds.contains(friendId)
-        }
+        return _expenses.value.sharedWith(currentUserId, friendId)
     }
 
     override fun getSharedSettlementsWithFriend(friendId: String): List<Settlement> {
         val currentUserId = _currentUser.value?.id ?: return emptyList()
-        return _settlements.value.filter { s ->
-            (s.fromMemberId == currentUserId && s.toMemberId == friendId) ||
-            (s.fromMemberId == friendId && s.toMemberId == currentUserId)
-        }
-    }
-
-    override fun getFriendDirectBalance(friendId: String): Double {
-        val currentUserId = _currentUser.value?.id ?: return 0.0
-        return ledgerCalculator.calculateDirectBalance(
-            currentUserId = currentUserId,
-            friendId = friendId,
-            expenses = _expenses.value,
-            settlements = _settlements.value
-        )
+        return _settlements.value.sharedWith(currentUserId, friendId)
     }
 }

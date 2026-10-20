@@ -4,8 +4,15 @@ import com.example.splitwise.data.AuthResult
 import com.example.splitwise.data.DefaultSplitwiseRepository
 import com.example.splitwise.data.SessionState
 import com.example.splitwise.data.SyncState
+import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.ExpenseCategory
+import com.example.splitwise.data.model.Group
+import com.example.splitwise.data.model.Settlement
 import com.example.splitwise.data.model.Split
+import com.example.splitwise.data.newId
+import com.example.splitwise.domain.ledger.LedgerCalculator
+import com.example.splitwise.domain.money.Currencies
+import com.example.splitwise.domain.money.Money
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,74 +32,138 @@ class SplitwiseRepositoryTest {
         assertNotNull(repo.currentUser.value)
     }
 
-    @Test
-    fun repository_balanceCalculation_isBalancedZeroSum() {
-        val repo = DefaultSplitwiseRepository()
-        val balances = repo.calculateBalances(null)
-        val sum = balances.values.sum()
-        // Net sum of all debts and credits across all members in a closed system must equal 0
-        assertEquals(0.0, sum, 0.05)
-    }
+    private val ledger = LedgerCalculator()
+    private fun usd(minor: Long) = Money(minor, Currencies.USD)
+    private fun pkr(minor: Long) = Money(minor, Currencies.PKR)
+
+    private fun DefaultSplitwiseRepository.balances() = ledger.balances(expenses.value, settlements.value)
+
+    private fun coffee(id: String = newId(), paidBy: String = "user_me", groupId: String? = null) = Expense(
+        id = id,
+        groupId = groupId,
+        title = "Coffee",
+        total = usd(1_000),
+        paidById = paidBy,
+        splits = listOf(Split("user_me", usd(500)), Split("user_sarah", usd(500))),
+        category = ExpenseCategory.FOOD_AND_DRINKS
+    )
 
     @Test
-    fun repository_simplifiedDebts_reducesTransactions() {
+    fun sampleData_hasSeveralCurrencies_eachZeroSum() {
         val repo = DefaultSplitwiseRepository()
-        val debts = repo.calculateSimplifiedDebts(null)
-        assertTrue("Debts should be generated", debts.isNotEmpty())
-        for (debt in debts) {
-            assertTrue("Debt amount must be positive", debt.amount > 0.0)
+        assertTrue(repo.groups.value.any { it.currency == Currencies.PKR })
+        assertTrue(repo.groups.value.any { it.currency == Currencies.USD })
+        val balances = repo.balances()
+        assertEquals(setOf(Currencies.PKR, Currencies.USD), balances.keys)
+        balances.values.forEach { assertEquals(0L, it.values.sumOf { m -> m.minorUnits }) }
+        // Every sample group expense is in its group's currency.
+        repo.expenses.value.filter { it.groupId != null }.forEach { e ->
+            assertEquals(e.title, repo.getGroup(e.groupId!!)!!.currency, e.total.currency)
         }
     }
 
     @Test
-    fun repository_addExpense_updatesBalances() = runTest {
+    fun repository_simplifiedDebts_arePositive() {
         val repo = DefaultSplitwiseRepository()
-        val currentUserId = repo.currentUser.value!!.id
-        val initialBal = repo.calculateBalances(null)[currentUserId] ?: 0.0
+        val debts = ledger.simplifiedDebts(repo.expenses.value, repo.settlements.value)
+        assertTrue("Debts should be generated", debts.isNotEmpty())
+        assertTrue(debts.all { it.amount.isPositive })
+    }
 
-        val sarah = repo.members.value.first { it.id == "user_sarah" }
-        val result = repo.addExpense(
-            title = "Coffee",
-            amount = 10.0,
-            paidById = currentUserId,
-            splits = listOf(
-                Split(currentUserId, 5.0),
-                Split(sarah.id, 5.0)
-            ),
-            category = ExpenseCategory.FOOD_AND_DRINKS
-        )
-        assertTrue(result.isSuccess)
+    @Test
+    fun repository_addExpense_updatesBalances_andStampsCreator() = runTest {
+        val repo = DefaultSplitwiseRepository()
+        val before = repo.balances().getValue(Currencies.USD).getValue("user_me")
 
-        val updatedBal = repo.calculateBalances(null)[currentUserId] ?: 0.0
-        // Current user paid $10 and their share was $5, so their net balance should increase by $5
-        assertEquals(initialBal + 5.0, updatedBal, 0.05)
+        val saved = repo.addExpense(coffee()).getOrThrow()
+        assertEquals("user_me", saved.createdBy)
+
+        // Paid $10.00, own share $5.00 → net +$5.00.
+        assertEquals(before + usd(500), repo.balances().getValue(Currencies.USD).getValue("user_me"))
+    }
+
+    @Test
+    fun repository_addExpense_keepsUserSelectedDate() = runTest {
+        val repo = DefaultSplitwiseRepository()
+        val lastWeek = System.currentTimeMillis() - 7 * 86_400_000L
+        assertEquals(lastWeek, repo.addExpense(coffee().copy(timestamp = lastWeek)).getOrThrow().timestamp)
     }
 
     @Test
     fun repository_directFriendExpense_calculatesFriendBalance() = runTest {
         val repo = DefaultSplitwiseRepository()
-        val currentUserId = repo.currentUser.value!!.id
-        val sarah = repo.members.value.first { it.id == "user_sarah" }
+        fun sarahBalance() = ledger.directBalance("user_me", "user_sarah", repo.expenses.value, repo.settlements.value)
+        assertEquals(listOf(usd(700)), sarahBalance())
 
-        val initialFriendBal = repo.getFriendDirectBalance(sarah.id)
+        repo.addExpense(coffee()).getOrThrow()
+        assertEquals(listOf(usd(1_200)), sarahBalance())
 
-        // User pays $30 for lunch with Sarah 50/50
-        val result = repo.addExpense(
-            title = "Lunch at Sweetgreen",
-            amount = 30.0,
-            paidById = currentUserId,
-            splits = listOf(
-                Split(currentUserId, 15.0),
-                Split(sarah.id, 15.0)
-            ),
-            category = ExpenseCategory.FOOD_AND_DRINKS,
-            groupId = null // Direct friend expense!
-        )
-        assertTrue(result.isSuccess)
+        // A PKR direct expense shows up as its own currency, not added to the USD balance.
+        repo.addExpense(
+            Expense(newId(), null, "Chai", pkr(20_000), "user_me", listOf(Split("user_sarah", pkr(20_000))))
+        ).getOrThrow()
+        assertEquals(listOf(pkr(20_000), usd(1_200)), sarahBalance())
+    }
 
-        val updatedFriendBal = repo.getFriendDirectBalance(sarah.id)
-        // Sarah owes $15 more
-        assertEquals(initialFriendBal + 15.0, updatedFriendBal, 0.05)
+    @Test
+    fun repository_addExpense_sameIdTwice_storesOneRecordAndSucceedsBothTimes() = runTest {
+        val repo = DefaultSplitwiseRepository()
+        val draft = coffee()
+        val count = repo.expenses.value.size
+
+        val first = repo.addExpense(draft)
+        val retry = repo.addExpense(draft)
+
+        assertTrue(first.isSuccess && retry.isSuccess)
+        assertEquals(first.getOrThrow(), retry.getOrThrow())
+        assertEquals(count + 1, repo.expenses.value.size)
+    }
+
+    @Test
+    fun repository_addGroupAndSettlement_sameIdTwice_areIdempotent() = runTest {
+        val repo = DefaultSplitwiseRepository()
+        val group = Group(id = newId(), name = "Trip", currency = Currencies.EUR, memberIds = listOf("user_sarah"))
+        repo.addGroup(group).getOrThrow()
+        val stored = repo.addGroup(group).getOrThrow()
+        assertEquals(1, repo.groups.value.count { it.id == group.id })
+        assertEquals(listOf("user_sarah", "user_me"), stored.memberIds)
+        assertEquals("user_me", stored.createdBy)
+
+        val settlement = Settlement(newId(), group.id, "user_sarah", "user_me", Money(2_550, Currencies.EUR))
+        repo.addSettlement(settlement).getOrThrow()
+        assertTrue(repo.addSettlement(settlement).isSuccess)
+        assertEquals(1, repo.settlements.value.count { it.id == settlement.id })
+    }
+
+    @Test
+    fun repository_addExpense_validatesBeforeWriting() = runTest {
+        val repo = DefaultSplitwiseRepository()
+        val count = repo.expenses.value.size
+        suspend fun failure(e: Expense) = repo.addExpense(e).exceptionOrNull()?.message.orEmpty()
+
+        assertTrue(failure(coffee().copy(total = usd(900))).contains("Splits add up to"))
+        assertTrue(failure(coffee().copy(splits = listOf(Split("user_me", usd(500)), Split("user_sarah", pkr(500))))).contains("USD"))
+        assertTrue(failure(coffee().copy(title = "  ")).contains("title"))
+        assertTrue(failure(coffee().copy(title = "x".repeat(101))).contains("100"))
+        assertTrue(failure(coffee().copy(notes = "x".repeat(1_001))).contains("1000"))
+        assertTrue(failure(coffee().copy(splits = listOf(Split("user_me", usd(500)), Split("user_me", usd(500))))).contains("once"))
+        assertTrue(failure(coffee().copy(splits = emptyList())).contains("at least one"))
+        val tooMany = (1..101).map { Split("m$it", usd(10)) }
+        assertTrue(failure(coffee().copy(total = usd(1_010), splits = tooMany)).contains("at most 100"))
+        // The creator must be the payer or in the split.
+        val unrelated = coffee(paidBy = "user_david").copy(splits = listOf(Split("user_sarah", usd(500)), Split("user_david", usd(500))))
+        assertTrue(failure(unrelated).contains("you paid for or are part of"))
+
+        assertEquals("Nothing was written", count, repo.expenses.value.size)
+    }
+
+    @Test
+    fun repository_addSettlement_rejectsNonParticipantCreatorAndSelfPayment() = runTest {
+        val repo = DefaultSplitwiseRepository()
+        assertTrue(repo.addSettlement(Settlement(newId(), null, "user_sarah", "user_david", usd(100))).isFailure)
+        assertTrue(repo.addSettlement(Settlement(newId(), null, "user_me", "user_me", usd(100))).isFailure)
+        assertTrue(repo.addSettlement(Settlement(newId(), null, "user_me", "user_sarah", usd(0))).isFailure)
+        assertTrue(repo.settlements.value.isEmpty())
     }
 
     @Test
@@ -163,24 +234,6 @@ class SplitwiseRepositoryTest {
     }
 
     @Test
-    fun repository_addExpense_mismatchedSplits_returnsFailure() = runTest {
-        val repo = DefaultSplitwiseRepository()
-        val currentUserId = repo.currentUser.value!!.id
-        val result = repo.addExpense(
-            title = "Invalid Split Expense",
-            amount = 100.0,
-            paidById = currentUserId,
-            splits = listOf(
-                Split(currentUserId, 40.0),
-                Split("user_sarah", 50.0) // 40 + 50 = 90 != 100
-            ),
-            category = ExpenseCategory.OTHER
-        )
-        assertTrue(result.isFailure)
-        assertTrue(result.exceptionOrNull()?.message?.contains("does not match total") == true)
-    }
-
-    @Test
     fun repository_deleteExpense_success() = runTest {
         val repo = DefaultSplitwiseRepository()
         val existingExpense = repo.expenses.value.first()
@@ -191,31 +244,6 @@ class SplitwiseRepositoryTest {
         // Deleting non-existent expense is idempotent and succeeds without throwing
         val secondResult = repo.deleteExpense("non_existent_id")
         assertTrue(secondResult.isSuccess)
-    }
-
-    @Test
-    fun repository_addGroup_and_addSettlement_success() = runTest {
-        val repo = DefaultSplitwiseRepository()
-        val currentUserId = repo.currentUser.value!!.id
-
-        val groupResult = repo.addGroup(
-            name = "Weekend Getaway",
-            category = com.example.splitwise.data.model.GroupCategory.TRIP,
-            memberIds = listOf(currentUserId, "user_sarah")
-        )
-        assertTrue(groupResult.isSuccess)
-        val group = groupResult.getOrThrow()
-        assertTrue(repo.groups.value.any { it.id == group.id })
-
-        val settlementResult = repo.addSettlement(
-            fromMemberId = "user_sarah",
-            toMemberId = currentUserId,
-            amount = 25.50,
-            groupId = group.id
-        )
-        assertTrue(settlementResult.isSuccess)
-        val settlement = settlementResult.getOrThrow()
-        assertTrue(repo.settlements.value.any { it.id == settlement.id })
     }
 
     private fun DefaultSplitwiseRepository.signedIn(): SessionState.SignedIn {

@@ -46,7 +46,15 @@ import androidx.compose.ui.unit.sp
 import com.example.splitwise.data.model.Debt
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.model.Settlement
-import com.example.splitwise.domain.financial.CurrencyUtils
+import com.example.splitwise.R
+import com.example.splitwise.data.newId
+import com.example.splitwise.domain.money.Currencies
+import com.example.splitwise.domain.money.Money
+import com.example.splitwise.domain.money.MoneyParseResult
+import com.example.splitwise.domain.money.MoneyParser
+import com.example.splitwise.ui.components.messageRes
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import com.example.splitwise.theme.OwedGreen
 import com.example.splitwise.theme.OwesOrange
 import com.example.splitwise.ui.format.Formatters
@@ -57,7 +65,8 @@ import java.util.Locale
  * Context-Safe Settlement Dialog (UX-05, MF-14).
  * Scopes payer and recipient strictly to active group/friend context.
  * Displays current debt, supports 1-tap exact full debt settlement,
- * provides real-time remaining balance preview, and detects overpayment.
+ * provides real-time remaining balance preview, and blocks overpayment.
+ * Amounts are [Money] in the debt's currency; with debts in several currencies the user picks one.
  */
 @Composable
 fun SettleUpDialog(
@@ -67,9 +76,19 @@ fun SettleUpDialog(
     contextName: String? = null,
     debts: List<Debt> = emptyList(),
     onDismiss: () -> Unit,
-    onConfirm: suspend (fromMemberId: String, toMemberId: String, amount: Double) -> Result<Settlement>
+    onConfirm: suspend (Settlement) -> Result<Settlement>
 ) {
     val scope = rememberCoroutineScope()
+    val resources = LocalResources.current
+    val locale = Locale.getDefault()
+    // Idempotency key: one per dialog opening, reused if the payment is retried.
+    val settlementId = remember { newId() }
+    val currencies = remember(prefilledDebt, debts) {
+        (listOfNotNull(prefilledDebt?.amount?.currency) + debts.map { it.amount.currency })
+            .distinct()
+            .ifEmpty { listOf(Currencies.default) }
+    }
+    var currency by remember { mutableStateOf(currencies.first()) }
     var isSubmitting by remember { mutableStateOf(false) }
 
     // Initial payer selection based on prefilled debt or user debts
@@ -98,18 +117,19 @@ fun SettleUpDialog(
     var toMemberId by remember { mutableStateOf(defaultToId) }
 
     // Find the outstanding debt between the selected payer and recipient
-    val currentDebt = remember(fromMemberId, toMemberId, debts) {
-        debts.find { it.fromMemberId == fromMemberId && it.toMemberId == toMemberId }?.amount ?: 0.0
+    val currentDebt = remember(fromMemberId, toMemberId, debts, currency) {
+        debts.find { it.fromMemberId == fromMemberId && it.toMemberId == toMemberId && it.amount.currency == currency }?.amount
+            ?: Money.zero(currency)
     }
 
     // Amount text state
     var amountText by remember {
         mutableStateOf(
-            if (prefilledDebt != null) {
-                String.format(Locale.US, "%.2f", prefilledDebt.amount)
-            } else if (currentDebt > 0.0) {
-                String.format(Locale.US, "%.2f", currentDebt)
-            } else ""
+            when {
+                prefilledDebt != null -> Formatters.plainAmount(prefilledDebt.amount, locale)
+                currentDebt.isPositive -> Formatters.plainAmount(currentDebt, locale)
+                else -> ""
+            }
         )
     }
 
@@ -119,11 +139,10 @@ fun SettleUpDialog(
     val payerName = if (fromMemberId == currentUserId) "You" else memberMap[fromMemberId]?.name ?: "Payer"
     val recipientName = if (toMemberId == currentUserId) "You" else memberMap[toMemberId]?.name ?: "Recipient"
 
-    // Parse input amount in cents
-    val enteredAmount = amountText.toDoubleOrNull() ?: 0.0
-    val enteredCents = CurrencyUtils.toCents(enteredAmount)
-    val currentDebtCents = CurrencyUtils.toCents(currentDebt)
-    val remainingCents = currentDebtCents - enteredCents
+    // Parsed in the debt's currency; Money comparison guards against mixing currencies.
+    val parsed = MoneyParser.parse(amountText, currency, locale)
+    val entered = (parsed as? MoneyParseResult.Ok)?.money
+    val remaining = entered?.let { currentDebt - it }
 
     AlertDialog(
         onDismissRequest = {
@@ -206,6 +225,27 @@ fun SettleUpDialog(
                     }
                 }
 
+                if (currencies.size > 1) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = stringResource(R.string.currency_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        currencies.forEach { option ->
+                            FilterChip(
+                                selected = currency == option,
+                                onClick = {
+                                    currency = option
+                                    errorMessage = null
+                                },
+                                label = { Text(option.code) }
+                            )
+                        }
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(14.dp))
 
                 // Current Debt Info Card & Quick Fill
@@ -228,7 +268,7 @@ fun SettleUpDialog(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            if (currentDebt > 0.0) {
+                            if (currentDebt.isPositive) {
                                 Text(
                                     text = "$payerName owes $recipientName ${Formatters.money(currentDebt)}",
                                     style = MaterialTheme.typography.bodyMedium,
@@ -245,10 +285,10 @@ fun SettleUpDialog(
                             }
                         }
 
-                        if (currentDebt > 0.0) {
+                        if (currentDebt.isPositive) {
                             OutlinedButton(
                                 onClick = {
-                                    amountText = String.format(Locale.US, "%.2f", currentDebt)
+                                    amountText = Formatters.plainAmount(currentDebt, locale)
                                     errorMessage = null
                                 },
                                 shape = RoundedCornerShape(8.dp),
@@ -269,7 +309,7 @@ fun SettleUpDialog(
                         amountText = it
                         errorMessage = null
                     },
-                    label = { Text("Payment Amount ($)") },
+                    label = { Text(stringResource(R.string.settle_amount_label, currency.code)) },
                     placeholder = { Text("0.00") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
@@ -278,15 +318,15 @@ fun SettleUpDialog(
                 )
 
                 // Real-time Balance Preview & Overpayment Warning
-                if (enteredAmount > 0.0) {
+                if (remaining != null) {
                     Spacer(modifier = Modifier.height(10.dp))
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(10.dp),
                         colors = CardDefaults.cardColors(
                             containerColor = when {
-                                remainingCents == 0L -> OwedGreen.copy(alpha = 0.12f)
-                                remainingCents < 0L -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f)
+                                remaining.isZero -> OwedGreen.copy(alpha = 0.12f)
+                                remaining.isNegative -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f)
                                 else -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
                             }
                         )
@@ -299,14 +339,14 @@ fun SettleUpDialog(
                         ) {
                             Icon(
                                 imageVector = when {
-                                    remainingCents == 0L -> Icons.Default.Check
-                                    remainingCents < 0L -> Icons.Default.Warning
+                                    remaining.isZero -> Icons.Default.Check
+                                    remaining.isNegative -> Icons.Default.Warning
                                     else -> Icons.Default.Info
                                 },
                                 contentDescription = null,
                                 tint = when {
-                                    remainingCents == 0L -> OwedGreen
-                                    remainingCents < 0L -> MaterialTheme.colorScheme.error
+                                    remaining.isZero -> OwedGreen
+                                    remaining.isNegative -> MaterialTheme.colorScheme.error
                                     else -> MaterialTheme.colorScheme.primary
                                 },
                                 modifier = Modifier.size(18.dp)
@@ -314,15 +354,15 @@ fun SettleUpDialog(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = when {
-                                    remainingCents == 0L -> "Exact settlement: balance will be settled up (${Formatters.moneyCents(0)})"
-                                    remainingCents > 0L -> "Remaining: $payerName will still owe ${Formatters.moneyCents(remainingCents)}"
-                                    else -> "Overpayment: exceeds debt by ${Formatters.moneyCents(-remainingCents)}. $recipientName will now owe $payerName!"
+                                    remaining.isZero -> "Exact settlement: balance will be settled up (${Formatters.money(remaining)})"
+                                    remaining.isPositive -> "Remaining: $payerName will still owe ${Formatters.money(remaining)}"
+                                    else -> stringResource(R.string.settle_overpayment, Formatters.money(-remaining))
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.Medium,
                                 color = when {
-                                    remainingCents == 0L -> OwedGreen
-                                    remainingCents < 0L -> MaterialTheme.colorScheme.error
+                                    remaining.isZero -> OwedGreen
+                                    remaining.isNegative -> MaterialTheme.colorScheme.error
                                     else -> MaterialTheme.colorScheme.primary
                                 }
                             )
@@ -346,18 +386,27 @@ fun SettleUpDialog(
                 enabled = !isSubmitting,
                 shape = RoundedCornerShape(10.dp),
                 onClick = {
-                    val amount = amountText.toDoubleOrNull()
                     if (fromMemberId == toMemberId) {
                         errorMessage = "Payer and recipient cannot be the same person"
                         return@Button
                     }
-                    if (amount == null || amount <= 0.0 || amount.isNaN() || amount.isInfinite()) {
-                        errorMessage = "Please enter a valid positive payment amount"
+                    val amount = when (parsed) {
+                        is MoneyParseResult.Ok -> parsed.money
+                        is MoneyParseResult.Invalid -> {
+                            errorMessage = resources.getString(parsed.reason.messageRes())
+                            return@Button
+                        }
+                    }
+                    // Overpayment is blocked (docs/PLAN.md §1): a payment can't exceed the outstanding debt.
+                    if (amount > currentDebt) {
+                        errorMessage = resources.getString(R.string.settle_error_overpayment, Formatters.money(currentDebt))
                         return@Button
                     }
                     scope.launch {
                         isSubmitting = true
-                        val result = onConfirm(fromMemberId, toMemberId, amount)
+                        val result = onConfirm(
+                            Settlement(id = settlementId, groupId = null, fromMemberId = fromMemberId, toMemberId = toMemberId, amount = amount)
+                        )
                         isSubmitting = false
                         if (result.isSuccess) {
                             onDismiss()

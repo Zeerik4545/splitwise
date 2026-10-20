@@ -59,7 +59,19 @@ import com.example.splitwise.data.model.ExpenseCategory
 import com.example.splitwise.data.model.Group
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.model.Split
-import com.example.splitwise.domain.financial.CurrencyUtils
+import com.example.splitwise.data.newId
+import com.example.splitwise.domain.money.Currencies
+import com.example.splitwise.domain.money.MoneyParseResult
+import com.example.splitwise.domain.money.MoneyParser
+import com.example.splitwise.domain.split.SplitEngine
+import com.example.splitwise.domain.split.SplitMethod
+import com.example.splitwise.domain.split.SplitResult
+import com.example.splitwise.ui.components.CurrencyPicker
+import com.example.splitwise.ui.components.messageRes
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import com.example.splitwise.R
+import java.util.Locale
 import kotlinx.coroutines.launch
 
 /**
@@ -67,7 +79,9 @@ import kotlinx.coroutines.launch
  * - Scalable picker controls (UX-06): Replaces unbounded horizontal chips with structured pickers.
  * - Per-field inline error feedback (UX-07): Highlights specific inputs with supporting text.
  * - Empty-state validation for groups (UX-08): Prevents recording orphaned multi-user expenses without a group.
- * - Minor-unit cents precision: Guarantees zero penny loss across all split allocations.
+ * - Money end to end: the amount is parsed with [MoneyParser] in the expense's currency (the group's,
+ *   or the picked one for a direct expense) and split exactly with [SplitEngine].
+ * - One client id per opening of the dialog, reused on retry, so a double submit stores one expense.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -78,17 +92,12 @@ fun AddExpenseDialog(
     preselectedGroupId: String? = null,
     preselectedFriendId: String? = null,
     onDismiss: () -> Unit,
-    onConfirm: suspend (
-        title: String,
-        amount: Double,
-        paidById: String,
-        splits: List<Split>,
-        category: ExpenseCategory,
-        groupId: String?,
-        notes: String
-    ) -> Result<Expense>
+    onConfirm: suspend (Expense) -> Result<Expense>
 ) {
     val scope = rememberCoroutineScope()
+    val resources = LocalResources.current
+    // Idempotency key: generated once per dialog opening and reused for every retry.
+    val expenseId = remember { newId() }
     var isSubmitting by remember { mutableStateOf(false) }
     val friends = members.filter { it.id != currentUserId }
 
@@ -125,6 +134,10 @@ fun AddExpenseDialog(
     var groupError by remember { mutableStateOf<String?>(null) }
 
     val activeGroup = groups.find { it.id == selectedGroupId }
+
+    // Group expenses use the group's currency; direct expenses use the picked one.
+    var directCurrency by remember { mutableStateOf(Currencies.default) }
+    val currency = if (splitModeTab == 1) activeGroup?.currency ?: Currencies.default else directCurrency
     val eligibleMembers = remember(selectedGroupId, groups, members) {
         if (activeGroup != null) {
             members.filter { activeGroup.memberIds.contains(it.id) }
@@ -225,7 +238,7 @@ fun AddExpenseDialog(
                         amountError = null
                         generalError = null
                     },
-                    label = { Text("Amount ($) *") },
+                    label = { Text(stringResource(R.string.expense_amount_label, currency.code)) },
                     placeholder = { Text("0.00") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     isError = amountError != null,
@@ -238,6 +251,19 @@ fun AddExpenseDialog(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp)
                 )
+
+                if (splitModeTab == 0) {
+                    Text(
+                        text = stringResource(R.string.currency_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    CurrencyPicker(selected = directCurrency, onSelect = {
+                        directCurrency = it
+                        amountError = null
+                    })
+                }
 
                 Spacer(modifier = Modifier.height(12.dp))
 
@@ -604,14 +630,19 @@ fun AddExpenseDialog(
                         hasError = true
                     }
 
-                    val amount = amountText.toDoubleOrNull()
-                    if (amount == null || amount <= 0.0 || amount.isNaN() || amount.isInfinite()) {
-                        amountError = "Please enter a valid amount greater than $0.00"
-                        hasError = true
+                    val total = when (val parsed = MoneyParser.parse(amountText, currency, Locale.getDefault())) {
+                        is MoneyParseResult.Ok -> parsed.money
+                        is MoneyParseResult.Invalid -> {
+                            amountError = resources.getString(parsed.reason.messageRes())
+                            null
+                        }
                     }
 
-                    if (hasError || amount == null) return@Button
+                    if (hasError || total == null) return@Button
 
+                    val payerId: String
+                    val method: SplitMethod
+                    val groupId: String?
                     if (splitModeTab == 0) {
                         // Friend 1-on-1 split
                         val friend = friends.find { it.id == selectedFriendId }
@@ -619,49 +650,19 @@ fun AddExpenseDialog(
                             friendError = "Please select a friend to split with"
                             return@Button
                         }
-
-                        val (payerId, splits) = when (friendSplitOption) {
+                        groupId = null
+                        when (friendSplitOption) {
                             0 -> {
-                                val shares = CurrencyUtils.splitEquallyDecimal(amount, 2)
-                                currentUserId to listOf(
-                                    Split(currentUserId, shares[0]),
-                                    Split(friend.id, shares[1])
-                                )
+                                payerId = currentUserId
+                                method = SplitMethod.Equal(listOf(currentUserId, friend.id))
                             }
                             1 -> {
-                                currentUserId to listOf(
-                                    Split(friend.id, amount)
-                                )
+                                payerId = currentUserId
+                                method = SplitMethod.Exact(mapOf(friend.id to total.minorUnits))
                             }
                             else -> {
-                                friend.id to listOf(
-                                    Split(currentUserId, amount)
-                                )
-                            }
-                        }
-
-                        val validation = CurrencyUtils.validateSplits(amount, splits)
-                        if (validation.isFailure) {
-                            generalError = validation.exceptionOrNull()?.message ?: "Invalid expense splits"
-                            return@Button
-                        }
-
-                        scope.launch {
-                            isSubmitting = true
-                            val result = onConfirm(
-                                cleanTitle,
-                                amount,
-                                payerId,
-                                splits,
-                                selectedCategory,
-                                null,
-                                ""
-                            )
-                            isSubmitting = false
-                            if (result.isSuccess) {
-                                onDismiss()
-                            } else {
-                                generalError = result.exceptionOrNull()?.localizedMessage ?: "Failed to save expense"
+                                payerId = friend.id
+                                method = SplitMethod.Exact(mapOf(currentUserId to total.minorUnits))
                             }
                         }
                     } else {
@@ -670,41 +671,42 @@ fun AddExpenseDialog(
                             groupError = "Please select a group"
                             return@Button
                         }
-
                         val selectedSplitMembers = eligibleMembers.filter { includedMemberIds[it.id] == true }
                         if (selectedSplitMembers.isEmpty()) {
                             splitSelectionError = "Please select at least one member to split with"
                             return@Button
                         }
+                        groupId = selectedGroupId
+                        payerId = paidByIdGroup
+                        method = SplitMethod.Equal(selectedSplitMembers.map { it.id })
+                    }
 
-                        val shares = CurrencyUtils.splitEquallyDecimal(amount, selectedSplitMembers.size)
-                        val splits = selectedSplitMembers.mapIndexed { index, member ->
-                            Split(memberId = member.id, amount = shares[index])
-                        }
-
-                        val validation = CurrencyUtils.validateSplits(amount, splits)
-                        if (validation.isFailure) {
-                            generalError = validation.exceptionOrNull()?.message ?: "Invalid expense splits"
+                    val splits = when (val result = SplitEngine.allocate(total, method)) {
+                        is SplitResult.Allocated -> result.shares.map { Split(it.memberId, it.amount) }
+                        is SplitResult.Invalid -> {
+                            generalError = resources.getString(R.string.expense_error_split_invalid)
                             return@Button
                         }
+                    }
 
-                        scope.launch {
-                            isSubmitting = true
-                            val result = onConfirm(
-                                cleanTitle,
-                                amount,
-                                paidByIdGroup,
-                                splits,
-                                selectedCategory,
-                                selectedGroupId,
-                                ""
+                    scope.launch {
+                        isSubmitting = true
+                        val result = onConfirm(
+                            Expense(
+                                id = expenseId,
+                                groupId = groupId,
+                                title = cleanTitle,
+                                total = total,
+                                paidById = payerId,
+                                splits = splits,
+                                category = selectedCategory
                             )
-                            isSubmitting = false
-                            if (result.isSuccess) {
-                                onDismiss()
-                            } else {
-                                generalError = result.exceptionOrNull()?.localizedMessage ?: "Failed to save expense"
-                            }
+                        )
+                        isSubmitting = false
+                        if (result.isSuccess) {
+                            onDismiss()
+                        } else {
+                            generalError = result.exceptionOrNull()?.localizedMessage ?: "Failed to save expense"
                         }
                     }
                 }

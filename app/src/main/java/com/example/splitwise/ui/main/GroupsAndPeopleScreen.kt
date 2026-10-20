@@ -46,7 +46,6 @@ import com.example.splitwise.ui.common.SyncStateContainer
 import com.example.splitwise.ui.components.AvatarBadge
 import com.example.splitwise.ui.components.GroupItemCard
 import com.example.splitwise.ui.format.Formatters
-import kotlin.math.abs
 
 @Composable
 fun GroupsAndPeopleScreen(
@@ -134,7 +133,7 @@ private fun HeaderAction(label: String, onClick: () -> Unit) {
 private fun LazyListScope.friendRows(friends: List<FriendUiModel>, onPersonClick: (String) -> Unit) {
     items(friends, key = { it.member.id }) { friendUi ->
         val friend = friendUi.member
-        val bal = friendUi.balanceWithUser
+        val balances = friendUi.balancesWithUser
         Card(
             onClick = { onPersonClick(friend.id) },
             modifier = Modifier.fillMaxWidth(),
@@ -161,14 +160,23 @@ private fun LazyListScope.friendRows(friends: List<FriendUiModel>, onPersonClick
                     }
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                when {
-                    bal > 0.01 -> BalanceLabel(stringResource(R.string.people_owes_you), Formatters.money(abs(bal)), OwedGreen)
-                    bal < -0.01 -> BalanceLabel(stringResource(R.string.people_you_owe), Formatters.money(abs(bal)), OwesOrange)
-                    else -> Text(
+                if (balances.isEmpty()) {
+                    Text(
                         text = stringResource(R.string.people_settled),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                } else {
+                    // One label per currency; never summed across currencies.
+                    Column(horizontalAlignment = Alignment.End) {
+                        balances.forEach { bal ->
+                            if (bal.isPositive) {
+                                BalanceLabel(stringResource(R.string.people_owes_you), Formatters.money(bal), OwedGreen)
+                            } else {
+                                BalanceLabel(stringResource(R.string.people_you_owe), Formatters.money(-bal), OwesOrange)
+                            }
+                        }
+                    }
                 }
             }
         }

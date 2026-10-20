@@ -1,13 +1,15 @@
 package com.example.splitwise.ui.main
 
 import com.example.splitwise.data.DefaultSplitwiseRepository
-import com.example.splitwise.data.model.ExpenseCategory
+import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.Split
+import com.example.splitwise.data.newId
+import com.example.splitwise.domain.money.Currencies
+import com.example.splitwise.domain.money.Money
 import com.example.splitwise.ui.SplitwiseViewModel
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -54,22 +56,41 @@ class MainScreenViewModelTest {
     fun viewModel_summaryIgnoresUnrelatedFinancialEvents() = runTest {
         val repo = DefaultSplitwiseRepository()
         val viewModel = SplitwiseViewModel(repo)
-        val initial = viewModel.uiState.filter { it.currentUser != null }.first()
+        val initial = viewModel.uiState.filter { it.isLoaded && it.currentUser?.id == "user_me" }.first()
 
+        // Creators record their own expenses, so the unrelated one is recorded by Sarah.
+        repo.signIn("sarah.chen@example.com", "password123")
+        val usd = { minor: Long -> Money(minor, Currencies.USD) }
         repo.addExpense(
-            title = "Unrelated expense",
-            amount = 20.0,
-            paidById = "user_sarah",
-            splits = listOf(
-                Split(memberId = "user_sarah", amount = 10.0),
-                Split(memberId = "user_david", amount = 10.0)
-            ),
-            category = ExpenseCategory.OTHER,
-            groupId = null
-        )
-        yield()
+            Expense(
+                id = newId(),
+                groupId = null,
+                title = "Unrelated expense",
+                total = usd(2_000),
+                paidById = "user_sarah",
+                splits = listOf(Split("user_sarah", usd(1_000)), Split("user_david", usd(1_000)))
+            )
+        ).getOrThrow()
+        repo.signIn("alex@example.com", "password123")
+        val after = viewModel.uiState.filter { it.isLoaded && it.currentUser?.id == "user_me" && it !== initial }.first()
 
-        assertEquals(initial.summary, viewModel.uiState.value.summary)
-        assertTrue(viewModel.uiState.value.allExpenses.none { it.title == "Unrelated expense" })
+        assertEquals(initial.summaries, after.summaries)
+        assertTrue(after.allExpenses.none { it.title == "Unrelated expense" })
+    }
+
+    @Test
+    fun viewModel_summariesArePerCurrency_neverCombined() = runTest {
+        val viewModel = SplitwiseViewModel(DefaultSplitwiseRepository())
+        val state = viewModel.uiState.filter { it.isLoaded && it.currentUser != null }.first()
+
+        assertEquals(listOf(Currencies.PKR, Currencies.USD), state.summaries.map { it.net.currency })
+        val pkr = state.summaries.first()
+        // Sample data: David paid Rs 9,000 for Alex and himself in the PKR group.
+        assertEquals(Money(-450_000, Currencies.PKR), pkr.net)
+        assertEquals(Money(450_000, Currencies.PKR), pkr.youOwe)
+        assertEquals(Money.zero(Currencies.PKR), pkr.youAreOwed)
+        state.summaries.forEach { assertEquals(it.net, it.youAreOwed - it.youOwe) }
+        val lahore = state.groups.first { it.group.currency == Currencies.PKR }
+        assertEquals(Money(900_000, Currencies.PKR), lahore.totalSpend)
     }
 }
