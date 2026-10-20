@@ -23,6 +23,10 @@ class ExpenseRulesTest {
         // Positive control: the valid v2 doc is accepted, so the denials below are about one field each.
         val okId = uniqueId(EXPENSES)
         db.collection(EXPENSES).document(okId).set(valid(okId)).awaitWithin()
+        val exactId = uniqueId(EXPENSES)
+        db.collection(EXPENSES).document(exactId).set(
+            valid(exactId) + mapOf("splitMethod" to "EXACT", "splitInputs" to mapOf(me.uid to 2500L, friend to 2500L))
+        ).awaitWithin()
 
         assertCreatesDenied(EXPENSES, mapOf<String, (String) -> Map<String, Any?>>(
             "totalMinor as string" to { valid(it) + ("totalMinor" to "5000") },
@@ -62,6 +66,23 @@ class ExpenseRulesTest {
             "split item missing memberId" to {
                 valid(it) + ("splits" to listOf(mapOf("amountMinor" to 5000L)))
             },
+            // M5 fields: required on create, version 1, not deleted, never pre-stamped as updated.
+            "missing splitMethod" to { valid(it) - "splitMethod" },
+            "unknown splitMethod" to { valid(it) + ("splitMethod" to "RANDOM") },
+            "missing splitInputs" to { valid(it) - "splitInputs" },
+            "splitInputs as list" to { valid(it) + ("splitInputs" to listOf(1L)) },
+            "splitInputs float value" to { valid(it) + ("splitInputs" to mapOf(me.uid to 50.5)) },
+            "splitInputs negative value" to { valid(it) + ("splitInputs" to mapOf(me.uid to -1L)) },
+            "splitInputs 101 keys" to { valid(it) + ("splitInputs" to (1..101).associate { n -> "m$n" to 1L }) },
+            "missing version" to { valid(it) - "version" },
+            "version 2" to { valid(it) + ("version" to 2L) },
+            "version 0" to { valid(it) + ("version" to 0L) },
+            "version as string" to { valid(it) + ("version" to "1") },
+            "missing deleted" to { valid(it) - "deleted" },
+            "deleted true" to { valid(it) + ("deleted" to true) },
+            "deleted as string" to { valid(it) + ("deleted" to "false") },
+            "updatedBy present" to { valid(it) + ("updatedBy" to me.uid) },
+            "updatedAt present" to { valid(it) + ("updatedAt" to FieldValue.serverTimestamp()) },
             "legacy v1 shape" to {
                 mapOf(
                     "id" to it, "groupId" to "", "title" to "Dinner", "totalAmount" to 50.0,
@@ -87,10 +108,11 @@ class ExpenseRulesTest {
         val listA = db.collection(EXPENSES).whereArrayContains("participantIds", a.uid).get().awaitWithin()
         assertTrue(listA.documents.any { it.id == id })
 
-        // The other participant can read and edit mutable fields.
+        // The other participant can read. Edits are versioned (ExpenseRevisionRulesTest); a plain
+        // update is never enough.
         signIn(b)
         assertTrue(ref.get().awaitWithin().exists())
-        ref.update(mapOf("title" to "Dinner (edited)", "notes" to "split evenly")).awaitWithin()
+        expectDenied("unversioned update") { ref.update(mapOf("title" to "Dinner (edited)")).awaitWithin() }
 
         signIn(outsider)
         expectDenied("outsider get") { ref.get().awaitWithin() }
@@ -104,37 +126,11 @@ class ExpenseRulesTest {
         expectDenied("outsider delete") { ref.delete().awaitWithin() }
 
         signIn(a)
-        ref.delete().awaitWithin()
+        expectDenied("creator hard delete") { ref.delete().awaitWithin() }
     }
 
     @Test
-    fun update_keepsImmutablesAndV2Shape() = runBlocking<Unit> {
-        val a = newUser()
-        val friend = uniqueId("friend")
-        val id = uniqueId(EXPENSES)
-        val ref = db.collection(EXPENSES).document(id)
-        ref.set(v2Expense(id, a.uid, friend)).awaitWithin()
-
-        assertUpdatesDenied(ref, mapOf(
-            "change id" to mapOf("id" to "other"),
-            "change createdBy (to another participant)" to mapOf("createdBy" to friend),
-            "change createdAt" to mapOf("createdAt" to Timestamp.now()),
-            "change currency" to mapOf("currency" to "EUR"),
-            "change schemaVersion" to mapOf("schemaVersion" to 3),
-            "remove schemaVersion" to mapOf("schemaVersion" to FieldValue.delete()),
-            "float totalMinor" to mapOf("totalMinor" to 10.5),
-            "extra field" to mapOf("hacked" to true),
-        ))
-
-        // Editing amounts/splits with valid ints is fine.
-        ref.update(mapOf(
-            "totalMinor" to 7000L,
-            "splits" to listOf(split(a.uid, 3500L), split(friend, 3500L)),
-        )).awaitWithin()
-    }
-
-    @Test
-    fun idempotentRetry_blindSetDenied_unchangedImmutablesAllowed() = runBlocking<Unit> {
+    fun idempotentRetry_secondSetDenied() = runBlocking<Unit> {
         val a = newUser()
         val id = uniqueId(EXPENSES)
         val ref = db.collection(EXPENSES).document(id)
@@ -145,9 +141,10 @@ class ExpenseRulesTest {
         // createdAt "changes" and the retry is denied. The app must create in a transaction.
         expectDenied("blind retry of the same set()") { ref.set(doc).awaitWithin() }
 
-        // Re-writing the stored doc (same createdAt) keeps every immutable and is allowed.
+        // Even re-writing the stored doc is denied (no version bump, no revision): the app creates
+        // once and, on PERMISSION_DENIED, reads the doc back to see the write already happened.
         val stored = ref.get().awaitWithin().data!!
-        ref.set(stored).awaitWithin()
+        expectDenied("re-writing the stored doc") { ref.set(stored).awaitWithin() }
     }
 
     @Test
