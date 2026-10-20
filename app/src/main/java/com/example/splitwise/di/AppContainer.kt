@@ -3,8 +3,8 @@ package com.example.splitwise.di
 import android.util.Log
 import com.example.splitwise.data.FirestoreSplitwiseRepository
 import com.example.splitwise.data.SplitwiseRepository
+import com.example.splitwise.data.auth.CredentialManagerGoogleIdTokenProvider
 import com.example.splitwise.data.auth.GoogleIdTokenProvider
-import com.example.splitwise.data.auth.GoogleTokenResult
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 
@@ -43,9 +43,7 @@ class DefaultAppContainer(
     }
     override val splitwiseRepository: SplitwiseRepository by repositoryDelegate
 
-    // M1 scaffold: replaced with the Credential Manager implementation by the google-signin agent.
-    override val googleIdTokenProvider: GoogleIdTokenProvider =
-        GoogleIdTokenProvider { GoogleTokenResult.NotConfigured }
+    override val googleIdTokenProvider: GoogleIdTokenProvider = CredentialManagerGoogleIdTokenProvider()
 
     override fun close() {
         if (repositoryDelegate.isInitialized()) {

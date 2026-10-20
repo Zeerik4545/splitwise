@@ -91,4 +91,9 @@ dependencies {
   implementation(firebaseBom)
   implementation(libs.firebase.auth)
   implementation(libs.firebase.firestore)
+
+  // Google sign-in (Credential Manager)
+  implementation(libs.androidx.credentials)
+  implementation(libs.androidx.credentials.play.services.auth)
+  implementation(libs.googleid)
 }
