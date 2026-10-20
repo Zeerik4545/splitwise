@@ -219,3 +219,36 @@ Document ID = the new version number as a string (e.g. `"2"`). It is written in 
 Rules: `isValidUser` allows the field and requires a supported code when present. Only the owner can change it (the friend-link exception still permits changing `friendIds` alone). Reminder for the privacy copy: **any signed-in user can read every `users` doc** (name, email, avatar colour, default currency, friend list).
 
 Device-local only (never in Firestore): theme preference (SharedPreferences `settings` / `theme_mode`).
+
+---
+
+# M6 additions: settlements (still `schemaVersion: 2`)
+
+Decided 2026-10-21. Policy (docs/PLAN.md §1): overpayment is blocked; a settlement correction is a **linked reversal**; history is never rewritten.
+
+## settlements/{settlementId}: new fields
+
+| Field | Type | Notes |
+|---|---|---|
+| note | string | ≤ 500 chars. **Required on create** (`""` when empty). Pre-M6 docs lack it: read as `""`. |
+| reversalOf | string | Only on a reversal: the original settlement's id. |
+| reason | string | Only on a reversal, and then required: 1–200 chars. |
+
+## Reversal
+
+A reversal is a **new** settlement document; the original is never updated or deleted.
+
+- Document ID: `reversal__{originalId}` (deterministic, so a payment can only be reversed once: a second create on that id is an update, which is denied). A plain payment may not use an id starting with `reversal__`.
+- Same `currency`, `amountMinor` and `groupId` as the original; `fromMemberId`/`toMemberId` swapped; `participantIds` = the same two people.
+- The original must be a v2 document that is not itself a reversal (no reversal of a reversal), and the caller must be one of its participants (payer or recipient; a group member who isn't in the payment can't).
+- `timestamp` is when the reversal was recorded; `createdBy` is the caller.
+- Ledger: a reversal is an ordinary payment the other way, so it nets the original to zero. Both stay visible ("Reversed" / "Reversal").
+
+Rules check the invariants with `get(/settlements/$(reversalOf))`.
+
+## Access
+
+- Read (get / list): unchanged (participants, plus group members for group settlements).
+- **Create:** a plain payment or a valid reversal (above), `note` present.
+- **No update, no delete** for anyone: settlements are immutable. An idempotent retry of a create is therefore always a denied update; `DocumentReference.createOnce` reads the doc back and treats "it exists" as success.
+- Overpayment (amount ≤ what the payer owes the recipient in that group, or directly) is enforced in the domain layer (`SettlementPolicy.requireWithinDebt`) before any write; rules can't compute balances.

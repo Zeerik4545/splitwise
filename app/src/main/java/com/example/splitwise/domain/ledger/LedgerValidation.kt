@@ -67,6 +67,17 @@ object LedgerValidation {
         require(creatorId == settlement.fromMemberId || creatorId == settlement.toMemberId) {
             "You can only record payments you sent or received"
         }
+        // M6: note, and the reversal link + reason (docs/FIRESTORE_SCHEMA.md "M6 additions").
+        require(settlement.note.length <= SettlementPolicy.MAX_NOTE_LENGTH) { "Keep the note under ${SettlementPolicy.MAX_NOTE_LENGTH} characters" }
+        val original = settlement.reversalOf
+        if (original == null) {
+            require(settlement.reason.isEmpty()) { "Only a reversal has a reason" }
+            require(!SettlementPolicy.isReversalId(settlement.id)) { "Settlement id is reserved for reversals" }
+        } else {
+            require(settlement.id == SettlementPolicy.reversalId(original)) { "A reversal's id must be reversal__<original id>" }
+            require(settlement.reason.isNotBlank()) { "Say briefly why you're reversing this payment" }
+            require(settlement.reason.length <= SettlementPolicy.MAX_REASON_LENGTH) { "Keep the reason under ${SettlementPolicy.MAX_REASON_LENGTH} characters" }
+        }
     }
 
     private fun requireId(id: String, label: String) =

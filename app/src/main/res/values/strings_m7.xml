@@ -30,7 +30,6 @@
     <string name="activity_event_deleted">%1$s deleted this</string>
     <string name="activity_event_payment_title">%1$s paid %2$s</string>
     <string name="activity_event_payment_by">Payment recorded by %1$s</string>
-    <string name="activity_event_context">%1$s • %2$s</string>
 
     <string name="activity_load_more">Load more</string>
     <string name="activity_no_matches_title">No matches</string>

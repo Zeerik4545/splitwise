@@ -39,10 +39,11 @@ fun OverviewScreen(
     currentUserId: String,
     syncState: SyncState,
     onRetry: () -> Unit,
-    openDialog: (ShellDialog) -> Unit,
+    onSettleDebt: (com.example.splitwise.data.model.Debt) -> Unit,
     onNewGroup: () -> Unit,
     onExpenseClick: (com.example.splitwise.data.model.Expense) -> Unit,
     onSeeAllActivity: () -> Unit,
+    onSettlementClick: (com.example.splitwise.data.model.Settlement) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val recent = uiState.activityEvents().take(RECENT_ACTIVITY_LIMIT) // M7: same event model as the Activity tab
@@ -84,7 +85,7 @@ fun OverviewScreen(
                         fromMember = memberMap[debt.fromMemberId],
                         toMember = memberMap[debt.toMemberId],
                         currentUserId = currentUserId,
-                        onSettle = { openDialog(ShellDialog.SettleUp(debt)) },
+                        onSettle = { onSettleDebt(debt) },
                     )
                 }
             }
@@ -100,8 +101,12 @@ fun OverviewScreen(
                         event = item,
                         currentUserId = currentUserId,
                         showDate = true,
-                        onClick = (item as? ActivityEvent.ExpenseAdded)?.let { { onExpenseClick(it.expense) } }
-                            ?: (item as? ActivityEvent.ExpenseEdited)?.let { { onExpenseClick(it.expense) } },
+                        onClick = when (item) {
+                            is ActivityEvent.ExpenseAdded -> { { onExpenseClick(item.expense) } }
+                            is ActivityEvent.ExpenseEdited -> { { onExpenseClick(item.expense) } }
+                            is ActivityEvent.SettlementRecorded -> { { onSettlementClick(item.settlement) } }
+                            else -> null
+                        },
                     )
                 }
             }

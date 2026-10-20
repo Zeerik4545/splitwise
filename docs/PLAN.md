@@ -192,6 +192,12 @@ Status (2026-10-21, on `main`): **done.**
 
 ### M6: Settlements
 
+Status (2026-10-21, branch `worktree-agent-a171d34ce127a5ad8`): **code complete, awaiting integration.**
+- Full-screen Record payment composer (replaces SettleUpDialog): starts from a debt, defaults to it, blocks overpayment with the maximum shown, date + note, review sentence with what remains, save-time re-check, draft survives process death.
+- Settlement detail with status/links; Reverse payment (payer or recipient, reason required) creates `reversal__{id}`; rows label "Reversed" / "Reversal". Overview direct debts are now pairwise (match what a payment may settle).
+- Rules: settlements create-only (no update/delete), `note` required on create, reversal invariants checked against the original. Not yet deployed to production.
+- Tests: unit (SettlementPolicy, PaymentDraft, fake repo, DTOs); emulator SettlementRulesTest 7, FirestoreSettlementsTest 3; Compose SettlementFlowTest 6.
+
 - Starts from a specific debt. Amount defaults to the outstanding debt and can't exceed it. Review before save. "Record payment" wording.
 - Settlement detail and linked reversal.
 

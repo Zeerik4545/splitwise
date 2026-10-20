@@ -10,7 +10,7 @@ import com.example.splitwise.domain.money.Money
 enum class ActivityType { EXPENSES, PAYMENTS, DELETED }
 
 /** Label shown on a row whose record was changed after it was created. */
-enum class ActivityStatus { NONE, EDITED, DELETED, REVERSED }
+enum class ActivityStatus { NONE, EDITED, DELETED, REVERSED, REVERSAL }
 
 /** Fields every event carries, already resolved to display names (so search never needs the lookup tables). */
 data class EventInfo(
@@ -57,9 +57,8 @@ sealed class ActivityEvent {
     }
 
     /**
-     * A recorded payment. [status] is NONE, or REVERSED once a reversal of it exists.
-     * ponytail: M6 adds `reversalOf` to Settlement; then pass the reversed ids to [buildActivityEvents]
-     * (`reversedSettlementIds`) and add a `SettlementReversal` case here (type PAYMENTS, status REVERSED).
+     * A recorded payment: status REVERSED once a reversal of it exists, REVERSAL for the reversal
+     * record itself (M6: a swapped payment linked by `reversalOf`), else NONE.
      */
     data class SettlementRecorded(
         val settlement: Settlement,
@@ -114,7 +113,11 @@ fun buildActivityEvents(
                 it.id, it.timestamp, it.createdBy.ifBlank { it.fromMemberId }, it.groupId,
                 listOf(it.fromMemberId, it.toMemberId).distinct(), it.amount, "", "",
             ),
-            if (it.id in reversedSettlementIds) ActivityStatus.REVERSED else ActivityStatus.NONE,
+            when {
+                it.isReversal -> ActivityStatus.REVERSAL
+                it.id in reversedSettlementIds -> ActivityStatus.REVERSED
+                else -> ActivityStatus.NONE
+            },
         )
     }
     return (live + gone + payments).sortedWith(compareByDescending<ActivityEvent> { it.timestamp }.thenBy { it.id })

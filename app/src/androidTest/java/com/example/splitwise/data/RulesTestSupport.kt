@@ -226,7 +226,22 @@ internal fun v2Settlement(id: String, from: String, to: String, creator: String 
     "createdBy" to creator,
     "createdAt" to FieldValue.serverTimestamp(),
     "schemaVersion" to 2,
+    "note" to "", // M6: required on create
 )
+
+/** M6: the linked reversal of [original] (a [v2Settlement] map): id reversal__{id}, parties swapped. */
+internal fun v2Reversal(original: Map<String, Any?>, creator: String, reason: String = "Paid by mistake"): Map<String, Any?> {
+    val id = "reversal__${original["id"]}"
+    return original + mapOf(
+        "id" to id,
+        "fromMemberId" to original["toMemberId"],
+        "toMemberId" to original["fromMemberId"],
+        "createdBy" to creator,
+        "createdAt" to FieldValue.serverTimestamp(),
+        "reversalOf" to original["id"],
+        "reason" to reason,
+    )
+}
 
 // ---------------------------------------------------------------------------------------------
 // Legacy seeding (v1 docs, pre-M5 v2 docs). Rules forbid creating them, so seed through the emulator REST API with

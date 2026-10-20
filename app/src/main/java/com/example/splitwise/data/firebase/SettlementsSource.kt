@@ -1,7 +1,9 @@
 package com.example.splitwise.data.firebase
 
 import com.example.splitwise.data.firebase.dto.SettlementDto
+import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.Settlement
+import com.example.splitwise.data.prepareReversal
 import com.example.splitwise.data.prepareSettlement
 import com.example.splitwise.data.sync.PendingWrites
 import com.example.splitwise.data.sync.QueuedWrite
@@ -31,10 +33,30 @@ internal class SettlementsSource(private val firestore: FirebaseFirestore, priva
 
     fun clear() = results.clear()
 
-    /** Validates and stamps [settlement] for [creatorId], then creates it idempotently. */
-    suspend fun add(settlement: Settlement, creatorId: String?): Result<Settlement> = runCatching {
-        val stamped = prepareSettlement(settlement, creatorId)
-        collection.document(stamped.id).createOnce(SettlementDto.toMap(stamped), writes, QueuedWrite(QueuedWrite.Kind.SETTLEMENT, stamped.id))
+    /**
+     * Validates and stamps [settlement] for [creatorId] (overpayment checked against [expenses] and
+     * the synced settlements), then creates it idempotently.
+     */
+    suspend fun add(settlement: Settlement, creatorId: String?, expenses: List<Expense>): Result<Settlement> = runCatching {
+        val stamped = prepareSettlement(settlement, creatorId, expenses, settlements.value)
+        create(stamped)
         stamped
+    }
+
+    /** The one write path for payments and reversals (M8 swaps in its queued createOnce here). */
+    // M8: offline creates return Pending instead of waiting for the server; payments and reversals share this path.
+    private suspend fun create(settlement: Settlement) =
+        collection.document(settlement.id)
+            .createOnce(SettlementDto.toMap(settlement), writes, QueuedWrite(QueuedWrite.Kind.SETTLEMENT, settlement.id))
+
+    /**
+     * M6: creates the linked reversal `reversal__{settlementId}`. Settlements are never updated or
+     * deleted; the deterministic id lets the rules allow exactly one reversal per payment.
+     */
+    suspend fun reverse(settlementId: String, reason: String, userId: String?): Result<Settlement> = runCatching {
+        // Validated against the synced settlements (no server read); the rules re-check against the original.
+        val reversal = prepareReversal(settlementId, reason, userId, settlements.value)
+        create(reversal)
+        reversal
     }
 }

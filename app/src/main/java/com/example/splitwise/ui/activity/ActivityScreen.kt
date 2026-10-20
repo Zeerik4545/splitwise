@@ -84,6 +84,7 @@ fun ActivityScreen(
     onRetry: () -> Unit,
     onExpenseClick: (Expense) -> Unit,
     onAddExpense: () -> Unit,
+    onSettlementClick: (com.example.splitwise.data.model.Settlement) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val me = uiState.currentUser?.id.orEmpty()
@@ -160,7 +161,7 @@ fun ActivityScreen(
                                     is ActivityEvent.ExpenseAdded -> { { onExpenseClick(event.expense) } }
                                     is ActivityEvent.ExpenseEdited -> { { onExpenseClick(event.expense) } }
                                     is ActivityEvent.ExpenseDeleted -> { { deletedId = event.id } }
-                                    is ActivityEvent.SettlementRecorded -> null
+                                    is ActivityEvent.SettlementRecorded -> { { onSettlementClick(event.settlement) } }
                                 },
                             )
                         }

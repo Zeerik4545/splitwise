@@ -93,7 +93,6 @@
     <string name="ecomp_change_date">Date</string>
     <string name="ecomp_change_category">Category</string>
     <string name="ecomp_change_notes">Notes changed</string>
-    <string name="ecomp_change_method">Split method or values changed</string>
     <string name="ecomp_no_changes">You haven\'t changed anything yet.</string>
     <string name="ecomp_reason">Reason for the change</string>
     <string name="ecomp_reason_error">Say briefly why you\'re changing it</string>

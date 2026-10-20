@@ -20,10 +20,17 @@ internal object SettlementDto {
     private const val TIMESTAMP = "timestamp"
     private const val CREATED_BY = "createdBy"
     private const val CREATED_AT = "createdAt"
+    // M6
+    private const val NOTE = "note"
+    private const val REVERSAL_OF = "reversalOf"
+    private const val REASON = "reason"
 
     fun fromSnapshot(doc: DocumentSnapshot): Settlement? = doc.mapOrSkip(COLLECTION, ::fromMap)
 
-    /** Null for legacy (non-v2) or malformed documents. Direct settlements (`groupId: ""`) read back as null. */
+    /**
+     * Null for legacy (non-v2) or malformed documents. Direct settlements (`groupId: ""`) read back as null.
+     * Pre-M6 docs have no `note` (read as ""); only reversals carry `reversalOf` + `reason`.
+     */
     fun fromMap(docId: String, data: Map<String, Any?>): Settlement? = try {
         if (!data.isSchemaV2()) null else Settlement(
             id = data.requireString(ID),
@@ -32,7 +39,10 @@ internal object SettlementDto {
             toMemberId = data.requireString(TO_MEMBER_ID),
             amount = Money(data.requireInt(AMOUNT_MINOR), data.requireCurrency(CURRENCY)),
             timestamp = data.long(TIMESTAMP) ?: throw IllegalArgumentException("timestamp is missing"),
-            createdBy = data.requireString(CREATED_BY)
+            createdBy = data.requireString(CREATED_BY),
+            note = data.string(NOTE).orEmpty(),
+            reversalOf = data.string(REVERSAL_OF),
+            reason = data.string(REASON).orEmpty()
         ).also {
             require(it.id == docId) { "id != document ID" }
             LedgerValidation.requireValid(it, it.createdBy)
@@ -41,7 +51,7 @@ internal object SettlementDto {
         null
     }
 
-    /** The create payload. `participantIds` is exactly [from, to]; `createdAt` is server time. */
+    /** The create payload. `participantIds` is exactly [from, to]; `createdAt` is server time; reversal fields only on a reversal. */
     fun toMap(settlement: Settlement): Map<String, Any?> = mapOf(
         ID to settlement.id,
         GROUP_ID to (settlement.groupId ?: ""),
@@ -53,6 +63,7 @@ internal object SettlementDto {
         TIMESTAMP to settlement.timestamp,
         CREATED_BY to settlement.createdBy,
         CREATED_AT to FieldValue.serverTimestamp(),
-        SCHEMA_VERSION to CURRENT_SCHEMA_VERSION
-    )
+        SCHEMA_VERSION to CURRENT_SCHEMA_VERSION,
+        NOTE to settlement.note
+    ) + settlement.reversalOf?.let { mapOf(REVERSAL_OF to it, REASON to settlement.reason) }.orEmpty()
 }

@@ -51,3 +51,16 @@ import kotlinx.serialization.Serializable
 @Serializable data object AccountSecurity : NavKey
 
 @Serializable data object AccountPrivacy : NavKey
+
+// ---- M6: settlements ----
+// Record a payment against one debt (from/to/currency; groupId null = direct). Without a debt it lists
+// what the user can settle, within [groupId] or with [personId] when given.
+@Serializable data class RecordPayment(
+    val fromId: String? = null,
+    val toId: String? = null,
+    val currency: String? = null,
+    val groupId: String? = null,
+    val personId: String? = null,
+) : NavKey
+
+@Serializable data class SettlementDetail(val settlementId: String) : NavKey

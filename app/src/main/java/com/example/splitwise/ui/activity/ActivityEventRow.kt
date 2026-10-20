@@ -34,6 +34,7 @@ fun SplitwiseUiState.activityEvents(): List<ActivityEvent> = com.example.splitwi
     settlements = allSettlements,
     people = displayMembers,
     groups = groups.map { it.group },
+    reversedSettlementIds = allSettlements.mapNotNullTo(mutableSetOf()) { it.reversalOf }, // M6
 )
 
 /** "You" for the signed-in user, else the resolved name. */
@@ -49,6 +50,7 @@ internal fun statusLabel(status: ActivityStatus): String? = when (status) {
     ActivityStatus.EDITED -> stringResource(R.string.activity_status_edited)
     ActivityStatus.DELETED -> stringResource(R.string.activity_status_deleted)
     ActivityStatus.REVERSED -> stringResource(R.string.activity_status_reversed)
+    ActivityStatus.REVERSAL -> stringResource(R.string.srow_reversal)
 }
 
 /**

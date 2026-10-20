@@ -92,13 +92,9 @@
     <string name="name_someone">Someone</string>
 
     <!-- Account -->
-    <string name="account_privacy_title">Protected by security rules</string>
-    <string name="account_privacy_body">Your financial ledger is protected by Firestore Security Rules. Only you, your friends, and co-members of your groups can access shared expenses. Friends can find and split with you using: %1$s</string>
     <string name="account_sign_out">Sign out</string>
 
     <!-- Shell dialogs -->
-    <string name="settle_context_group">Group</string>
-    <string name="settle_context_friend">Friend</string>
     <string name="error_unknown">Unknown error</string>
     <string name="add_friend_title">Add a Friend</string>
     <string name="add_friend_body">Enter your friend\'s email address. If they already use Splitwise, you\'re linked right away. If not, we\'ll send them an invitation.</string>
@@ -114,9 +110,6 @@
     <!-- Money: currency + amount input -->
     <string name="currency_label">Currency</string>
     <string name="currency_select">Select currency</string>
-    <string name="group_currency_hint">All expenses in this group use this currency.</string>
-    <string name="expense_amount_label">Amount (%1$s) *</string>
-    <string name="expense_error_split_invalid">This amount can\'t be split between the selected people.</string>
     <string name="money_error_empty">Enter an amount</string>
     <string name="money_error_not_a_number">Enter a number, like 12.50</string>
     <string name="money_error_too_many_decimals">Use at most 2 decimal places</string>
@@ -133,13 +126,6 @@
     <string name="balance_metric_owe">You owe</string>
 
     <!-- Settle up -->
-    <string name="settle_amount_label">Payment Amount (%1$s)</string>
-    <string name="settle_overpayment">Overpayment: exceeds the debt by %1$s</string>
-    <string name="settle_error_overpayment">A payment can\'t be more than the outstanding debt (%1$s).</string>
-    <string name="settle_select_payer">Select payer</string>
-    <string name="settle_select_recipient">Select recipient</string>
-    <string name="expense_select_friend">Select friend</string>
-    <string name="expense_select_group">Select group</string>
 
     <!-- Common actions -->
     <string name="action_cancel">Cancel</string>

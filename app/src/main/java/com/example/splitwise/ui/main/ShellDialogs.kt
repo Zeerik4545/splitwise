@@ -43,13 +43,11 @@ import com.example.splitwise.data.model.Member
 import com.example.splitwise.ui.SplitwiseUiState
 import com.example.splitwise.ui.SplitwiseViewModel
 import com.example.splitwise.ui.dialogs.DeleteExpenseConfirmationDialog
-import com.example.splitwise.ui.dialogs.SettleUpDialog
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** A dialog any shell destination can open. Group/person IDs scope the dialog to that context. */
 sealed interface ShellDialog {
-    data class SettleUp(val debt: Debt?, val groupId: String? = null, val friendId: String? = null) : ShellDialog
     data class DeleteExpense(val expense: Expense) : ShellDialog
     data object AddFriend : ShellDialog
 }
@@ -70,46 +68,7 @@ fun ShellDialogHost(
 
     when (dialog) {
         null -> Unit
-        is ShellDialog.SettleUp -> {
-            // Context-safe settlement (UX-05, MF-14): scope members and debts to the group/person it was opened from.
-            val groupFallback = stringResource(R.string.settle_context_group)
-            val friendFallback = stringResource(R.string.settle_context_friend)
-            val (contextMembers, contextName, contextDebts) = when {
-                dialog.groupId != null -> {
-                    val group = uiState.groups.find { it.group.id == dialog.groupId }
-                    Triple(
-                        group?.members ?: uiState.members,
-                        group?.group?.name ?: groupFallback,
-                        viewModel.getGroupDebts(dialog.groupId),
-                    )
-                }
-                dialog.friendId != null -> {
-                    val friend = uiState.members.find { it.id == dialog.friendId }
-                    // One debt per currency the two of them have a direct balance in.
-                    val friendDebt = viewModel.getFriendBalance(dialog.friendId).map { bal ->
-                        if (bal.isNegative) Debt(fromMemberId = currentUser.id, toMemberId = dialog.friendId, amount = -bal)
-                        else Debt(fromMemberId = dialog.friendId, toMemberId = currentUser.id, amount = bal)
-                    }
-                    Triple(listOfNotNull(currentUser, friend), friend?.name ?: friendFallback, friendDebt)
-                }
-                else -> Triple(
-                    // Anyone an Overview debt can involve: friends, co-members and guests.
-                    listOf(currentUser) + uiState.displayMembers.filter { it.id != currentUser.id },
-                    null,
-                    uiState.overallDebts,
-                )
-            }
-            SettleUpDialog(
-                members = contextMembers,
-                currentUserId = currentUser.id,
-                prefilledDebt = dialog.debt,
-                contextName = contextName,
-                debts = contextDebts,
-                onDismiss = onDismiss,
-                // The dialog fills groupId from the debt being settled (Overview debts carry their group).
-                onConfirm = { viewModel.settleUp(if (dialog.groupId != null) it.copy(groupId = dialog.groupId) else it) },
-            )
-        }
+        // M6: settle-up is the full-screen RecordPayment route now (ui/settlement), not a dialog.
         is ShellDialog.DeleteExpense -> {
             val toDelete = dialog.expense
             fun reason(error: Throwable?) = error?.message ?: resources.getString(R.string.expense_delete_unknown_error)

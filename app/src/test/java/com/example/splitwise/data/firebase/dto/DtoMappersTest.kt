@@ -18,6 +18,7 @@ import com.example.splitwise.domain.money.Money
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FieldValue
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -94,7 +95,7 @@ class DtoMappersTest {
         assertEquals(
             setOf(
                 "id", "groupId", "currency", "amountMinor", "fromMemberId", "toMemberId", "participantIds",
-                "timestamp", "createdBy", "createdAt", "schemaVersion"
+                "timestamp", "createdBy", "createdAt", "schemaVersion", "note" // M6: note always written
             ),
             SettlementDto.toMap(settlement).keys
         )
@@ -325,6 +326,38 @@ class DtoMappersTest {
         assertNull(SettlementDto.fromMap("s1", valid + ("currency" to "XYZ")))
         assertNull(SettlementDto.fromMap("s1", valid + ("toMemberId" to "u1")))
         assertNull(SettlementDto.fromMap("s1", valid + ("createdBy" to "u9")))
+    }
+
+    // --- settlements, M6: note + linked reversal ---
+
+    @Test
+    fun settlementM6_noteAndReversalRoundTrip_exactFields() {
+        val withNote = settlement.copy(note = "Cash at lunch")
+        val map = SettlementDto.toMap(withNote)
+        assertEquals("Cash at lunch", map["note"])
+        assertFalse("plain payments carry no reversal fields", map.containsKey("reversalOf") || map.containsKey("reason"))
+        assertEquals(withNote, SettlementDto.fromMap("s1", map))
+
+        val reversal = Settlement("reversal__s1", null, "u2", "u1", usd(1_250), 4L, "u1", reversalOf = "s1", reason = "Wrong person")
+        val reversalMap = SettlementDto.toMap(reversal)
+        assertEquals("s1", reversalMap["reversalOf"])
+        assertEquals("Wrong person", reversalMap["reason"])
+        assertEquals("", reversalMap["note"])
+        assertEquals(reversal, SettlementDto.fromMap("reversal__s1", reversalMap))
+    }
+
+    @Test
+    fun settlementM6_preM6DocReadsWithDefaults_badReversalsAreNull() {
+        val preM6 = SettlementDto.toMap(settlement) - "note"
+        assertEquals(settlement.copy(note = ""), SettlementDto.fromMap("s1", preM6))
+        val valid = SettlementDto.toMap(settlement)
+        assertNull("note too long", SettlementDto.fromMap("s1", valid + ("note" to "x".repeat(501))))
+        assertNull("reason without reversalOf", SettlementDto.fromMap("s1", valid + ("reason" to "why")))
+        assertNull("reversal id doesn't match", SettlementDto.fromMap("s1", valid + mapOf("reversalOf" to "s0", "reason" to "why")))
+        assertNull(
+            "reversal without reason",
+            SettlementDto.fromMap("reversal__s0", valid + mapOf("id" to "reversal__s0", "reversalOf" to "s0")),
+        )
     }
 
     // --- invitations ---

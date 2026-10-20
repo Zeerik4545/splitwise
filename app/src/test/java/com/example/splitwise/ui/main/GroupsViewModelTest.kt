@@ -6,7 +6,7 @@ import com.example.splitwise.data.model.Guest
 import com.example.splitwise.domain.money.Currencies
 import com.example.splitwise.ui.SplitwiseViewModel
 import com.example.splitwise.ui.components.matchesQuery
-import com.example.splitwise.ui.dialogs.debtToSettle
+import com.example.splitwise.ui.settlement.recordPaymentFor
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -73,10 +73,11 @@ class GroupsViewModelTest {
         assertTrue(state.overallDebts.any { it.groupId == null && it.toMemberId == "user_me" && it.fromMemberId == "user_sarah" })
         state.summaries.forEach { assertEquals(it.net, it.youAreOwed - it.youOwe) }
 
-        // What SettleUpDialog records when opened from that Overview debt.
-        val settled = debtToSettle(state.overallDebts, lahore, lahore.fromMemberId, lahore.toMemberId, Currencies.PKR)
-        assertEquals("group_lahore", settled?.groupId)
-        assertNull(debtToSettle(state.overallDebts, lahore, lahore.toMemberId, lahore.fromMemberId, Currencies.PKR))
+        // M6: the Record payment route opened from that Overview debt records it in the group, up to the debt.
+        val route = recordPaymentFor(lahore)
+        assertEquals("group_lahore", route.groupId)
+        assertEquals(lahore.amount, viewModel.outstanding(lahore.fromMemberId, lahore.toMemberId, Currencies.PKR, route.groupId))
+        assertTrue(viewModel.outstanding(lahore.toMemberId, lahore.fromMemberId, Currencies.PKR, route.groupId).isZero)
     }
 
     @Test

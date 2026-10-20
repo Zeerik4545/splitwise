@@ -165,19 +165,20 @@ class AppShellTest {
   }
 
   @Test
-  fun settleUp_fromOverviewDebt_opensContextSafeSettlementDialog() {
+  fun settleUp_fromOverviewDebt_opensRecordPaymentComposer() {
     setShell()
 
     composeTestRule.onAllNodesWithText("Settle")[0].performClick()
     composeTestRule.waitForIdle()
 
-    // Settlement dialog must appear with context-safe info (UX-05, MF-14)
-    composeTestRule.onNodeWithText("Record a Payment (Settle Up)").assertExists()
-    composeTestRule.onNodeWithText("Current Outstanding Debt").assertExists()
-    composeTestRule.onNodeWithText("Confirm Payment").assertExists()
+    // M6: a full-screen composer scoped to that debt (flows are in SettlementFlowTest).
+    composeTestRule.onNodeWithText("Record payment").assertExists()
+    composeTestRule.onNodeWithText("David Kim owes you $10.00").assertExists()
 
-    click("Cancel")
-    composeTestRule.onNodeWithText("Record a Payment (Settle Up)").assertDoesNotExist()
+    composeTestRule.onNodeWithContentDescription("Cancel payment").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithText("Record payment").assertDoesNotExist()
+    composeTestRule.onNodeWithText("Next actions").assertExists()
   }
 
   @Test
@@ -222,11 +223,11 @@ class AppShellTest {
     composeTestRule.onAllNodesWithText("Settle")[0].performClick()
     composeTestRule.waitForIdle()
 
-    composeTestRule.onNode(hasText("Payment Amount", substring = true) and hasSetTextAction())
-      .performTextReplacement("99999")
-    click("Confirm Payment")
+    composeTestRule.onNode(hasText("Amount (USD)") and hasSetTextAction()).performTextReplacement("99999")
+    composeTestRule.onNode(hasText("Review") and hasClickAction()).performClick()
+    composeTestRule.waitForIdle()
 
-    composeTestRule.onNodeWithText("more than the outstanding debt", substring = true).assertExists()
+    composeTestRule.onNodeWithText("That's more than the $10.00 owed", substring = true).assertExists()
     assertTrue(repository.settlements.value.isEmpty())
   }
 }
