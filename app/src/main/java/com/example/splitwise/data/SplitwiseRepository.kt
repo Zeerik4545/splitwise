@@ -4,6 +4,8 @@ import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.ExpenseCategory
 import com.example.splitwise.data.model.Group
 import com.example.splitwise.data.model.GroupCategory
+import com.example.splitwise.data.model.Guest
+import com.example.splitwise.data.model.Invitation
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.model.Settlement
 import com.example.splitwise.data.model.Split
@@ -18,6 +20,8 @@ import java.util.UUID
 sealed class AddFriendResult {
     data class Success(val friend: Member, val isNewUser: Boolean) : AddFriendResult()
     data class AlreadyFriends(val friend: Member) : AddFriendResult()
+    /** No account uses this email yet: a friend invitation was created instead. */
+    data class Invited(val invitation: Invitation) : AddFriendResult()
     object CannotAddSelf : AddFriendResult()
     object InvalidEmail : AddFriendResult()
     data class Error(val message: String) : AddFriendResult()
@@ -82,6 +86,7 @@ interface LedgerRepository {
 
     /** The signed-in user is always added to [Group.memberIds]. */
     suspend fun addGroup(group: Group): Result<Group>
+    @Deprecated("M4: placeholder people are replaced by guests (addGuest) and invitations; remove once unused")
     suspend fun addMember(name: String, email: String = ""): Result<Member>
     suspend fun addFriendByEmail(email: String, nameIfNew: String = ""): AddFriendResult
     /** [Expense.timestamp] is the user-selected date. The signed-in user must be the payer or in the split. */
@@ -89,6 +94,25 @@ interface LedgerRepository {
     suspend fun deleteExpense(expenseId: String): Result<Unit>
     /** The signed-in user must be the payer or the recipient. */
     suspend fun addSettlement(settlement: Settlement): Result<Settlement>
+
+    // ---- M4: groups, guests, invitations (see docs/FIRESTORE_SCHEMA.md "M4 additions") ----
+
+    /** Pending invitations addressed to the signed-in user's email, plus invitations they sent (any status). */
+    val invitations: StateFlow<List<Invitation>>
+    /** Creates the group (guests ride in [Group.guests]) and one invitation per email in one atomic batch. */
+    suspend fun createGroup(group: Group, inviteEmails: List<String>): Result<Group>
+    suspend fun updateGroup(groupId: String, name: String, category: GroupCategory): Result<Unit>
+    suspend fun addGuest(groupId: String, name: String): Result<Guest>
+    suspend fun inviteToGroup(groupId: String, email: String): Result<Invitation>
+    /** Owner only. Fails with a readable message while that member/guest has a non-zero balance in the group. */
+    suspend fun removeFromGroup(groupId: String, memberOrGuestId: String): Result<Unit>
+    /** Fails while the user has a non-zero balance in the group; the owner can't leave. */
+    suspend fun leaveGroup(groupId: String): Result<Unit>
+    /** Group invite: joins the group. Friend invite: links both users as friends. */
+    suspend fun acceptInvitation(invitationId: String): Result<Unit>
+    suspend fun declineInvitation(invitationId: String): Result<Unit>
+    /** Inviter only. */
+    suspend fun cancelInvitation(invitationId: String): Result<Unit>
 
     fun getMember(id: String): Member?
     fun getGroup(id: String): Group?

@@ -9,7 +9,9 @@ data class Member(
     val email: String = "",
     val avatarColorHex: Long = 0xFF1CC29F,
     val isCurrentUser: Boolean = false,
-    val friendIds: List<String> = emptyList()
+    val friendIds: List<String> = emptyList(),
+    /** True for a group [Guest] shown alongside members (no account). */
+    val isGuest: Boolean = false
 ) {
     val initials: String
         get() = name.split(" ")

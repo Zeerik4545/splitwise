@@ -1,5 +1,10 @@
 package com.example.splitwise.data
 
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import com.example.splitwise.data.model.GroupCategory
+import com.example.splitwise.data.model.Guest
+import com.example.splitwise.data.model.Invitation
 import com.example.splitwise.data.firebase.ExpensesSource
 import com.example.splitwise.data.firebase.FirebaseIdentitySource
 import com.example.splitwise.data.firebase.GroupsSource
@@ -132,4 +137,16 @@ class FirestoreSplitwiseRepository(
         val currentUserId = currentUser.value?.id ?: return emptyList()
         return settlements.value.sharedWith(currentUserId, friendId)
     }
+
+    // M4 scaffold: implemented by the data agent.
+    override val invitations: StateFlow<List<Invitation>> = MutableStateFlow<List<Invitation>>(emptyList()).asStateFlow()
+    override suspend fun createGroup(group: Group, inviteEmails: List<String>): Result<Group> = TODO("M4 data")
+    override suspend fun updateGroup(groupId: String, name: String, category: GroupCategory): Result<Unit> = TODO("M4 data")
+    override suspend fun addGuest(groupId: String, name: String): Result<Guest> = TODO("M4 data")
+    override suspend fun inviteToGroup(groupId: String, email: String): Result<Invitation> = TODO("M4 data")
+    override suspend fun removeFromGroup(groupId: String, memberOrGuestId: String): Result<Unit> = TODO("M4 data")
+    override suspend fun leaveGroup(groupId: String): Result<Unit> = TODO("M4 data")
+    override suspend fun acceptInvitation(invitationId: String): Result<Unit> = TODO("M4 data")
+    override suspend fun declineInvitation(invitationId: String): Result<Unit> = TODO("M4 data")
+    override suspend fun cancelInvitation(invitationId: String): Result<Unit> = TODO("M4 data")
 }

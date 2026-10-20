@@ -244,13 +244,13 @@ private fun AddFriendDialog(
                         val result = onAddFriend(cleanEmail, name.trim())
                         isAdding = false
                         error = when (result) {
-                            is AddFriendResult.Success -> null
+                            is AddFriendResult.Success, is AddFriendResult.Invited -> null // M4 scaffold: UI agent adds "invite sent" feedback
                             is AddFriendResult.AlreadyFriends -> resources.getString(R.string.add_friend_error_already_friends, result.friend.name)
                             AddFriendResult.CannotAddSelf -> resources.getString(R.string.add_friend_error_self)
                             AddFriendResult.InvalidEmail -> resources.getString(R.string.add_friend_error_invalid_email)
                             is AddFriendResult.Error -> result.message
                         }
-                        if (result is AddFriendResult.Success) onDismiss()
+                        if (result is AddFriendResult.Success || result is AddFriendResult.Invited) onDismiss()
                     }
                 },
             ) {

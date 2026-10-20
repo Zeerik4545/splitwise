@@ -23,3 +23,6 @@ import kotlinx.serialization.Serializable
 @Serializable data class GroupDetail(val groupId: String) : NavKey
 
 @Serializable data class PersonDetail(val personId: String) : NavKey
+
+// M4: full-screen group composer (create). Opened from Groups & People / Overview.
+@Serializable data object NewGroup : NavKey

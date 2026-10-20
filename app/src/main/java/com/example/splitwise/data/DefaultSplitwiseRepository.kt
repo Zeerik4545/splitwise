@@ -1,9 +1,11 @@
 package com.example.splitwise.data
 
+import com.example.splitwise.data.model.GroupCategory
+import com.example.splitwise.data.model.Guest
+import com.example.splitwise.data.model.Invitation
 import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.ExpenseCategory
 import com.example.splitwise.data.model.Group
-import com.example.splitwise.data.model.GroupCategory
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.model.Settlement
 import com.example.splitwise.data.model.Split
@@ -406,4 +408,16 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         val currentUserId = _currentUser.value?.id ?: return emptyList()
         return _settlements.value.sharedWith(currentUserId, friendId)
     }
+
+    // M4 scaffold: implemented by the fake/UI agent.
+    override val invitations: StateFlow<List<Invitation>> = MutableStateFlow<List<Invitation>>(emptyList()).asStateFlow()
+    override suspend fun createGroup(group: Group, inviteEmails: List<String>): Result<Group> = TODO("M4 fake/UI")
+    override suspend fun updateGroup(groupId: String, name: String, category: GroupCategory): Result<Unit> = TODO("M4 fake/UI")
+    override suspend fun addGuest(groupId: String, name: String): Result<Guest> = TODO("M4 fake/UI")
+    override suspend fun inviteToGroup(groupId: String, email: String): Result<Invitation> = TODO("M4 fake/UI")
+    override suspend fun removeFromGroup(groupId: String, memberOrGuestId: String): Result<Unit> = TODO("M4 fake/UI")
+    override suspend fun leaveGroup(groupId: String): Result<Unit> = TODO("M4 fake/UI")
+    override suspend fun acceptInvitation(invitationId: String): Result<Unit> = TODO("M4 fake/UI")
+    override suspend fun declineInvitation(invitationId: String): Result<Unit> = TODO("M4 fake/UI")
+    override suspend fun cancelInvitation(invitationId: String): Result<Unit> = TODO("M4 fake/UI")
 }

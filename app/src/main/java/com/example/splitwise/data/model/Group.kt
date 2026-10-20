@@ -10,6 +10,14 @@ enum class GroupCategory(val displayName: String) {
     OTHER("Other")
 }
 
+/** A group-scoped participant without an account. [id] starts with "guest_" and is never a user id. */
+data class Guest(val id: String, val name: String) {
+    companion object {
+        const val ID_PREFIX = "guest_"
+        fun isGuestId(id: String) = id.startsWith(ID_PREFIX)
+    }
+}
+
 /** [id] is client-generated (idempotency key). [currency] is fixed at creation; [createdBy] is set by the repository. */
 data class Group(
     val id: String,
@@ -17,5 +25,6 @@ data class Group(
     val category: GroupCategory = GroupCategory.OTHER,
     val currency: CurrencyCode = Currencies.default,
     val memberIds: List<String>,
-    val createdBy: String = ""
+    val createdBy: String = "",
+    val guests: List<Guest> = emptyList()
 )
