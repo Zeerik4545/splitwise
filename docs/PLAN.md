@@ -116,7 +116,12 @@ Still structurally wrong, and fixed by the milestones below rather than patched:
 
 Milestones run in order. Each one ships behind its own tests and meets the [definition of done](#6-definition-of-done) before the next starts. UI uses stock Material 3 until the new design direction arrives, then gets restyled in place.
 
-### M1: Identity: sign in, sign up, Google ⬅ **next**
+### M1: Identity: sign in, sign up, Google ⬅ **code complete; waiting on console setup**
+
+Status (2026-10-20, branch `m1-identity`):
+- Session gate, sign in, create account, forgot password, verify email, Google sign-in (Credential Manager) and the Firebase repository methods are done.
+- Tests: 48 unit tests, 32 instrumented tests (13 auth screen, 3 auth navigation, 4 auth repository against the emulator), and the existing 5 rules and 7 main-screen tests all pass.
+- Remaining: the console steps below, then a manual Google sign-in check on a Play-services emulator or device with `connectEmulators = false`.
 
 | Scope | Acceptance |
 |---|---|

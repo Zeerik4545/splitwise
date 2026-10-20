@@ -3,13 +3,12 @@ package com.example.splitwise.ui.auth
 import androidx.activity.ComponentActivity
 import androidx.annotation.StringRes
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasProgressBarRangeInfo
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -71,13 +70,14 @@ class AuthScreenTest {
     @Test
     fun signIn_passwordToggle_switchesVisibilityAndLabel() {
         setSignIn()
-        val isPassword = SemanticsMatcher.keyIsDefined(SemanticsProperties.Password)
-
-        rule.onNodeWithTag(AuthTags.PASSWORD).assert(isPassword)
+        // Password semantics stay defined either way (driven by KeyboardType.Password), so assert
+        // on the rendered text instead: masked bullets, then plain text after toggling.
+        rule.onNodeWithTag(AuthTags.PASSWORD).performTextInput("secret1")
+        rule.onNodeWithTag(AuthTags.PASSWORD).assert(hasText("•".repeat(7)))
         rule.onNodeWithContentDescription(str(R.string.auth_show_password)).performClick()
 
         rule.onNodeWithContentDescription(str(R.string.auth_hide_password)).assertIsDisplayed()
-        rule.onNodeWithTag(AuthTags.PASSWORD).assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Password))
+        rule.onNodeWithTag(AuthTags.PASSWORD).assert(hasText("secret1"))
     }
 
     @Test
