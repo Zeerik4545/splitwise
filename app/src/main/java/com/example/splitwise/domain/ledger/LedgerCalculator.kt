@@ -21,7 +21,8 @@ typealias Balances = Map<CurrencyCode, Map<String, Money>>
  */
 class LedgerCalculator {
 
-    fun balances(expenses: List<Expense>, settlements: List<Settlement>): Balances {
+    fun balances(allExpenses: List<Expense>, settlements: List<Settlement>): Balances {
+        val expenses = allExpenses.filterNot { it.deleted } // soft-deleted expenses never count
         val out = mutableMapOf<CurrencyCode, MutableMap<String, Money>>()
         fun add(memberId: String, amount: Money) {
             val ledger = out.getOrPut(amount.currency) { linkedMapOf() }
@@ -82,7 +83,7 @@ class LedgerCalculator {
             out[amount.currency] = out[amount.currency]?.plus(amount) ?: amount
         }
         for (e in expenses) {
-            if (!e.groupId.isNullOrEmpty()) continue
+            if (!e.groupId.isNullOrEmpty() || e.deleted) continue
             val zero = Money.zero(e.total.currency)
             val share = { id: String -> e.splits.firstOrNull { it.memberId == id }?.amount ?: zero }
             when (e.paidById) {

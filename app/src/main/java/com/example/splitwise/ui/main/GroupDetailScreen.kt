@@ -62,7 +62,7 @@ fun GroupDetailScreen(
     onBack: () -> Unit,
     onAddExpense: () -> Unit,
     onSettleUp: (Debt?) -> Unit,
-    onDeleteExpense: (Expense) -> Unit,
+    onExpenseClick: (Expense) -> Unit,
     memberActions: GroupMemberActions,
     modifier: Modifier = Modifier
 ) {
@@ -255,7 +255,7 @@ fun GroupDetailScreen(
                                 payer = memberMap[expense.paidById],
                                 currentUserId = currentUserId,
                                 groupName = null,
-                                onDelete = { onDeleteExpense(expense) }
+                                onClick = { onExpenseClick(expense) }
                             )
                         }
                     }

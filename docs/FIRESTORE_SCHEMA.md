@@ -155,3 +155,51 @@ Every **member** of a group can read all of that group's expenses and settlement
 - **get:** participant (as before) **or** `request.auth.uid in get(/groups/$(resource.data.groupId)).data.memberIds` for a non-empty `groupId`.
 - **list:** besides the `participantIds` query, a query constrained by `groupId == G`, allowed when the user is a member of `G`.
 - **Writes:** unchanged. The creator must be a participant. For group expenses, the app also requires payer and split members to be the group's members or guests.
+
+---
+
+# M5 additions: expense corrections (still `schemaVersion: 2`)
+
+Decided 2026-10-20. Policy (docs/PLAN.md §1):
+- The **creator, or the owner of the expense's group**, may edit, delete or restore an expense.
+- Every change is versioned and leaves a revision.
+- Deletion is **soft**, with undo. Clients can never hard-delete.
+
+## expenses/{expenseId}: new fields
+
+| Field | Type | On create | On update |
+|---|---|---|---|
+| splitMethod | string | `EQUAL`, `EXACT`, `PERCENTAGE` or `SHARES` | may change (edit) |
+| splitInputs | map<string, int> | `{}` for EQUAL; else per-member minor units / basis points / weights, ≤ 100 keys | may change (edit) |
+| version | int | `1` | **must be exactly `resource.version + 1`** (optimistic concurrency; a stale edit is denied) |
+| deleted | bool | `false` | flips only through a DELETED / RESTORED revision |
+| updatedBy | string | absent | == auth UID |
+| updatedAt | timestamp | absent | == `request.time` |
+
+The immutables are unchanged: `id`, `groupId`, `currency`, `createdBy`, `createdAt`, `schemaVersion`. On edit, content fields (`title`, `totalMinor`, `paidById`, `splits`, `participantIds`, `category`, `timestamp`, `notes`, `splitMethod`, `splitInputs`) stay valid exactly as on create.
+
+**Delete:** a `delete` operation is denied for everyone. "Delete" means `deleted: false → true` with a DELETED revision. "Restore" means `true → false` with a RESTORED revision. Deleted expenses stay readable (same get/list access), and the app hides them from lists and balances.
+
+## expenses/{expenseId}/revisions/{version}
+
+Document ID = the new version number as a string (e.g. `"2"`). It is written in the **same transaction** as the expense update.
+
+| Field | Type | Notes |
+|---|---|---|
+| expenseId | string | == parent ID |
+| version | int | == parent's new `version` (`getAfter(parent).data.version`) |
+| kind | string | `EDITED`, `DELETED` or `RESTORED`. It must match the change: EDITED keeps `deleted` false; DELETED sets it true; RESTORED sets it false. |
+| editedBy | string | == auth UID; must be the creator or group owner |
+| editedAt | timestamp | == `request.time` |
+| reason | string | 1–200 chars for EDITED; may be `""` for DELETED/RESTORED |
+| before | map | the parent's content fields **before** the change (title, totalMinor, currency, paidById, splits, category, timestamp, notes, splitMethod, splitInputs, deleted) |
+| schemaVersion | int | 2 |
+
+**Linking:** an expense update requires `existsAfter(.../revisions/$(newVersion))`, and a revision create requires `getAfter(parent).data.version == version`. One can't be written without the other.
+
+**Access:** read (get/list) with the same access as the parent expense (participant or group member). No updates or deletes.
+
+**Client flow** (single Firestore transaction):
+1. Read the expense.
+2. If `version != expected`, abort and report a conflict with the current data.
+3. Otherwise `update` the expense (with `version + 1`, `updatedBy`, `updatedAt`) and `set` the revision doc.

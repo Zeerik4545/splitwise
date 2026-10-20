@@ -1,6 +1,7 @@
 package com.example.splitwise.data
 
 import com.example.splitwise.data.model.Expense
+import com.example.splitwise.data.model.ExpenseRevision
 import com.example.splitwise.data.model.ExpenseCategory
 import com.example.splitwise.data.model.Group
 import com.example.splitwise.data.model.GroupCategory
@@ -91,7 +92,17 @@ interface LedgerRepository {
     suspend fun addFriendByEmail(email: String, nameIfNew: String = ""): AddFriendResult
     /** [Expense.timestamp] is the user-selected date. The signed-in user must be the payer or in the split. */
     suspend fun addExpense(expense: Expense): Result<Expense>
+    /**
+     * Corrects an expense (creator or group owner, [com.example.splitwise.domain.ledger.ExpensePolicy]).
+     * Fails with [com.example.splitwise.data.model.ExpenseConflictException] when the stored version
+     * isn't [expectedVersion]. Records a revision with [reason] and the previous values.
+     */
+    suspend fun updateExpense(updated: Expense, expectedVersion: Int, reason: String): Result<Expense>
+    /** Soft delete (creator or group owner): leaves [expenses] and balances, keeps history; [restoreExpense] undoes it. */
     suspend fun deleteExpense(expenseId: String): Result<Unit>
+    suspend fun restoreExpense(expenseId: String): Result<Unit>
+    /** Newest first. */
+    suspend fun loadRevisions(expenseId: String): Result<List<ExpenseRevision>>
     /** The signed-in user must be the payer or the recipient. */
     suspend fun addSettlement(settlement: Settlement): Result<Settlement>
 

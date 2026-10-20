@@ -51,7 +51,6 @@ import kotlinx.coroutines.launch
 
 /** A dialog any shell destination can open. Group/person IDs scope the dialog to that context. */
 sealed interface ShellDialog {
-    data class AddExpense(val groupId: String? = null, val friendId: String? = null) : ShellDialog
     data class SettleUp(val debt: Debt?, val groupId: String? = null, val friendId: String? = null) : ShellDialog
     data class DeleteExpense(val expense: Expense) : ShellDialog
     data object AddFriend : ShellDialog
@@ -73,15 +72,6 @@ fun ShellDialogHost(
 
     when (dialog) {
         null -> Unit
-        is ShellDialog.AddExpense -> AddExpenseDialog(
-            groups = uiState.groups.map { it.group },
-            members = uiState.members,
-            currentUserId = currentUser.id,
-            preselectedGroupId = dialog.groupId,
-            preselectedFriendId = dialog.friendId,
-            onDismiss = onDismiss,
-            onConfirm = viewModel::addExpense,
-        )
         is ShellDialog.SettleUp -> {
             // Context-safe settlement (UX-05, MF-14): scope members and debts to the group/person it was opened from.
             val groupFallback = stringResource(R.string.settle_context_group)

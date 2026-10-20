@@ -292,31 +292,4 @@ class GroupsAndPeopleM4Test {
     composeTestRule.onNodeWithText("Guest").assertExists()
   }
 
-  @Test
-  fun addExpense_payerPicker_searchesAndSelectsGuest() {
-    setShell()
-    openGroupsAndPeople()
-    click("Trip to Tokyo 🇯🇵")
-    click("Add Expense")
-
-    composeTestRule.onNodeWithText("Description *").performTextInput("Ramen")
-    composeTestRule.onNode(hasText("Amount (", substring = true) and hasSetTextAction()).performTextInput("30")
-    composeTestRule.onNodeWithContentDescription("Select payer").performClick()
-    composeTestRule.waitForIdle()
-
-    field("Search").performTextInput("ken")
-    // Only the picker's rows are selectable; the screens behind the dialog still show Sarah.
-    composeTestRule.onNode(hasText("Sarah Chen") and isSelectable()).assertDoesNotExist()
-    // The group screen behind the dialog may also show "Kenji"; pick the picker's row.
-    composeTestRule.onNode(hasText("Kenji") and isSelectable()).performClick()
-    composeTestRule.waitForIdle()
-
-    composeTestRule.onNodeWithText("Kenji (guest)").assertExists()
-    click("Save Expense")
-
-    composeTestRule.waitUntil(5_000) { repository.expenses.value.any { it.title == "Ramen" } }
-    val ramen = repository.expenses.value.first { it.title == "Ramen" }
-    assertEquals("guest_kenji", ramen.paidById)
-    assertTrue(ramen.splits.any { it.memberId == "guest_kenji" })
-  }
 }

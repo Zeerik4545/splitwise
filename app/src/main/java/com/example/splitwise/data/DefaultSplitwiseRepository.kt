@@ -1,5 +1,9 @@
 package com.example.splitwise.data
 
+import com.example.splitwise.data.model.ExpenseConflictException
+import com.example.splitwise.data.model.ExpenseRevision
+import com.example.splitwise.data.model.RevisionKind
+import com.example.splitwise.domain.ledger.ExpensePolicy
 import com.example.splitwise.data.model.GroupCategory
 import com.example.splitwise.data.model.Guest
 import com.example.splitwise.data.model.Invitation
@@ -421,8 +425,67 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         _expenses.value.find { it.id == stamped.id } ?: stamped.also { _expenses.value = listOf(it) + _expenses.value }
     }
 
+    // Soft-deleted expenses live here so they leave [expenses] (and every balance) but can be restored.
+    private val deletedExpenses = mutableMapOf<String, Expense>()
+    private val revisionLog = mutableMapOf<String, MutableList<ExpenseRevision>>()
+
+    private fun findAnyExpense(id: String): Expense =
+        _expenses.value.find { it.id == id } ?: deletedExpenses[id] ?: throw IllegalArgumentException("Expense not found")
+
+    private fun record(before: Expense, kind: RevisionKind, reason: String, editor: String) {
+        revisionLog.getOrPut(before.id) { mutableListOf() }
+            .add(0, ExpenseRevision(before.id, before.version + 1, kind, editor, System.currentTimeMillis(), reason, before))
+    }
+
+    override suspend fun updateExpense(updated: Expense, expectedVersion: Int, reason: String): Result<Expense> = runCatching {
+        val user = me()
+        val current = findAnyExpense(updated.id)
+        if (current.version != expectedVersion) throw ExpenseConflictException(current)
+        val group = current.groupId?.let { requireGroup(it) }
+        val next = updated.copy(
+            title = updated.title.trim(),
+            createdBy = current.createdBy,
+            version = current.version + 1,
+            deleted = false,
+            updatedBy = user.id,
+            updatedAt = System.currentTimeMillis()
+        )
+        ExpensePolicy.requireValidEdit(current, next, group, user.id, reason.trim())
+        record(current, RevisionKind.EDITED, reason.trim(), user.id)
+        _expenses.value = _expenses.value.map { if (it.id == next.id) next else it }
+        next
+    }
+
     override suspend fun deleteExpense(expenseId: String): Result<Unit> = runCatching {
+        val user = me()
+        val current = _expenses.value.find { it.id == expenseId } ?: return@runCatching // already deleted: no-op
+        require(ExpensePolicy.canModify(current, current.groupId?.let { requireGroup(it) }, user.id)) {
+            "Only the person who added this expense or the group owner can delete it"
+        }
+        record(current, RevisionKind.DELETED, "", user.id)
+        deletedExpenses[expenseId] = current.copy(
+            version = current.version + 1, deleted = true, updatedBy = user.id, updatedAt = System.currentTimeMillis()
+        )
         _expenses.value = _expenses.value.filterNot { it.id == expenseId }
+    }
+
+    override suspend fun restoreExpense(expenseId: String): Result<Unit> = runCatching {
+        val user = me()
+        val deleted = deletedExpenses[expenseId] ?: return@runCatching // not deleted: no-op
+        require(ExpensePolicy.canModify(deleted, deleted.groupId?.let { requireGroup(it) }, user.id)) {
+            "Only the person who added this expense or the group owner can restore it"
+        }
+        record(deleted, RevisionKind.RESTORED, "", user.id)
+        deletedExpenses.remove(expenseId)
+        val restored = deleted.copy(
+            version = deleted.version + 1, deleted = false, updatedBy = user.id, updatedAt = System.currentTimeMillis()
+        )
+        _expenses.value = (listOf(restored) + _expenses.value).sortedByDescending { it.timestamp }
+    }
+
+    override suspend fun loadRevisions(expenseId: String): Result<List<ExpenseRevision>> = runCatching {
+        findAnyExpense(expenseId)
+        revisionLog[expenseId].orEmpty().toList()
     }
 
     override suspend fun addSettlement(settlement: Settlement): Result<Settlement> = runCatching {

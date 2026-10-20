@@ -8,6 +8,7 @@ import com.example.splitwise.data.SplitwiseRepository
 import com.example.splitwise.data.SyncState
 import com.example.splitwise.data.model.Debt
 import com.example.splitwise.data.model.Expense
+import com.example.splitwise.data.model.ExpenseRevision
 import com.example.splitwise.data.model.Group
 import com.example.splitwise.data.model.GroupCategory
 import com.example.splitwise.data.model.Guest
@@ -15,6 +16,7 @@ import com.example.splitwise.data.model.Invitation
 import com.example.splitwise.data.model.InvitationStatus
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.model.Settlement
+import com.example.splitwise.domain.ledger.ExpensePolicy
 import com.example.splitwise.domain.ledger.LedgerCalculator
 import com.example.splitwise.domain.ledger.MembershipPolicy
 import com.example.splitwise.domain.money.Money
@@ -273,9 +275,28 @@ class SplitwiseViewModel(
 
     suspend fun addExpense(expense: Expense): Result<Expense> = ledgerRepository.addExpense(expense)
 
+    /** Soft delete; [restoreExpense] undoes it. */
     suspend fun deleteExpense(expenseId: String): Result<Unit> {
         return ledgerRepository.deleteExpense(expenseId)
     }
+
+    // ---- M5: expense detail / correction (shared by the composer and detail screens) ----
+
+    /** A live (not deleted) expense the signed-in user can see. */
+    fun findExpense(expenseId: String): Expense? = ledgerRepository.expenses.value.find { it.id == expenseId }
+
+    fun canModifyExpense(expense: Expense): Boolean {
+        val userId = authenticationRepository.currentUser.value?.id ?: return false
+        return ExpensePolicy.canModify(expense, expense.groupId?.let(ledgerRepository::getGroup), userId)
+    }
+
+    /** Fails with [com.example.splitwise.data.model.ExpenseConflictException] when someone else edited it first. */
+    suspend fun updateExpense(updated: Expense, expectedVersion: Int, reason: String): Result<Expense> =
+        ledgerRepository.updateExpense(updated, expectedVersion, reason)
+
+    suspend fun restoreExpense(expenseId: String): Result<Unit> = ledgerRepository.restoreExpense(expenseId)
+
+    suspend fun loadRevisions(expenseId: String): Result<List<ExpenseRevision>> = ledgerRepository.loadRevisions(expenseId)
 
     suspend fun settleUp(settlement: Settlement): Result<Settlement> = ledgerRepository.addSettlement(settlement)
 

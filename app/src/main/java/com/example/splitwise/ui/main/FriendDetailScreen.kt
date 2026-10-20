@@ -64,7 +64,7 @@ fun FriendDetailScreen(
     onBack: () -> Unit,
     onAddExpenseWithFriend: () -> Unit,
     onSettleUp: (Debt) -> Unit,
-    onDeleteExpense: (Expense) -> Unit,
+    onExpenseClick: (Expense) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val memberMap = allMembers.associateBy { it.id }
@@ -230,7 +230,7 @@ fun FriendDetailScreen(
                                 payer = memberMap[expense.paidById],
                                 currentUserId = currentUserId,
                                 groupName = group?.name,
-                                onDelete = { onDeleteExpense(expense) }
+                                onClick = { onExpenseClick(expense) }
                             )
                         }
                     }

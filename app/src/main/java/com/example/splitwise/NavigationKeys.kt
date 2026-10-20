@@ -26,3 +26,12 @@ import kotlinx.serialization.Serializable
 
 // M4: full-screen group composer (create). Opened from Groups & People / Overview.
 @Serializable data object NewGroup : NavKey
+
+// M5: expenses. Composer creates (expenseId == null, optional group/person context) or edits (expenseId set).
+@Serializable data class ExpenseComposer(
+    val expenseId: String? = null,
+    val groupId: String? = null,
+    val personId: String? = null,
+) : NavKey
+
+@Serializable data class ExpenseDetail(val expenseId: String) : NavKey

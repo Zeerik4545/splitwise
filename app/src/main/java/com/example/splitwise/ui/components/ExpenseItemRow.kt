@@ -1,6 +1,7 @@
 package com.example.splitwise.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,9 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,7 +37,8 @@ fun ExpenseItemRow(
     payer: Member?,
     currentUserId: String,
     groupName: String?,
-    onDelete: (() -> Unit)? = null,
+    /** Opens the expense detail (where edit/delete live). */
+    onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val categoryEmoji = when (expense.category) {
@@ -56,6 +56,7 @@ fun ExpenseItemRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClickLabel = "Open ${expense.title}", onClick = onClick) else Modifier)
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -147,18 +148,6 @@ fun ExpenseItemRow(
                     text = "not involved",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
-        val isAuthorized = expense.paidById == currentUserId || expense.splits.any { it.memberId == currentUserId }
-        if (onDelete != null && isAuthorized) {
-            IconButton(onClick = onDelete) {
-                Icon(
-                    imageVector = Icons.Default.Delete,
-                    contentDescription = "Delete Expense",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                    modifier = Modifier.size(20.dp)
                 )
             }
         }

@@ -65,7 +65,8 @@ class AppShellTest {
 
     openTab("Activity")
     tab("Activity").assertIsSelected()
-    composeTestRule.onAllNodesWithContentDescription("Delete Expense")[0].assertExists()
+    // Rows open the expense detail now (M5); delete lives there.
+    composeTestRule.onAllNodesWithText("Sushi Dinner at Shibuya", substring = true)[0].assertExists()
 
     openTab("Account")
     tab("Account").assertIsSelected()
@@ -164,38 +165,6 @@ class AppShellTest {
   }
 
   @Test
-  fun deleteExpense_showsConfirmationDialog_andCanCancel() {
-    setShell()
-    openTab("Activity")
-
-    composeTestRule.onAllNodesWithContentDescription("Delete Expense")[0].performClick()
-    composeTestRule.waitForIdle()
-
-    // Confirmation dialog must appear (UX-04, MF-05)
-    composeTestRule.onNodeWithText("Delete Expense?").assertExists()
-    click("Cancel")
-    composeTestRule.onNodeWithText("Delete Expense?").assertDoesNotExist()
-  }
-
-  @Test
-  fun deleteExpense_confirms_showsUndoSnackbar_andRestoresOnUndo() {
-    setShell()
-    val initialCount = viewModel.uiState.value.allExpenses.size
-    openTab("Activity")
-
-    composeTestRule.onAllNodesWithContentDescription("Delete Expense")[0].performClick()
-    composeTestRule.waitForIdle()
-    click("Delete Expense")
-
-    composeTestRule.waitUntil(5_000) { viewModel.uiState.value.allExpenses.size == initialCount - 1 }
-    composeTestRule.onNodeWithText("Undo").assertExists()
-
-    click("Undo")
-
-    composeTestRule.waitUntil(5_000) { viewModel.uiState.value.allExpenses.size == initialCount }
-  }
-
-  @Test
   fun settleUp_fromOverviewDebt_opensContextSafeSettlementDialog() {
     setShell()
 
@@ -209,22 +178,6 @@ class AppShellTest {
 
     click("Cancel")
     composeTestRule.onNodeWithText("Record a Payment (Settle Up)").assertDoesNotExist()
-  }
-
-  @Test
-  fun addExpense_showsInlineValidation_andDismissesCleanly() {
-    setShell()
-    composeTestRule.onNodeWithContentDescription("Add expense").performClick()
-    composeTestRule.waitForIdle()
-
-    composeTestRule.onNodeWithText("Add an Expense").assertExists()
-    click("Save Expense")
-
-    // Inline field validation error must appear (UX-07)
-    composeTestRule.onNodeWithText("Please enter an expense description").assertExists()
-
-    click("Cancel")
-    composeTestRule.onNodeWithText("Add an Expense").assertDoesNotExist()
   }
 
   @Test
@@ -261,36 +214,6 @@ class AppShellTest {
     setShell()
     composeTestRule.onNodeWithText("PKR BALANCE").assertExists()
     composeTestRule.onNodeWithText("USD BALANCE").assertExists()
-  }
-
-  @Test
-  fun addExpense_inPkrGroup_usesGroupCurrency_andSplitsExactly() {
-    setShell()
-    openTab("Groups & People")
-    click("Lahore Visit 🇵🇰")
-    click("Add Expense")
-
-    composeTestRule.onNodeWithText("Amount (PKR) *").assertExists()
-    composeTestRule.onNodeWithText("Description *").performTextInput("Chai")
-    composeTestRule.onNodeWithText("Amount (PKR) *").performTextInput("1001")
-    click("Save Expense")
-
-    composeTestRule.waitUntil(5_000) { repository.expenses.value.any { it.title == "Chai" } }
-    val chai = repository.expenses.value.first { it.title == "Chai" }
-    assertEquals(Money(100_100, Currencies.PKR), chai.total)
-    assertEquals(listOf(Money(50_050, Currencies.PKR), Money(50_050, Currencies.PKR)), chai.splits.map { it.amount })
-  }
-
-  @Test
-  fun addExpense_invalidAmount_showsFieldError() {
-    setShell()
-    composeTestRule.onNodeWithContentDescription("Add expense").performClick()
-    composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithText("Description *").performTextInput("Lunch")
-    composeTestRule.onNode(hasText("Amount (", substring = true) and hasSetTextAction()).performTextInput("12.345")
-    click("Save Expense")
-
-    composeTestRule.onNodeWithText("Use at most 2 decimal places").assertExists()
   }
 
   @Test

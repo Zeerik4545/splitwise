@@ -29,6 +29,14 @@ object LedgerValidation {
     }
 
     fun requireValid(expense: Expense, creatorId: String) {
+        requireValidContent(expense)
+        require(creatorId in expense.participantIds) {
+            "You can only record expenses you paid for or are part of"
+        }
+    }
+
+    /** Everything except who may record it: used for edits, which [ExpensePolicy] authorizes separately. */
+    fun requireValidContent(expense: Expense) {
         requireId(expense.id, "Expense id")
         require(expense.title.isNotBlank()) { "Expense title cannot be blank" }
         require(expense.title.length <= MAX_TITLE_LENGTH) { "Title must be at most $MAX_TITLE_LENGTH characters" }
@@ -47,9 +55,6 @@ object LedgerValidation {
         }
         require(sum == expense.total) {
             "Splits add up to ${sum.minorUnits} but the total is ${expense.total.minorUnits} (minor units of ${expense.total.currency})"
-        }
-        require(creatorId in expense.participantIds) {
-            "You can only record expenses you paid for or are part of"
         }
     }
 

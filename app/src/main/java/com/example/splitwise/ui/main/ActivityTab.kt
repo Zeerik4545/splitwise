@@ -64,7 +64,7 @@ fun ActivityTab(
     members: List<Member>,
     groups: List<Group>,
     currentUserId: String,
-    onDeleteExpense: (Expense) -> Unit,
+    onExpenseClick: (Expense) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val memberMap = members.associateBy { it.id }
@@ -76,7 +76,7 @@ fun ActivityTab(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         items(activityItems(expenses, settlements), key = { it.id }) { item ->
-            ActivityItemCard(item, memberMap, groupMap, currentUserId, onDeleteExpense)
+            ActivityItemCard(item, memberMap, groupMap, currentUserId, onExpenseClick)
         }
     }
 }
@@ -99,7 +99,7 @@ fun ActivityItemCard(
     memberMap: Map<String, Member>,
     groupMap: Map<String, Group>,
     currentUserId: String,
-    onDeleteExpense: (Expense) -> Unit,
+    onExpenseClick: (Expense) -> Unit,
 ) {
     when (item) {
         is ActivityItem.ExpenseEntry -> {
@@ -114,7 +114,7 @@ fun ActivityItemCard(
                         payer = memberMap[item.expense.paidById],
                         currentUserId = currentUserId,
                         groupName = groupMap[item.expense.groupId]?.name,
-                        onDelete = { onDeleteExpense(item.expense) }
+                        onClick = { onExpenseClick(item.expense) }
                     )
                 }
             }

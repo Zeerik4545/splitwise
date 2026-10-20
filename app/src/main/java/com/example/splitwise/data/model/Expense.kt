@@ -12,6 +12,9 @@ enum class ExpenseCategory(val displayName: String) {
     OTHER("General")
 }
 
+/** How the split was entered, so an edit reopens the same editor. */
+enum class SplitMethodKind { EQUAL, EXACT, PERCENTAGE, SHARES }
+
 /** One member's share of an expense, in the expense's currency. */
 data class Split(
     val memberId: String,
@@ -32,8 +35,34 @@ data class Expense(
     val category: ExpenseCategory = ExpenseCategory.OTHER,
     val timestamp: Long = System.currentTimeMillis(),
     val notes: String = "",
-    val createdBy: String = ""
+    val createdBy: String = "",
+    val splitMethod: SplitMethodKind = SplitMethodKind.EQUAL,
+    /** Inputs for non-equal methods (EXACT: minor units, PERCENTAGE: basis points, SHARES: weights) by member id. */
+    val splitInputs: Map<String, Long> = emptyMap(),
+    /** Starts at 1; every edit, delete or restore increments it (optimistic concurrency). */
+    val version: Int = 1,
+    /** Soft-deleted: hidden from lists and balances, kept for history and undo. */
+    val deleted: Boolean = false,
+    val updatedBy: String = "",
+    val updatedAt: Long? = null
 ) {
     /** Payer + split members, deduplicated. Stored as `participantIds`. */
     val participantIds: List<String> get() = (listOf(paidById) + splits.map { it.memberId }).distinct()
 }
+
+enum class RevisionKind { EDITED, DELETED, RESTORED }
+
+/** One change to an expense. [before] is the expense as it was at version [version] - 1. */
+data class ExpenseRevision(
+    val expenseId: String,
+    val version: Int,
+    val kind: RevisionKind,
+    val editedBy: String,
+    val editedAt: Long?,
+    val reason: String,
+    val before: Expense
+)
+
+/** Someone else changed the expense since it was loaded; [latest] is the current version. */
+class ExpenseConflictException(val latest: Expense) :
+    IllegalStateException("Someone else changed this expense. Review their version and try again.")

@@ -1,5 +1,7 @@
 package com.example.splitwise.ui.main
 
+import com.example.splitwise.ExpenseDetail
+import com.example.splitwise.ExpenseComposer
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -48,6 +50,8 @@ import com.example.splitwise.data.model.Member
 import com.example.splitwise.ui.SplitwiseUiState
 import com.example.splitwise.ui.SplitwiseViewModel
 import com.example.splitwise.ui.common.LoadingState
+import com.example.splitwise.ui.expense.ExpenseComposerScreen
+import com.example.splitwise.ui.expense.ExpenseDetailScreen
 import com.example.splitwise.ui.common.PermissionLostState
 import com.example.splitwise.ui.common.SyncStateContainer
 import kotlinx.coroutines.launch
@@ -69,7 +73,7 @@ fun AppShell(viewModel: SplitwiseViewModel, modifier: Modifier = Modifier) {
     val syncState = if (uiState.isLoaded) repoSyncState else SyncState.Loading
     val showFab = nav.isAtRoot && nav.selectedTab in setOf(TopLevelTab.OVERVIEW, TopLevelTab.GROUPS_AND_PEOPLE)
     // The full-screen composer hides the bottom bar so tab switches can't strand a half-made draft.
-    val inComposer = nav.currentStack.lastOrNull() is NewGroup
+    val inComposer = nav.currentStack.lastOrNull().let { it is NewGroup || it is ExpenseComposer }
     val scope = rememberCoroutineScope()
     val showMessage: (String) -> Unit = { message -> scope.launch { snackbarHostState.showSnackbar(message) } }
 
@@ -92,7 +96,7 @@ fun AppShell(viewModel: SplitwiseViewModel, modifier: Modifier = Modifier) {
         },
         floatingActionButton = {
             if (showFab && currentUser != null) {
-                FloatingActionButton(onClick = { dialog = ShellDialog.AddExpense() }) {
+                FloatingActionButton(onClick = { nav.push(ExpenseComposer()) }) {
                     Icon(Icons.Default.Add, contentDescription = stringResource(R.string.shell_add_expense))
                 }
             }
@@ -144,6 +148,7 @@ private fun ShellNavDisplay(
 ) {
     val retry = viewModel::retrySync
     val newGroup = { nav.push(NewGroup) }
+    val openExpense: (com.example.splitwise.data.model.Expense) -> Unit = { nav.push(ExpenseDetail(it.id)) }
     // The group vanishes from local data as soon as the leave is written; show progress (not
     // "no access") on its detail screen until the leave returns and we navigate back.
     var leavingGroupId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -160,6 +165,7 @@ private fun ShellNavDisplay(
                     onRetry = retry,
                     openDialog = openDialog,
                     onNewGroup = newGroup,
+                    onExpenseClick = openExpense,
                     onSeeAllActivity = { nav.selectTab(TopLevelTab.ACTIVITY) },
                 )
             }
@@ -199,7 +205,7 @@ private fun ShellNavDisplay(
                     isEmpty = uiState.allExpenses.isEmpty() && uiState.allSettlements.isEmpty(),
                     onRetry = retry,
                     empty = {
-                        ActivityEmptyState(onAddExpense = { openDialog(ShellDialog.AddExpense()) })
+                        ActivityEmptyState(onAddExpense = { nav.push(ExpenseComposer()) })
                     },
                 ) {
                     ActivityTab(
@@ -208,7 +214,7 @@ private fun ShellNavDisplay(
                         members = uiState.displayMembers,
                         groups = uiState.groups.map { it.group },
                         currentUserId = currentUser.id,
-                        onDeleteExpense = { openDialog(ShellDialog.DeleteExpense(it)) },
+                        onExpenseClick = openExpense,
                     )
                 }
             }
@@ -240,9 +246,9 @@ private fun ShellNavDisplay(
                         memberBalances = viewModel.getGroupBalances(key.groupId),
                         currentUserId = currentUser.id,
                         onBack = nav::goBack,
-                        onAddExpense = { openDialog(ShellDialog.AddExpense(groupId = key.groupId)) },
+                        onAddExpense = { nav.push(ExpenseComposer(groupId = key.groupId)) },
                         onSettleUp = { openDialog(ShellDialog.SettleUp(it, groupId = key.groupId)) },
-                        onDeleteExpense = { openDialog(ShellDialog.DeleteExpense(it)) },
+                        onExpenseClick = openExpense,
                         memberActions = GroupMemberActions(
                             addGuest = { viewModel.addGuest(key.groupId, it) },
                             invite = { viewModel.inviteToGroup(key.groupId, it) },
@@ -271,6 +277,25 @@ private fun ShellNavDisplay(
                 }
             }
         }
+        entry<ExpenseComposer> { key ->
+            ExpenseComposerScreen(
+                route = key,
+                viewModel = viewModel,
+                // Saved: show the expense instead of the composer (back returns to where "Add" was tapped).
+                onSaved = { expenseId -> nav.replaceTop(ExpenseDetail(expenseId)) },
+                onCancel = nav::goBack,
+            )
+        }
+        entry<ExpenseDetail> { key ->
+            ExpenseDetailScreen(
+                expenseId = key.expenseId,
+                viewModel = viewModel,
+                onEdit = { nav.push(ExpenseComposer(expenseId = key.expenseId)) },
+                onBack = nav::goBack,
+                openDialog = openDialog,
+                showMessage = showMessage,
+            )
+        }
         entry<PersonDetail> { key ->
             SyncStateContainer(
                 syncState = syncState,
@@ -292,9 +317,9 @@ private fun ShellNavDisplay(
                         allMembers = uiState.displayMembers,
                         allGroups = uiState.groups.map { it.group },
                         onBack = nav::goBack,
-                        onAddExpenseWithFriend = { openDialog(ShellDialog.AddExpense(friendId = person.id)) },
+                        onAddExpenseWithFriend = { nav.push(ExpenseComposer(personId = person.id)) },
                         onSettleUp = { openDialog(ShellDialog.SettleUp(it, friendId = person.id)) },
-                        onDeleteExpense = { openDialog(ShellDialog.DeleteExpense(it)) },
+                        onExpenseClick = openExpense,
                     )
                 }
             }

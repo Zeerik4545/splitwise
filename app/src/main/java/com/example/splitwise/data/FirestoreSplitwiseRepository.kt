@@ -1,5 +1,6 @@
 package com.example.splitwise.data
 
+import com.example.splitwise.data.model.ExpenseRevision
 import android.os.Handler
 import android.os.Looper
 import com.example.splitwise.data.firebase.ExpensesSource
@@ -208,4 +209,9 @@ class FirestoreSplitwiseRepository(
         val currentUserId = currentUser.value?.id ?: return emptyList()
         return settlements.value.sharedWith(currentUserId, friendId)
     }
+
+    // M5 scaffold: implemented by the data agent (versioned transactional edits, soft delete, revisions).
+    override suspend fun updateExpense(updated: Expense, expectedVersion: Int, reason: String): Result<Expense> = TODO("M5 data")
+    override suspend fun restoreExpense(expenseId: String): Result<Unit> = TODO("M5 data")
+    override suspend fun loadRevisions(expenseId: String): Result<List<ExpenseRevision>> = TODO("M5 data")
 }

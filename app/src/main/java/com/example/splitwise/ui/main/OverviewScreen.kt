@@ -38,6 +38,7 @@ fun OverviewScreen(
     onRetry: () -> Unit,
     openDialog: (ShellDialog) -> Unit,
     onNewGroup: () -> Unit,
+    onExpenseClick: (com.example.splitwise.data.model.Expense) -> Unit,
     onSeeAllActivity: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -93,9 +94,7 @@ fun OverviewScreen(
                     }
                 }
                 items(recent, key = { it.id }) { item ->
-                    ActivityItemCard(item, memberMap, groupMap, currentUserId) {
-                        openDialog(ShellDialog.DeleteExpense(it))
-                    }
+                    ActivityItemCard(item, memberMap, groupMap, currentUserId, onExpenseClick)
                 }
             }
         }
