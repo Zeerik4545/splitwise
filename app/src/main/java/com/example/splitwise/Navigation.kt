@@ -3,6 +3,7 @@ package com.example.splitwise
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -13,6 +14,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import com.example.splitwise.data.AuthResult
+import com.example.splitwise.data.SessionState
 import com.example.splitwise.data.SplitwiseRepository
 import com.example.splitwise.data.auth.GoogleIdTokenProvider
 import com.example.splitwise.ui.SplitwiseViewModel
@@ -22,7 +24,7 @@ import com.example.splitwise.ui.auth.ForgotPasswordScreen
 import com.example.splitwise.ui.auth.SessionGate
 import com.example.splitwise.ui.auth.SignInScreen
 import com.example.splitwise.ui.auth.VerifyEmailScreen
-import com.example.splitwise.ui.main.MainScreen
+import com.example.splitwise.ui.main.AppShell
 
 @Composable
 fun MainNavigation(
@@ -55,30 +57,23 @@ fun MainNavigation(
         onUseDifferentAccount = authViewModel::signOut,
       )
     },
-    signedIn = { AppNavigation(repository) },
+    signedIn = {
+      val userId = (sessionState as? SessionState.SignedIn)?.member?.id.orEmpty()
+      AppNavigation(repository, userId)
+    },
   )
 }
 
+/**
+ * Signed-in shell. One [SplitwiseViewModel] is shared by every destination; it and the shell's
+ * back stacks are keyed by user so a different account never sees the previous user's state.
+ */
 @Composable
-private fun AppNavigation(repository: SplitwiseRepository) {
-  val backStack = rememberNavBackStack(Main)
-
-  NavDisplay(
-    backStack = backStack,
-    onBack = { backStack.removeLastOrNull() },
-    entryProvider =
-      entryProvider {
-        entry<Main> {
-          val screenViewModel = viewModel<SplitwiseViewModel> {
-            SplitwiseViewModel(repository)
-          }
-          MainScreen(
-            viewModel = screenViewModel,
-            modifier = Modifier.fillMaxSize(),
-          )
-        }
-      },
-  )
+private fun AppNavigation(repository: SplitwiseRepository, userId: String) {
+  key(userId) {
+    val viewModel = viewModel<SplitwiseViewModel>(key = "shell:$userId") { SplitwiseViewModel(repository) }
+    AppShell(viewModel = viewModel, modifier = Modifier.fillMaxSize())
+  }
 }
 
 /** Signed-out flow. Takes plain lambdas so it can be tested without a repository. */

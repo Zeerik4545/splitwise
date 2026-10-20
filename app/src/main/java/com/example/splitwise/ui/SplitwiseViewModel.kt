@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.splitwise.data.AuthenticationRepository
 import com.example.splitwise.data.LedgerRepository
 import com.example.splitwise.data.SplitwiseRepository
+import com.example.splitwise.data.SyncState
 import com.example.splitwise.data.model.Debt
 import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.ExpenseCategory
@@ -15,10 +16,10 @@ import com.example.splitwise.data.model.Settlement
 import com.example.splitwise.data.model.Split
 import com.example.splitwise.domain.financial.CurrencyUtils
 import com.example.splitwise.domain.ledger.LedgerCalculator
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlin.math.round
 
@@ -49,8 +50,8 @@ data class SplitwiseUiState(
     val allSettlements: List<Settlement> = emptyList(),
     val overallDebts: List<Debt> = emptyList(),
     val summary: UserSummary = UserSummary(0.0, 0.0, 0.0),
-    val selectedGroupId: String? = null,
-    val selectedFriendId: String? = null
+    /** False until the first state is computed from the repositories, so screens show loading, not empty or "no access". */
+    val isLoaded: Boolean = false
 )
 
 private data class RepoState(
@@ -72,11 +73,10 @@ class SplitwiseViewModel(
         ledgerCalculator: LedgerCalculator = LedgerCalculator()
     ) : this(repository, repository, ledgerCalculator)
 
-    private val _selectedGroupId = MutableStateFlow<String?>(null)
-    val selectedGroupId: StateFlow<String?> = _selectedGroupId
+    /** Health of the realtime ledger listeners; screens pick loading / offline / failed views from it. */
+    val syncState: StateFlow<SyncState> = ledgerRepository.syncState
 
-    private val _selectedFriendId = MutableStateFlow<String?>(null)
-    val selectedFriendId: StateFlow<String?> = _selectedFriendId
+    fun retrySync() = ledgerRepository.retrySync()
 
     private val repoState = combine(
         authenticationRepository.currentUser,
@@ -88,16 +88,13 @@ class SplitwiseViewModel(
         RepoState(currentUser, members, groups, expenses, settlements)
     }
 
-    val uiState: StateFlow<SplitwiseUiState> = combine(
-        repoState,
-        _selectedGroupId,
-        _selectedFriendId
-    ) { repo, selectedGroupId, selectedFriendId ->
+    val uiState: StateFlow<SplitwiseUiState> = repoState.map { repo ->
         val currentUser = repo.currentUser
         if (currentUser == null) {
             SplitwiseUiState(
                 currentUser = null,
-                members = emptyList()
+                members = emptyList(),
+                isLoaded = true
             )
         } else {
             val memberMap = repo.members.associateBy { it.id }
@@ -209,8 +206,7 @@ class SplitwiseViewModel(
                     totalYouAreOwed = CurrencyUtils.toDecimal(totalYouAreOwedCents),
                     totalYouOwe = CurrencyUtils.toDecimal(totalYouOweCents)
                 ),
-                selectedGroupId = selectedGroupId,
-                selectedFriendId = selectedFriendId
+                isLoaded = true
             )
         }
     }.stateIn(
@@ -228,17 +224,7 @@ class SplitwiseViewModel(
     }
 
     fun signOut() {
-        _selectedGroupId.value = null
-        _selectedFriendId.value = null
         authenticationRepository.signOut()
-    }
-
-    fun selectGroup(groupId: String?) {
-        _selectedGroupId.value = groupId
-    }
-
-    fun selectFriend(friendId: String?) {
-        _selectedFriendId.value = friendId
     }
 
     suspend fun addGroup(name: String, category: GroupCategory, memberIds: List<String>): Result<Group> {

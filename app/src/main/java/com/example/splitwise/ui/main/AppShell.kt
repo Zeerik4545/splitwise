@@ -1,0 +1,267 @@
+package com.example.splitwise.ui.main
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberDecoratedNavEntries
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.ui.NavDisplay
+import com.example.splitwise.Account
+import com.example.splitwise.Activity
+import com.example.splitwise.GroupDetail
+import com.example.splitwise.GroupsAndPeople
+import com.example.splitwise.Overview
+import com.example.splitwise.PersonDetail
+import com.example.splitwise.R
+import com.example.splitwise.data.SyncState
+import com.example.splitwise.data.model.Member
+import com.example.splitwise.ui.SplitwiseUiState
+import com.example.splitwise.ui.SplitwiseViewModel
+import com.example.splitwise.ui.common.LoadingState
+import com.example.splitwise.ui.common.PermissionLostState
+import com.example.splitwise.ui.common.SyncStateContainer
+
+/**
+ * Signed-in app shell: bottom navigation over four top-level destinations, each with its own
+ * back stack, plus one shell-level snackbar host and dialog host shared by every destination.
+ */
+@Composable
+fun AppShell(viewModel: SplitwiseViewModel, modifier: Modifier = Modifier) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val repoSyncState by viewModel.syncState.collectAsStateWithLifecycle()
+    val nav = rememberShellNavState()
+    val snackbarHostState = remember { SnackbarHostState() }
+    var dialog by remember { mutableStateOf<ShellDialog?>(null) }
+
+    val currentUser = uiState.currentUser
+    // Until the first ledger state is computed, show loading rather than empty lists or "no access".
+    val syncState = if (uiState.isLoaded) repoSyncState else SyncState.Loading
+    val showFab = nav.isAtRoot && nav.selectedTab in setOf(TopLevelTab.OVERVIEW, TopLevelTab.GROUPS_AND_PEOPLE)
+
+    Scaffold(
+        modifier = modifier,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        bottomBar = {
+            NavigationBar {
+                TopLevelTab.entries.forEach { tab ->
+                    NavigationBarItem(
+                        selected = nav.selectedTab == tab,
+                        onClick = { nav.selectTab(tab) },
+                        icon = { Icon(tab.icon, contentDescription = null) },
+                        label = { Text(stringResource(tab.label)) },
+                    )
+                }
+            }
+        },
+        floatingActionButton = {
+            if (showFab && currentUser != null) {
+                FloatingActionButton(onClick = { dialog = ShellDialog.AddExpense() }) {
+                    Icon(Icons.Default.Add, contentDescription = stringResource(R.string.shell_add_expense))
+                }
+            }
+        },
+    ) { innerPadding ->
+        val contentModifier = Modifier
+            .fillMaxSize()
+            .padding(innerPadding)
+            .consumeWindowInsets(innerPadding)
+        if (currentUser == null) {
+            // The session gate owns sign-in; this only covers the gap before the ledger catches up.
+            LoadingState(contentModifier)
+        } else {
+            ShellNavDisplay(
+                nav = nav,
+                uiState = uiState,
+                currentUser = currentUser,
+                syncState = syncState,
+                viewModel = viewModel,
+                openDialog = { dialog = it },
+                modifier = contentModifier,
+            )
+        }
+    }
+
+    if (currentUser != null) {
+        ShellDialogHost(
+            dialog = dialog,
+            onDismiss = { dialog = null },
+            uiState = uiState,
+            currentUser = currentUser,
+            viewModel = viewModel,
+            snackbarHostState = snackbarHostState,
+        )
+    }
+}
+
+@Composable
+private fun ShellNavDisplay(
+    nav: ShellNavState,
+    uiState: SplitwiseUiState,
+    currentUser: Member,
+    syncState: SyncState,
+    viewModel: SplitwiseViewModel,
+    openDialog: (ShellDialog) -> Unit,
+    modifier: Modifier,
+) {
+    val retry = viewModel::retrySync
+    val provider = entryProvider<NavKey> {
+        entry<Overview> {
+            TopLevelScaffold(R.string.nav_overview) {
+                OverviewScreen(
+                    uiState = uiState,
+                    currentUserId = currentUser.id,
+                    syncState = syncState,
+                    onRetry = retry,
+                    openDialog = openDialog,
+                    onSeeAllActivity = { nav.selectTab(TopLevelTab.ACTIVITY) },
+                )
+            }
+        }
+        entry<GroupsAndPeople> {
+            TopLevelScaffold(R.string.nav_groups_people) {
+                GroupsAndPeopleScreen(
+                    uiState = uiState,
+                    syncState = syncState,
+                    onRetry = retry,
+                    onGroupClick = { nav.push(GroupDetail(it)) },
+                    onPersonClick = { nav.push(PersonDetail(it)) },
+                    openDialog = openDialog,
+                )
+            }
+        }
+        entry<Activity> {
+            TopLevelScaffold(R.string.nav_activity) {
+                SyncStateContainer(
+                    syncState = syncState,
+                    isEmpty = uiState.allExpenses.isEmpty() && uiState.allSettlements.isEmpty(),
+                    onRetry = retry,
+                    empty = {
+                        ActivityEmptyState(onAddExpense = { openDialog(ShellDialog.AddExpense()) })
+                    },
+                ) {
+                    ActivityTab(
+                        expenses = uiState.allExpenses,
+                        settlements = uiState.allSettlements,
+                        members = uiState.members,
+                        groups = uiState.groups.map { it.group },
+                        currentUserId = currentUser.id,
+                        onDeleteExpense = { openDialog(ShellDialog.DeleteExpense(it)) },
+                    )
+                }
+            }
+        }
+        entry<Account> {
+            TopLevelScaffold(R.string.nav_account) {
+                AccountScreen(member = currentUser, onSignOut = viewModel::signOut)
+            }
+        }
+        entry<GroupDetail> { key ->
+            SyncStateContainer(
+                syncState = syncState,
+                isEmpty = false,
+                onRetry = retry,
+                onPermissionLost = nav::goBack,
+                empty = {},
+            ) {
+                val groupUi = uiState.groups.find { it.group.id == key.groupId }
+                if (groupUi == null) {
+                    // Deleted, or the user was removed from it.
+                    PermissionLostState(onBack = nav::goBack)
+                } else {
+                    GroupDetailScreen(
+                        groupUi = groupUi,
+                        expenses = uiState.allExpenses.filter { it.groupId == key.groupId },
+                        debts = viewModel.getGroupDebts(key.groupId),
+                        memberBalances = viewModel.getGroupBalances(key.groupId),
+                        currentUserId = currentUser.id,
+                        onBack = nav::goBack,
+                        onAddExpense = { openDialog(ShellDialog.AddExpense(groupId = key.groupId)) },
+                        onSettleUp = { openDialog(ShellDialog.SettleUp(it, groupId = key.groupId)) },
+                        onDeleteExpense = { openDialog(ShellDialog.DeleteExpense(it)) },
+                    )
+                }
+            }
+        }
+        entry<PersonDetail> { key ->
+            SyncStateContainer(
+                syncState = syncState,
+                isEmpty = false,
+                onRetry = retry,
+                onPermissionLost = nav::goBack,
+                empty = {},
+            ) {
+                val person = uiState.members.find { it.id == key.personId && it.id != currentUser.id }
+                if (person == null) {
+                    PermissionLostState(onBack = nav::goBack)
+                } else {
+                    FriendDetailScreen(
+                        friend = person,
+                        balanceWithUser = viewModel.getFriendBalance(person.id),
+                        sharedExpenses = viewModel.getSharedExpensesWithFriend(person.id),
+                        sharedSettlements = viewModel.getSharedSettlementsWithFriend(person.id),
+                        currentUserId = currentUser.id,
+                        allMembers = uiState.members,
+                        allGroups = uiState.groups.map { it.group },
+                        onBack = nav::goBack,
+                        onAddExpenseWithFriend = { openDialog(ShellDialog.AddExpense(friendId = person.id)) },
+                        onSettleUp = { openDialog(ShellDialog.SettleUp(it, friendId = person.id)) },
+                        onDeleteExpense = { openDialog(ShellDialog.DeleteExpense(it)) },
+                    )
+                }
+            }
+        }
+    }
+
+    // Decorate each tab's stack separately so its saved UI state outlives being off screen.
+    val entriesByTab: Map<TopLevelTab, List<NavEntry<NavKey>>> = TopLevelTab.entries.associateWith { tab ->
+        rememberDecoratedNavEntries(
+            backStack = nav.stacks[tab.ordinal],
+            entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
+            entryProvider = provider,
+        )
+    }
+
+    NavDisplay(
+        entries = nav.visibleTabs.flatMap { entriesByTab.getValue(it) },
+        onBack = nav::goBack,
+        modifier = modifier,
+    )
+}
+
+/** Top bar for a bottom-bar destination; detail screens bring their own bar with a back button. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TopLevelScaffold(@StringRes title: Int, content: @Composable () -> Unit) {
+    Scaffold(topBar = { TopAppBar(title = { Text(stringResource(title)) }) }) { padding ->
+        Box(
+            Modifier
+                .padding(padding)
+                .consumeWindowInsets(padding),
+        ) { content() }
+    }
+}
