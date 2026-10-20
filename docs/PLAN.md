@@ -179,6 +179,12 @@ Status (2026-10-20, on `main`): **done.**
 
 ### M5: Expenses
 
+Status (2026-10-21, on `main`): **done.**
+- Full-screen composer (equal / exact / percent / shares with live remainder, date, notes, review). Edit with reason, before → after, and conflict handling.
+- Expense detail (shares, "how this affects you", revision history). Soft delete with a 30-second undo that restores the same expense.
+- Versioned edits with revisions enforced by the rules; no hard deletes.
+- Tests: 175 unit tests and 123 device tests pass. Rules deployed to production 2026-10-21.
+
 - Full-screen composer: context, description + amount, payer, participants + split method, date, category, notes, then review.
 - Expense detail: a "how this affects balances" section, participant shares, and a revision timeline.
 - Edit with a before/after preview and a reason; stale edits are rejected as conflicts.
