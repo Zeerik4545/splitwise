@@ -62,6 +62,8 @@ data class SplitwiseUiState(
     val groups: List<GroupUiModel> = emptyList(),
     val allExpenses: List<Expense> = emptyList(),
     val allSettlements: List<Settlement> = emptyList(),
+    /** M7: soft-deleted expenses the user can still read (same visibility as [allExpenses]); never in balances. */
+    val allDeletedExpenses: List<Expense> = emptyList(),
     val overallDebts: List<Debt> = emptyList(),
     /** One entry per currency the user has activity in, ordered by currency code. */
     val summaries: List<CurrencySummary> = emptyList(),
@@ -82,7 +84,8 @@ private data class RepoState(
     val groups: List<Group>,
     val expenses: List<Expense>,
     val settlements: List<Settlement>,
-    val invitations: List<Invitation> = emptyList()
+    val invitations: List<Invitation> = emptyList(),
+    val deletedExpenses: List<Expense> = emptyList() // M7
 )
 
 class SplitwiseViewModel(
@@ -110,6 +113,7 @@ class SplitwiseViewModel(
     ) { currentUser, members, groups, expenses, settlements ->
         RepoState(currentUser, members, groups, expenses, settlements)
     }.combine(ledgerRepository.invitations) { repo, invitations -> repo.copy(invitations = invitations) }
+        .combine(ledgerRepository.deletedExpenses) { repo, deleted -> repo.copy(deletedExpenses = deleted) } // M7
 
     val uiState: StateFlow<SplitwiseUiState> = repoState.map { repo ->
         val currentUser = repo.currentUser
@@ -207,6 +211,9 @@ class SplitwiseViewModel(
                 groups = groupUiModels,
                 allExpenses = userExpenses,
                 allSettlements = userSettlements,
+                allDeletedExpenses = repo.deletedExpenses.filter { exp -> // M7: same visibility as userExpenses
+                    (exp.groupId != null && userGroupIds.contains(exp.groupId)) || currentUserId in exp.participantIds
+                },
                 overallDebts = simplifiedDebts,
                 summaries = summaries,
                 incomingInvitations = repo.invitations.filter {

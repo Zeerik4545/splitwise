@@ -125,6 +125,13 @@ interface LedgerRepository {
     /** Inviter only. */
     suspend fun cancelInvitation(invitationId: String): Result<Unit>
 
+    // ---- M7 ----
+
+    /** Soft-deleted expenses the user can still read (kept for Activity history); never part of [expenses] or balances. */
+    val deletedExpenses: StateFlow<List<Expense>>
+
+    // ---- end M7 ----
+
     fun getMember(id: String): Member?
     fun getGroup(id: String): Group?
     fun getSharedExpensesWithFriend(friendId: String): List<Expense>

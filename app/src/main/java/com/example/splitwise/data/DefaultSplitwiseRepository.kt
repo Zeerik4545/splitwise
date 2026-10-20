@@ -426,11 +426,17 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
     }
 
     // Soft-deleted expenses live here so they leave [expenses] (and every balance) but can be restored.
-    private val deletedExpenses = mutableMapOf<String, Expense>()
+    private val deletedById = mutableMapOf<String, Expense>()
+
+    // ---- M7 ----
+    private val _deletedExpenses = MutableStateFlow<List<Expense>>(emptyList())
+    override val deletedExpenses: StateFlow<List<Expense>> = _deletedExpenses.asStateFlow()
+    private fun publishDeleted() { _deletedExpenses.value = deletedById.values.sortedByDescending { it.updatedAt ?: it.timestamp } }
+    // ---- end M7 ----
     private val revisionLog = mutableMapOf<String, MutableList<ExpenseRevision>>()
 
     private fun findAnyExpense(id: String): Expense =
-        _expenses.value.find { it.id == id } ?: deletedExpenses[id] ?: throw IllegalArgumentException("Expense not found")
+        _expenses.value.find { it.id == id } ?: deletedById[id] ?: throw IllegalArgumentException("Expense not found")
 
     private fun record(before: Expense, kind: RevisionKind, reason: String, editor: String) {
         revisionLog.getOrPut(before.id) { mutableListOf() }
@@ -463,20 +469,22 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
             "Only the person who added this expense or the group owner can delete it"
         }
         record(current, RevisionKind.DELETED, "", user.id)
-        deletedExpenses[expenseId] = current.copy(
+        deletedById[expenseId] = current.copy(
             version = current.version + 1, deleted = true, updatedBy = user.id, updatedAt = System.currentTimeMillis()
         )
+        publishDeleted()
         _expenses.value = _expenses.value.filterNot { it.id == expenseId }
     }
 
     override suspend fun restoreExpense(expenseId: String): Result<Unit> = runCatching {
         val user = me()
-        val deleted = deletedExpenses[expenseId] ?: return@runCatching // not deleted: no-op
+        val deleted = deletedById[expenseId] ?: return@runCatching // not deleted: no-op
         require(ExpensePolicy.canModify(deleted, deleted.groupId?.let { requireGroup(it) }, user.id)) {
             "Only the person who added this expense or the group owner can restore it"
         }
         record(deleted, RevisionKind.RESTORED, "", user.id)
-        deletedExpenses.remove(expenseId)
+        deletedById.remove(expenseId)
+        publishDeleted()
         val restored = deleted.copy(
             version = deleted.version + 1, deleted = false, updatedBy = user.id, updatedAt = System.currentTimeMillis()
         )

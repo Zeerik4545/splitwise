@@ -35,3 +35,6 @@ import kotlinx.serialization.Serializable
 ) : NavKey
 
 @Serializable data class ExpenseDetail(val expenseId: String) : NavKey
+
+// ---- M7 ----
+@Serializable data object Search : NavKey

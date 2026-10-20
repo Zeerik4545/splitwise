@@ -20,6 +20,9 @@ import androidx.compose.ui.unit.dp
 import com.example.splitwise.R
 import com.example.splitwise.data.SyncState
 import com.example.splitwise.ui.SplitwiseUiState
+import com.example.splitwise.domain.activity.ActivityEvent
+import com.example.splitwise.ui.activity.ActivityEventRow
+import com.example.splitwise.ui.activity.activityEvents
 import com.example.splitwise.ui.common.EmptyState
 import com.example.splitwise.ui.common.SyncStateContainer
 import com.example.splitwise.ui.components.BalanceSummaryCard
@@ -42,7 +45,7 @@ fun OverviewScreen(
     onSeeAllActivity: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val recent = activityItems(uiState.allExpenses, uiState.allSettlements).take(RECENT_ACTIVITY_LIMIT)
+    val recent = uiState.activityEvents().take(RECENT_ACTIVITY_LIMIT) // M7: same event model as the Activity tab
     SyncStateContainer(
         syncState = syncState,
         isEmpty = uiState.groups.isEmpty() && uiState.friends.isEmpty() && recent.isEmpty(),
@@ -58,7 +61,6 @@ fun OverviewScreen(
         },
     ) {
         val memberMap = uiState.displayMembers.associateBy { it.id }
-        val groupMap = uiState.groups.associate { it.group.id to it.group }
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = FabClearance,
@@ -94,7 +96,13 @@ fun OverviewScreen(
                     }
                 }
                 items(recent, key = { it.id }) { item ->
-                    ActivityItemCard(item, memberMap, groupMap, currentUserId, onExpenseClick)
+                    ActivityEventRow(
+                        event = item,
+                        currentUserId = currentUserId,
+                        showDate = true,
+                        onClick = (item as? ActivityEvent.ExpenseAdded)?.let { { onExpenseClick(it.expense) } }
+                            ?: (item as? ActivityEvent.ExpenseEdited)?.let { { onExpenseClick(it.expense) } },
+                    )
                 }
             }
         }

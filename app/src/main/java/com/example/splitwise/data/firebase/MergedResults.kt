@@ -33,8 +33,15 @@ internal class MergedResults<T>(
         publish()
     }
 
+    // ---- M7 ---- items dropped by [keep] (e.g. soft-deleted expenses), for history views.
+    private val _rejected = MutableStateFlow<List<T>>(emptyList())
+    val rejected: StateFlow<List<T>> = _rejected.asStateFlow()
+    // ---- end M7 ----
+
     private fun publish() {
-        val merged = byListener.values.flatten().distinctBy(idOf).filter(keep)
+        val all = byListener.values.flatten().distinctBy(idOf)
+        _rejected.value = (if (order == null) all else all.sortedWith(order)).filterNot(keep)
+        val merged = all.filter(keep)
         _items.value = if (order == null) merged else merged.sortedWith(order)
     }
 }

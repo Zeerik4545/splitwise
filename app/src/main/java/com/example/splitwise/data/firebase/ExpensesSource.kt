@@ -27,6 +27,8 @@ internal class ExpensesSource(private val firestore: FirebaseFirestore) {
 
     private val results = MergedResults(Expense::id, compareByDescending { it.timestamp }, keep = { !it.deleted })
     val expenses: StateFlow<List<Expense>> = results.items
+    /** M7: soft-deleted expenses the listeners delivered (newest first), for Activity history. */
+    val deletedExpenses: StateFlow<List<Expense>> = results.rejected
 
     private val collection get() = firestore.collection(ExpenseDto.COLLECTION)
 
