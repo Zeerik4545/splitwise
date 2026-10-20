@@ -37,7 +37,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.splitwise.R
 import com.example.splitwise.data.AddFriendResult
-import com.example.splitwise.data.newId
 import com.example.splitwise.data.model.Debt
 import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.Member
@@ -46,8 +45,8 @@ import com.example.splitwise.ui.SplitwiseViewModel
 import com.example.splitwise.ui.dialogs.AddExpenseDialog
 import com.example.splitwise.ui.dialogs.DeleteExpenseConfirmationDialog
 import com.example.splitwise.ui.dialogs.SettleUpDialog
-import com.example.splitwise.ui.format.Formatters
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** A dialog any shell destination can open. Group/person IDs scope the dialog to that context. */
 sealed interface ShellDialog {
@@ -114,39 +113,39 @@ fun ShellDialogHost(
         }
         is ShellDialog.DeleteExpense -> {
             val toDelete = dialog.expense
-            val payerName = if (toDelete.paidById == currentUser.id) {
-                stringResource(R.string.name_you)
-            } else {
-                uiState.members.find { it.id == toDelete.paidById }?.name ?: stringResource(R.string.name_someone)
-            }
+            fun reason(error: Throwable?) = error?.message ?: resources.getString(R.string.expense_delete_unknown_error)
             DeleteExpenseConfirmationDialog(
                 expense = toDelete,
-                payerName = payerName,
                 isDeleting = isDeletingExpense,
                 onDismiss = { if (!isDeletingExpense) onDismiss() },
                 onConfirm = {
+                    // Shell scope: survives the dialog closing and the detail screen popping (it pops itself
+                    // once the expense leaves the ledger), so Undo works from wherever the user is.
                     scope.launch {
                         isDeletingExpense = true
                         val result = viewModel.deleteExpense(toDelete.id)
                         isDeletingExpense = false
                         onDismiss()
-
-                        if (result.isSuccess) {
-                            val snackResult = snackbarHostState.showSnackbar(
-                                message = resources.getString(R.string.expense_deleted, toDelete.title, Formatters.money(toDelete.total)),
-                                actionLabel = resources.getString(R.string.expense_deleted_undo),
-                                duration = SnackbarDuration.Short,
-                            )
-                            if (snackResult == SnackbarResult.ActionPerformed) {
-                                // Same fields (incl. the user-selected date) under a fresh id.
-                                viewModel.addExpense(toDelete.copy(id = newId()))
-                            }
-                        } else {
-                            val reason = result.exceptionOrNull()?.message ?: resources.getString(R.string.error_unknown)
+                        val error = result.exceptionOrNull()
+                        if (error != null) {
                             snackbarHostState.showSnackbar(
-                                message = resources.getString(R.string.expense_delete_failed, reason),
+                                resources.getString(R.string.expense_delete_error, reason(error)),
                                 duration = SnackbarDuration.Long,
                             )
+                            return@launch
+                        }
+                        val undo = snackbarHostState.showUndo(
+                            message = resources.getString(R.string.expense_delete_done, toDelete.title),
+                            actionLabel = resources.getString(R.string.expense_delete_undo),
+                        )
+                        if (undo) {
+                            // Same logical expense (same id), back in every list and balance.
+                            viewModel.restoreExpense(toDelete.id).exceptionOrNull()?.let {
+                                snackbarHostState.showSnackbar(
+                                    resources.getString(R.string.expense_restore_error, reason(it)),
+                                    duration = SnackbarDuration.Long,
+                                )
+                            }
                         }
                     }
                 },
@@ -157,6 +156,21 @@ fun ShellDialogHost(
             onDismiss = onDismiss,
         )
     }
+}
+
+/** How long a deleted expense can be restored from the snackbar (PLAN §1 "Deletion"). */
+const val UNDO_WINDOW_MS = 30_000L
+
+/**
+ * Shows an undo snackbar for [UNDO_WINDOW_MS] and returns true if the user tapped the action.
+ * Material 3 has no 30 s duration: it's Indefinite, and the timeout cancels showSnackbar, which dismisses it.
+ * Replaces any snackbar already showing so the window isn't spent waiting in the queue.
+ */
+private suspend fun SnackbarHostState.showUndo(message: String, actionLabel: String): Boolean {
+    currentSnackbarData?.dismiss()
+    return withTimeoutOrNull(UNDO_WINDOW_MS) {
+        showSnackbar(message, actionLabel, withDismissAction = true, duration = SnackbarDuration.Indefinite)
+    } == SnackbarResult.ActionPerformed
 }
 
 /**
