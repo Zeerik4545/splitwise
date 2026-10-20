@@ -287,10 +287,18 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
     private val _currentUser = MutableStateFlow<Member?>(userMe)
     override val currentUser: StateFlow<Member?> = _currentUser.asStateFlow()
 
-    // M2 scaffold: the sync-state agent may add test hooks; in-memory data is always in sync.
-    private val _syncState = MutableStateFlow<SyncState>(SyncState.Synced(fromCache = false, lastSyncedAt = null))
+    // In-memory data is always in sync; tests can force other states with setSyncStateForTest.
+    private val syncedAt = System.currentTimeMillis()
+    private val _syncState = MutableStateFlow<SyncState>(SyncState.Synced(fromCache = false, lastSyncedAt = syncedAt))
     override val syncState: StateFlow<SyncState> = _syncState.asStateFlow()
-    override fun retrySync() = Unit
+    override fun retrySync() {
+        _syncState.value = SyncState.Synced(fromCache = false, lastSyncedAt = syncedAt)
+    }
+
+    /** Test-only: puts the fake into Loading / offline / Failed so UI tests can exercise those states. */
+    internal fun setSyncStateForTest(state: SyncState) {
+        _syncState.value = state
+    }
 
     private val _sessionState = MutableStateFlow<SessionState>(SessionState.SignedIn(userMe, isEmailVerified = true))
     override val sessionState: StateFlow<SessionState> = _sessionState.asStateFlow()

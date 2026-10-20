@@ -3,6 +3,7 @@ package com.example.splitwise
 import com.example.splitwise.data.AuthResult
 import com.example.splitwise.data.DefaultSplitwiseRepository
 import com.example.splitwise.data.SessionState
+import com.example.splitwise.data.SyncState
 import com.example.splitwise.data.model.ExpenseCategory
 import com.example.splitwise.data.model.Split
 import kotlinx.coroutines.test.runTest
@@ -328,5 +329,21 @@ class SplitwiseRepositoryTest {
         assertTrue(repo.resendVerificationEmail().isFailure)
         assertTrue(repo.refreshEmailVerification().isFailure)
         assertEquals(SessionState.SignedOut, repo.sessionState.value)
+    }
+
+    @Test
+    fun syncState_isSyncedAndRetryRestoresIt() {
+        val repo = DefaultSplitwiseRepository()
+        val initial = repo.syncState.value
+        assertTrue("Expected Synced but was $initial", initial is SyncState.Synced)
+        initial as SyncState.Synced
+        assertFalse(initial.fromCache)
+        assertNotNull(initial.lastSyncedAt)
+
+        repo.setSyncStateForTest(SyncState.Failed("Couldn't load", permissionDenied = false))
+        assertTrue(repo.syncState.value is SyncState.Failed)
+
+        repo.retrySync()
+        assertEquals(initial, repo.syncState.value)
     }
 }
