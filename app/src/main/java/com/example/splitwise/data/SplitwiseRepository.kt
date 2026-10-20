@@ -11,6 +11,7 @@ import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.model.Settlement
 import com.example.splitwise.data.model.Split
 import com.example.splitwise.domain.ledger.LedgerValidation
+import com.example.splitwise.domain.ledger.SettlementPolicy
 import com.example.splitwise.domain.money.Currencies
 import com.example.splitwise.domain.money.Money
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -103,8 +104,19 @@ interface LedgerRepository {
     suspend fun restoreExpense(expenseId: String): Result<Unit>
     /** Newest first. */
     suspend fun loadRevisions(expenseId: String): Result<List<ExpenseRevision>>
-    /** The signed-in user must be the payer or the recipient. */
+    /**
+     * The signed-in user must be the payer or the recipient. M6: overpayment is blocked: the amount
+     * may not exceed [com.example.splitwise.domain.ledger.SettlementPolicy.outstanding] (checked before writing).
+     */
     suspend fun addSettlement(settlement: Settlement): Result<Settlement>
+
+    // ---- M6: settlements (docs/FIRESTORE_SCHEMA.md "M6 additions") ----
+
+    /**
+     * Linked reversal of a payment, by its payer or recipient, at most once: a new settlement
+     * `reversal__{settlementId}` with the parties swapped and [reason]. The original is never changed.
+     */
+    suspend fun reverseSettlement(settlementId: String, reason: String): Result<Settlement>
 
     // ---- M4: groups, guests, invitations (see docs/FIRESTORE_SCHEMA.md "M4 additions") ----
 
@@ -149,11 +161,22 @@ internal fun prepareExpense(expense: Expense, creatorId: String?): Expense {
     return stamped
 }
 
-internal fun prepareSettlement(settlement: Settlement, creatorId: String?): Settlement {
+/** M6: also blocks overpayment against the current ledger ([expenses], [settlements]). */
+internal fun prepareSettlement(settlement: Settlement, creatorId: String?, expenses: List<Expense>, settlements: List<Settlement>): Settlement {
     requireNotNull(creatorId) { "No user logged in" }
-    val stamped = settlement.copy(createdBy = creatorId)
+    val stamped = settlement.copy(createdBy = creatorId, note = settlement.note.trim())
     LedgerValidation.requireValid(stamped, creatorId)
+    require(!stamped.isReversal) { "Use reverseSettlement to reverse a payment" }
+    SettlementPolicy.requireWithinDebt(stamped, expenses, settlements)
     return stamped
+}
+
+/** M6: the reversal of [settlementId] by [userId], validated against the visible [settlements]. */
+internal fun prepareReversal(settlementId: String, reason: String, userId: String?, settlements: List<Settlement>): Settlement {
+    requireNotNull(userId) { "No user logged in" }
+    val original = requireNotNull(settlements.find { it.id == settlementId }) { "Payment not found" }
+    return SettlementPolicy.reversal(original, userId, reason, settlements, System.currentTimeMillis())
+        .also { LedgerValidation.requireValid(it, userId) }
 }
 
 /** Expenses that involve both the current user and [friendId] (group or direct). */

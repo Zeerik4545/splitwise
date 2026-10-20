@@ -50,6 +50,7 @@ import com.example.splitwise.theme.OwesOrange
 import com.example.splitwise.ui.components.AvatarBadge
 import com.example.splitwise.ui.components.ExpenseItemRow
 import com.example.splitwise.ui.format.Formatters
+import com.example.splitwise.ui.settlement.SettlementRow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -65,7 +66,8 @@ fun FriendDetailScreen(
     onAddExpenseWithFriend: () -> Unit,
     onSettleUp: (Debt) -> Unit,
     onExpenseClick: (Expense) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSettlementClick: (Settlement) -> Unit = {}
 ) {
     val memberMap = allMembers.associateBy { it.id }
     val groupMap = allGroups.associateBy { it.id }
@@ -249,45 +251,15 @@ fun FriendDetailScreen(
                     )
                 }
 
+                // M6: labelled rows that open the settlement detail.
+                val reversedIds = sharedSettlements.mapNotNull { it.reversalOf }.toSet()
                 items(sharedSettlements, key = { it.id }) { s ->
-                    val fromName = if (s.fromMemberId == currentUserId) "You" else memberMap[s.fromMemberId]?.name ?: "Someone"
-                    val toName = if (s.toMemberId == currentUserId) "You" else memberMap[s.toMemberId]?.name ?: "Someone"
-                    val dateStr = Formatters.shortDate(s.timestamp)
-
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(OwedGreen.copy(alpha = 0.15f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(text = "💳", fontSize = 16.sp)
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "$fromName paid $toName ${Formatters.money(s.amount)}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = "Payment settled • $dateStr",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
+                    SettlementRow(
+                        settlement = s,
+                        reversed = s.id in reversedIds,
+                        nameOf = { id -> if (id == currentUserId) "You" else memberMap[id]?.name ?: "Someone" },
+                        onClick = { onSettlementClick(s) },
+                    )
                 }
             }
 

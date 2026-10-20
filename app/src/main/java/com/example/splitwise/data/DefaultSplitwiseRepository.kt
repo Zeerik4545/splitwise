@@ -489,8 +489,14 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
     }
 
     override suspend fun addSettlement(settlement: Settlement): Result<Settlement> = runCatching {
-        val stamped = prepareSettlement(settlement, _currentUser.value?.id)
+        val stamped = prepareSettlement(settlement, _currentUser.value?.id, _expenses.value, _settlements.value)
         _settlements.value.find { it.id == stamped.id } ?: stamped.also { _settlements.value = listOf(it) + _settlements.value }
+    }
+
+    // ---- M6 ----
+    override suspend fun reverseSettlement(settlementId: String, reason: String): Result<Settlement> = runCatching {
+        prepareReversal(settlementId, reason, _currentUser.value?.id, _settlements.value)
+            .also { _settlements.value = listOf(it) + _settlements.value }
     }
 
     override fun getMember(id: String): Member? = _members.value.find { it.id == id }

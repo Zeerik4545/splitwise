@@ -35,7 +35,7 @@ import com.example.splitwise.data.model.Settlement
 import com.example.splitwise.theme.OwedGreen
 import com.example.splitwise.ui.common.EmptyState
 import com.example.splitwise.ui.components.ExpenseItemRow
-import com.example.splitwise.ui.format.Formatters
+import com.example.splitwise.ui.settlement.SettlementRow
 
 sealed interface ActivityItem {
     val timestamp: Long
@@ -46,16 +46,19 @@ sealed interface ActivityItem {
         override val id: String = expense.id
     }
 
-    data class SettlementEntry(val settlement: Settlement) : ActivityItem {
+    /** M6: [reversed] = a linked reversal of this payment exists. */
+    data class SettlementEntry(val settlement: Settlement, val reversed: Boolean = false) : ActivityItem {
         override val timestamp: Long = settlement.timestamp
         override val id: String = settlement.id
     }
 }
 
 /** Expenses and settlements merged, newest first. */
-fun activityItems(expenses: List<Expense>, settlements: List<Settlement>): List<ActivityItem> =
-    (expenses.map { ActivityItem.ExpenseEntry(it) } + settlements.map { ActivityItem.SettlementEntry(it) })
+fun activityItems(expenses: List<Expense>, settlements: List<Settlement>): List<ActivityItem> {
+    val reversedIds = settlements.mapNotNull { it.reversalOf }.toSet()
+    return (expenses.map { ActivityItem.ExpenseEntry(it) } + settlements.map { ActivityItem.SettlementEntry(it, it.id in reversedIds) })
         .sortedByDescending { it.timestamp }
+}
 
 @Composable
 fun ActivityTab(
@@ -65,7 +68,8 @@ fun ActivityTab(
     groups: List<Group>,
     currentUserId: String,
     onExpenseClick: (Expense) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSettlementClick: (Settlement) -> Unit = {}
 ) {
     val memberMap = members.associateBy { it.id }
     val groupMap = groups.associateBy { it.id }
@@ -76,7 +80,7 @@ fun ActivityTab(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         items(activityItems(expenses, settlements), key = { it.id }) { item ->
-            ActivityItemCard(item, memberMap, groupMap, currentUserId, onExpenseClick)
+            ActivityItemCard(item, memberMap, groupMap, currentUserId, onExpenseClick, onSettlementClick)
         }
     }
 }
@@ -100,6 +104,7 @@ fun ActivityItemCard(
     groupMap: Map<String, Group>,
     currentUserId: String,
     onExpenseClick: (Expense) -> Unit,
+    onSettlementClick: (Settlement) -> Unit = {},
 ) {
     when (item) {
         is ActivityItem.ExpenseEntry -> {
@@ -120,47 +125,15 @@ fun ActivityItemCard(
             }
         }
         is ActivityItem.SettlementEntry -> {
-            val s = item.settlement
+            // M6: labelled "Reversed" / "Reversal"; opens the settlement detail.
             val you = stringResource(R.string.name_you)
             val someone = stringResource(R.string.name_someone)
-            val fromName = if (s.fromMemberId == currentUserId) you else memberMap[s.fromMemberId]?.name ?: someone
-            val toName = if (s.toMemberId == currentUserId) you else memberMap[s.toMemberId]?.name ?: someone
-
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(OwedGreen.copy(alpha = 0.15f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(text = "💳", fontSize = 18.sp)
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.activity_settlement, fromName, toName, Formatters.money(s.amount)),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = stringResource(R.string.activity_settlement_subtitle, Formatters.shortDate(s.timestamp)),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
+            SettlementRow(
+                settlement = item.settlement,
+                reversed = item.reversed,
+                nameOf = { id -> if (id == currentUserId) you else memberMap[id]?.name ?: someone },
+                onClick = { onSettlementClick(item.settlement) },
+            )
         }
     }
 }

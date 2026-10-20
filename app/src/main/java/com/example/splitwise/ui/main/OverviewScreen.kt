@@ -36,10 +36,11 @@ fun OverviewScreen(
     currentUserId: String,
     syncState: SyncState,
     onRetry: () -> Unit,
-    openDialog: (ShellDialog) -> Unit,
+    onSettleDebt: (com.example.splitwise.data.model.Debt) -> Unit,
     onNewGroup: () -> Unit,
     onExpenseClick: (com.example.splitwise.data.model.Expense) -> Unit,
     onSeeAllActivity: () -> Unit,
+    onSettlementClick: (com.example.splitwise.data.model.Settlement) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val recent = activityItems(uiState.allExpenses, uiState.allSettlements).take(RECENT_ACTIVITY_LIMIT)
@@ -82,7 +83,7 @@ fun OverviewScreen(
                         fromMember = memberMap[debt.fromMemberId],
                         toMember = memberMap[debt.toMemberId],
                         currentUserId = currentUserId,
-                        onSettle = { openDialog(ShellDialog.SettleUp(debt)) },
+                        onSettle = { onSettleDebt(debt) },
                     )
                 }
             }
@@ -94,7 +95,7 @@ fun OverviewScreen(
                     }
                 }
                 items(recent, key = { it.id }) { item ->
-                    ActivityItemCard(item, memberMap, groupMap, currentUserId, onExpenseClick)
+                    ActivityItemCard(item, memberMap, groupMap, currentUserId, onExpenseClick, onSettlementClick)
                 }
             }
         }

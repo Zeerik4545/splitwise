@@ -19,6 +19,8 @@ import com.example.splitwise.data.model.Settlement
 import com.example.splitwise.domain.ledger.ExpensePolicy
 import com.example.splitwise.domain.ledger.LedgerCalculator
 import com.example.splitwise.domain.ledger.MembershipPolicy
+import com.example.splitwise.domain.ledger.SettlementPolicy
+import com.example.splitwise.domain.money.CurrencyCode
 import com.example.splitwise.domain.money.Money
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -181,7 +183,9 @@ class SplitwiseViewModel(
             // groupId a settlement of it must be recorded under.
             val simplifiedDebts = (userExpenses.map { it.groupId } + userSettlements.map { it.groupId }).distinct()
                 .flatMap { groupId ->
-                    ledgerCalculator.simplifiedDebts(
+                    // M6: direct debts are pairwise, exactly what a payment may settle (SettlementPolicy.outstanding).
+                    if (groupId == null) SettlementPolicy.directDebts(currentUserId, userExpenses, userSettlements)
+                    else ledgerCalculator.simplifiedDebts(
                         userExpenses.filter { it.groupId == groupId },
                         userSettlements.filter { it.groupId == groupId },
                         groupId
@@ -299,6 +303,31 @@ class SplitwiseViewModel(
     suspend fun loadRevisions(expenseId: String): Result<List<ExpenseRevision>> = ledgerRepository.loadRevisions(expenseId)
 
     suspend fun settleUp(settlement: Settlement): Result<Settlement> = ledgerRepository.addSettlement(settlement)
+
+    // ---- M6: settlements (record payment composer, settlement detail, reversal) ----
+
+    /** The most [fromId] can pay [toId] in [currency] in that context (zero when nothing is owed). */
+    fun outstanding(fromId: String, toId: String, currency: CurrencyCode, groupId: String?): Money =
+        SettlementPolicy.outstanding(fromId, toId, currency, groupId, ledgerRepository.expenses.value, ledgerRepository.settlements.value)
+
+    /** The signed-in user's open debts (either direction) the composer can start from, optionally within one group or with one person. */
+    fun settleableDebts(groupId: String?, personId: String?): List<Debt> = uiState.value.overallDebts.filter { debt ->
+        when {
+            groupId != null -> debt.groupId == groupId
+            personId != null -> debt.groupId == null && personId in setOf(debt.fromMemberId, debt.toMemberId)
+            else -> true
+        }
+    }
+
+    fun findSettlement(settlementId: String): Settlement? = ledgerRepository.settlements.value.find { it.id == settlementId }
+
+    fun canReverse(settlement: Settlement): Boolean {
+        val userId = authenticationRepository.currentUser.value?.id ?: return false
+        return SettlementPolicy.canReverse(settlement, userId, ledgerRepository.settlements.value)
+    }
+
+    suspend fun reverseSettlement(settlementId: String, reason: String): Result<Settlement> =
+        ledgerRepository.reverseSettlement(settlementId, reason)
 
     suspend fun addFriendByEmail(email: String, nameIfNew: String = ""): com.example.splitwise.data.AddFriendResult {
         return ledgerRepository.addFriendByEmail(email, nameIfNew)

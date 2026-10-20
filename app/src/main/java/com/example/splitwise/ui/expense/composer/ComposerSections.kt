@@ -346,7 +346,7 @@ private fun SplitInput(form: ExpenseForm, id: String, people: ComposerPeople, al
 /** Material 3 date picker; future dates can't be picked. Keeps the draft's time of day. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ExpenseDatePicker(selected: Long, onPick: (Long) -> Unit, onDismiss: () -> Unit) {
+internal fun ExpenseDatePicker(selected: Long, onPick: (Long) -> Unit, onDismiss: () -> Unit) {
     val today = localDateAsUtc(System.currentTimeMillis())
     val state = rememberDatePickerState(
         initialSelectedDateMillis = localDateAsUtc(selected),

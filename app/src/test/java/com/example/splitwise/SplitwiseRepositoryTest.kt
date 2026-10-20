@@ -134,6 +134,9 @@ class SplitwiseRepositoryTest {
         assertEquals(listOf("user_sarah", "user_me"), stored.memberIds)
         assertEquals("user_me", stored.createdBy)
 
+        // M6: a payment needs a debt to settle (overpayment is blocked).
+        repo.addExpense(Expense(newId(), group.id, "Hotel", Money(5_100, Currencies.EUR), "user_me",
+            listOf(Split("user_me", Money(2_550, Currencies.EUR)), Split("user_sarah", Money(2_550, Currencies.EUR))))).getOrThrow()
         val settlement = Settlement(newId(), group.id, "user_sarah", "user_me", Money(2_550, Currencies.EUR))
         repo.addSettlement(settlement).getOrThrow()
         assertTrue(repo.addSettlement(settlement).isSuccess)

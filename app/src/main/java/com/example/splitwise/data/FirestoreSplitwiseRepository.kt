@@ -153,7 +153,11 @@ class FirestoreSplitwiseRepository(
     override suspend fun loadRevisions(expenseId: String): Result<List<ExpenseRevision>> = expensesSource.revisions(expenseId)
 
     override suspend fun addSettlement(settlement: Settlement): Result<Settlement> =
-        settlementsSource.add(settlement, currentUserId())
+        settlementsSource.add(settlement, currentUserId(), expenses.value)
+
+    // ---- M6 ----
+    override suspend fun reverseSettlement(settlementId: String, reason: String): Result<Settlement> =
+        settlementsSource.reverse(settlementId, reason, currentUserId())
 
     override suspend fun createGroup(group: Group, inviteEmails: List<String>): Result<Group> {
         val emails = runCatching { normalizeInviteEmails(inviteEmails, excluded = emailsOf(group.memberIds)) }

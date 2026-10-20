@@ -372,9 +372,11 @@ service cloud.firestore {
     // ---------------------------------------------------------------
     // Settlement (v2)
     // ---------------------------------------------------------------
+    // M6: note (string <= 500) is optional here so pre-M6 docs stay valid; create requires it.
+    // reversalOf + reason only on a reversal (isValidSettlementReversal).
     function isValidSettlementV2(data, settlementId) {
       return hasRequiredFields(data, ['id', 'groupId', 'currency', 'amountMinor', 'fromMemberId', 'toMemberId', 'participantIds', 'timestamp', 'createdBy', 'createdAt', 'schemaVersion']) &&
-        hasOnlyAllowedFields(data, ['id', 'groupId', 'currency', 'amountMinor', 'fromMemberId', 'toMemberId', 'participantIds', 'timestamp', 'createdBy', 'createdAt', 'schemaVersion']) &&
+        hasOnlyAllowedFields(data, ['id', 'groupId', 'currency', 'amountMinor', 'fromMemberId', 'toMemberId', 'participantIds', 'timestamp', 'createdBy', 'createdAt', 'schemaVersion', 'note', 'reversalOf', 'reason']) &&
         isId(data.id) && data.id == settlementId &&
         data.groupId is string && data.groupId.size() <= 128 &&
         isSupportedCurrency(data.currency) &&
@@ -387,7 +389,36 @@ service cloud.firestore {
         isNumber(data.timestamp) &&
         isId(data.createdBy) && data.createdBy in data.participantIds &&
         data.createdAt is timestamp &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 500)) &&
         isSchemaV2(data);
+    }
+
+    function settlementPath(settlementId) {
+      return /databases/$(database)/documents/settlements/$(settlementId);
+    }
+
+    // M6: a plain payment. Its id can't take the reversal form, so nobody can squat the id of
+    // another payment's reversal.
+    function isPlainSettlement(data, settlementId) {
+      return !('reversalOf' in data) && !('reason' in data) && !settlementId.matches('reversal__.*');
+    }
+
+    // M6: the linked reversal of an existing v2 payment that isn't itself a reversal. Deterministic
+    // id reversal__{originalId} (a second reversal is an update, which is denied), same currency,
+    // amount and group, parties swapped, a 1-200 char reason, and the caller is a participant of
+    // the original.
+    function isValidSettlementReversal(data, settlementId) {
+      let original = get(settlementPath(data.reversalOf)).data;
+      return data.reversalOf is string && isId(data.reversalOf) &&
+        settlementId == 'reversal__' + data.reversalOf &&
+        data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 200 &&
+        isSchemaV2(original) && !('reversalOf' in original) &&
+        original.currency == data.currency &&
+        original.amountMinor == data.amountMinor &&
+        original.groupId == data.groupId &&
+        original.fromMemberId == data.toMemberId &&
+        original.toMemberId == data.fromMemberId &&
+        request.auth.uid in original.participantIds;
     }
 
     // Legacy-compatible: v1 settlements may lack participantIds.
@@ -533,18 +564,17 @@ service cloud.firestore {
           (resource.data.groupId != '' &&
             request.auth.uid in get(groupPath(resource.data.groupId)).data.memberIds));
 
+      // M6: create only: a payment, or the one linked reversal of a payment. `note` is required.
       allow create: if isAuthenticated() &&
         isValidSettlementV2(request.resource.data, settlementId) &&
-        isCreatedByCaller(request.resource.data);
+        isCreatedByCaller(request.resource.data) &&
+        request.resource.data.get('note', null) is string &&
+        (isPlainSettlement(request.resource.data, settlementId) ||
+          isValidSettlementReversal(request.resource.data, settlementId));
 
-      // Same idempotency behaviour as expenses.
-      allow update: if isAuthenticated() &&
-        isSettlementParticipant(resource.data) &&
-        isValidSettlementV2(request.resource.data, settlementId) &&
-        v2ImmutablesUnchanged();
-
-      allow delete: if isAuthenticated() &&
-        isSettlementParticipant(resource.data);
+      // M6: settlements are immutable history: no update, no delete; a correction is a reversal.
+      // A retried create is an (always denied) update: DocumentReference.createOnce then reads the
+      // doc back and treats "it exists" as success.
     }
 
     // -------------------------------------------------------------

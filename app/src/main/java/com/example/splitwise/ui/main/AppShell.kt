@@ -54,6 +54,12 @@ import com.example.splitwise.ui.expense.ExpenseComposerScreen
 import com.example.splitwise.ui.expense.ExpenseDetailScreen
 import com.example.splitwise.ui.common.PermissionLostState
 import com.example.splitwise.ui.common.SyncStateContainer
+// M6
+import com.example.splitwise.RecordPayment
+import com.example.splitwise.SettlementDetail
+import com.example.splitwise.ui.settlement.RecordPaymentScreen
+import com.example.splitwise.ui.settlement.SettlementDetailScreen
+import com.example.splitwise.ui.settlement.recordPaymentFor
 import kotlinx.coroutines.launch
 
 /**
@@ -73,7 +79,7 @@ fun AppShell(viewModel: SplitwiseViewModel, modifier: Modifier = Modifier) {
     val syncState = if (uiState.isLoaded) repoSyncState else SyncState.Loading
     val showFab = nav.isAtRoot && nav.selectedTab in setOf(TopLevelTab.OVERVIEW, TopLevelTab.GROUPS_AND_PEOPLE)
     // The full-screen composer hides the bottom bar so tab switches can't strand a half-made draft.
-    val inComposer = nav.currentStack.lastOrNull().let { it is NewGroup || it is ExpenseComposer }
+    val inComposer = nav.currentStack.lastOrNull().let { it is NewGroup || it is ExpenseComposer || it is RecordPayment }
     val scope = rememberCoroutineScope()
     val showMessage: (String) -> Unit = { message -> scope.launch { snackbarHostState.showSnackbar(message) } }
 
@@ -149,6 +155,9 @@ private fun ShellNavDisplay(
     val retry = viewModel::retrySync
     val newGroup = { nav.push(NewGroup) }
     val openExpense: (com.example.splitwise.data.model.Expense) -> Unit = { nav.push(ExpenseDetail(it.id)) }
+    // M6: settle from a debt row (full-screen composer); open a payment's detail.
+    val settleDebt: (com.example.splitwise.data.model.Debt) -> Unit = { nav.push(recordPaymentFor(it)) }
+    val openSettlement: (com.example.splitwise.data.model.Settlement) -> Unit = { nav.push(SettlementDetail(it.id)) }
     // The group vanishes from local data as soon as the leave is written; show progress (not
     // "no access") on its detail screen until the leave returns and we navigate back.
     var leavingGroupId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -163,9 +172,10 @@ private fun ShellNavDisplay(
                     currentUserId = currentUser.id,
                     syncState = syncState,
                     onRetry = retry,
-                    openDialog = openDialog,
+                    onSettleDebt = settleDebt,
                     onNewGroup = newGroup,
                     onExpenseClick = openExpense,
+                    onSettlementClick = openSettlement,
                     onSeeAllActivity = { nav.selectTab(TopLevelTab.ACTIVITY) },
                 )
             }
@@ -215,6 +225,7 @@ private fun ShellNavDisplay(
                         groups = uiState.groups.map { it.group },
                         currentUserId = currentUser.id,
                         onExpenseClick = openExpense,
+                        onSettlementClick = openSettlement,
                     )
                 }
             }
@@ -247,7 +258,7 @@ private fun ShellNavDisplay(
                         currentUserId = currentUser.id,
                         onBack = nav::goBack,
                         onAddExpense = { nav.push(ExpenseComposer(groupId = key.groupId)) },
-                        onSettleUp = { openDialog(ShellDialog.SettleUp(it, groupId = key.groupId)) },
+                        onSettleUp = { nav.push(it?.let(::recordPaymentFor) ?: RecordPayment(groupId = key.groupId)) },
                         onExpenseClick = openExpense,
                         memberActions = GroupMemberActions(
                             addGuest = { viewModel.addGuest(key.groupId, it) },
@@ -297,6 +308,24 @@ private fun ShellNavDisplay(
                 showMessage = showMessage,
             )
         }
+        // ---- M6 ----
+        entry<RecordPayment> { key ->
+            RecordPaymentScreen(
+                route = key,
+                viewModel = viewModel,
+                // Show the recorded payment in place of the composer; back returns to where "Settle" was tapped.
+                onSaved = { nav.replaceTop(SettlementDetail(it)) },
+                onCancel = nav::goBack,
+            )
+        }
+        entry<SettlementDetail> { key ->
+            SettlementDetailScreen(
+                settlementId = key.settlementId,
+                viewModel = viewModel,
+                onOpenSettlement = { nav.push(SettlementDetail(it)) },
+                onBack = nav::goBack,
+            )
+        }
         entry<PersonDetail> { key ->
             SyncStateContainer(
                 syncState = syncState,
@@ -319,8 +348,9 @@ private fun ShellNavDisplay(
                         allGroups = uiState.groups.map { it.group },
                         onBack = nav::goBack,
                         onAddExpenseWithFriend = { nav.push(ExpenseComposer(personId = person.id)) },
-                        onSettleUp = { openDialog(ShellDialog.SettleUp(it, friendId = person.id)) },
+                        onSettleUp = settleDebt,
                         onExpenseClick = openExpense,
+                        onSettlementClick = openSettlement,
                     )
                 }
             }
