@@ -170,7 +170,7 @@ Status (2026-10-20, on `main`): **done.**
 - Every group member can see the whole group ledger. Full-screen group composer, member management, a Groups & People hub with search and invitations, searchable pickers. Overview settle-up now records the group.
 - Fixed during integration: group ledger listeners were permanently dropped right after creating or joining a group; leaving briefly showed "No access" and could lose its result.
 - Tests: 136 unit tests and 98 device tests pass.
-- **The production rules deploy for M4 is pending.**
+- M4 rules deployed to production 2026-10-20.
 - Deferred: claiming a guest when that person joins (UC-11); roles beyond owner/member; archive/delete group.
 
 - Group composer: name, currency, category, members, guests and email invitations, committed atomically. Cancel leaves nothing behind.
