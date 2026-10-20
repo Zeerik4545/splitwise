@@ -2,14 +2,26 @@ package com.example.splitwise
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
-import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.splitwise.data.AuthResult
 import com.example.splitwise.data.SplitwiseRepository
 import com.example.splitwise.data.auth.GoogleIdTokenProvider
 import com.example.splitwise.ui.SplitwiseViewModel
+import com.example.splitwise.ui.auth.AuthViewModel
+import com.example.splitwise.ui.auth.CreateAccountScreen
+import com.example.splitwise.ui.auth.ForgotPasswordScreen
+import com.example.splitwise.ui.auth.SessionGate
+import com.example.splitwise.ui.auth.SignInScreen
+import com.example.splitwise.ui.auth.VerifyEmailScreen
 import com.example.splitwise.ui.main.MainScreen
 
 @Composable
@@ -17,6 +29,38 @@ fun MainNavigation(
   repository: SplitwiseRepository,
   googleIdTokenProvider: GoogleIdTokenProvider,
 ) {
+  val authViewModel = viewModel<AuthViewModel> { AuthViewModel(repository) }
+  val sessionState by authViewModel.sessionState.collectAsStateWithLifecycle()
+  val activityContext = LocalContext.current
+  val notConfiguredMessage = stringResource(R.string.auth_google_not_configured)
+  val onGoogleSignIn: suspend () -> AuthResult = {
+    authViewModel.signInWithGoogle(googleIdTokenProvider.getIdToken(activityContext), notConfiguredMessage)
+  }
+
+  SessionGate(
+    sessionState = sessionState,
+    signedOut = {
+      AuthNavigation(
+        onSignIn = authViewModel::signIn,
+        onSignUp = authViewModel::signUp,
+        onGoogleSignIn = onGoogleSignIn,
+        onSendPasswordReset = authViewModel::sendPasswordReset,
+      )
+    },
+    unverified = { session ->
+      VerifyEmailScreen(
+        email = session.member.email,
+        onCheckVerified = authViewModel::refreshEmailVerification,
+        onResend = authViewModel::resendVerificationEmail,
+        onUseDifferentAccount = authViewModel::signOut,
+      )
+    },
+    signedIn = { AppNavigation(repository) },
+  )
+}
+
+@Composable
+private fun AppNavigation(repository: SplitwiseRepository) {
   val backStack = rememberNavBackStack(Main)
 
   NavDisplay(
@@ -31,6 +75,51 @@ fun MainNavigation(
           MainScreen(
             viewModel = screenViewModel,
             modifier = Modifier.fillMaxSize(),
+          )
+        }
+      },
+  )
+}
+
+/** Signed-out flow. Takes plain lambdas so it can be tested without a repository. */
+@Composable
+fun AuthNavigation(
+  onSignIn: suspend (email: String, password: String) -> AuthResult,
+  onSignUp: suspend (name: String, email: String, password: String) -> AuthResult,
+  onGoogleSignIn: suspend () -> AuthResult,
+  onSendPasswordReset: suspend (email: String) -> Result<Unit>,
+) {
+  val backStack = rememberNavBackStack(SignIn)
+  // Guard against double taps stacking duplicate routes on top of SignIn.
+  val pushFromSignIn: (NavKey) -> Unit = { key ->
+    if (backStack.size == 1) backStack.add(key)
+  }
+
+  NavDisplay(
+    backStack = backStack,
+    onBack = { backStack.removeLastOrNull() },
+    entryProvider =
+      entryProvider {
+        entry<SignIn> {
+          SignInScreen(
+            onSignIn = onSignIn,
+            onGoogleSignIn = onGoogleSignIn,
+            onCreateAccount = { pushFromSignIn(CreateAccount) },
+            onForgotPassword = { email -> pushFromSignIn(ForgotPassword(email)) },
+          )
+        }
+        entry<CreateAccount> {
+          CreateAccountScreen(
+            onSignUp = onSignUp,
+            onGoogleSignIn = onGoogleSignIn,
+            onSignInInstead = { backStack.removeLastOrNull() },
+          )
+        }
+        entry<ForgotPassword> { key ->
+          ForgotPasswordScreen(
+            initialEmail = key.email,
+            onSendReset = onSendPasswordReset,
+            onBackToSignIn = { backStack.removeLastOrNull() },
           )
         }
       },

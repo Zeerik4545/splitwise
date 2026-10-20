@@ -1,3 +1,56 @@
 <resources>
     <string name="app_name">Splitwise</string>
+
+    <!-- Auth: launch -->
+    <string name="auth_restoring_session">Restoring your session</string>
+
+    <!-- Auth: fields -->
+    <string name="auth_name_label">Name</string>
+    <string name="auth_email_label">Email</string>
+    <string name="auth_password_label">Password</string>
+    <string name="auth_show_password">Show password</string>
+    <string name="auth_hide_password">Hide password</string>
+    <string name="auth_password_hint">At least 6 characters</string>
+
+    <!-- Auth: validation -->
+    <string name="auth_error_name_required">Enter your name</string>
+    <string name="auth_error_email_required">Enter your email</string>
+    <string name="auth_error_email_invalid">Enter a valid email address, like name@example.com</string>
+    <string name="auth_error_password_required">Enter your password</string>
+    <string name="auth_error_password_too_short">Password must be at least 6 characters</string>
+
+    <!-- Auth: sign in -->
+    <string name="auth_sign_in_title">Sign in</string>
+    <string name="auth_sign_in_button">Sign in</string>
+    <string name="auth_forgot_password">Forgot password?</string>
+    <string name="auth_continue_with_google">Continue with Google</string>
+    <string name="auth_google_not_configured">Google sign-in isn\'t set up yet.</string>
+    <string name="auth_no_account">Don\'t have an account?</string>
+    <string name="auth_create_account_link">Create account</string>
+
+    <!-- Auth: create account -->
+    <string name="auth_create_account_title">Create account</string>
+    <string name="auth_create_account_button">Create account</string>
+    <string name="auth_have_account">Already have an account?</string>
+    <string name="auth_sign_in_link">Sign in</string>
+
+    <!-- Auth: forgot password -->
+    <string name="auth_reset_title">Reset password</string>
+    <string name="auth_reset_body">Enter the email you signed up with and we\'ll send you a link to reset your password.</string>
+    <string name="auth_reset_button">Send reset link</string>
+    <string name="auth_reset_sent">If an account exists for %1$s, we\'ve sent a reset link.</string>
+    <string name="auth_reset_failed">We couldn\'t send the reset link. Check your connection and try again.</string>
+    <string name="auth_back_to_sign_in">Back to sign in</string>
+
+    <!-- Auth: verify email -->
+    <string name="auth_verify_title">Verify your email</string>
+    <string name="auth_verify_body">We sent a verification link to %1$s. Open it, then come back here.</string>
+    <string name="auth_verify_check_button">I\'ve verified my email</string>
+    <string name="auth_verify_not_yet">Your email isn\'t verified yet. Open the link in the email, then try again.</string>
+    <string name="auth_verify_check_failed">We couldn\'t check your verification status. Try again.</string>
+    <string name="auth_verify_resend_button">Resend email</string>
+    <string name="auth_verify_resend_cooldown">Resend email in %1$d s</string>
+    <string name="auth_verify_resent">Verification email sent to %1$s.</string>
+    <string name="auth_verify_resend_failed">We couldn\'t resend the email. Try again later.</string>
+    <string name="auth_verify_use_different_account">Use a different account</string>
 </resources>

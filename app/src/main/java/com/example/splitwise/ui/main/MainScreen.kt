@@ -68,7 +68,6 @@ import com.example.splitwise.data.model.Expense
 import com.example.splitwise.domain.financial.CurrencyUtils
 import com.example.splitwise.theme.SplitwiseTeal
 import com.example.splitwise.ui.SplitwiseViewModel
-import com.example.splitwise.ui.auth.AuthScreen
 import com.example.splitwise.ui.components.AvatarBadge
 import com.example.splitwise.ui.dialogs.AddExpenseDialog
 import com.example.splitwise.ui.dialogs.CreateGroupDialog
@@ -86,12 +85,11 @@ fun MainScreen(
 
     val currentUser = uiState.currentUser
     if (currentUser == null) {
-        // Show Sign Up / Sign In Screen
-        AuthScreen(
-            onSignUp = { name, email, password -> viewModel.signUp(name, email, password) },
-            onSignIn = { email, password -> viewModel.signIn(email, password) },
-            modifier = modifier
-        )
+        // The session gate in Navigation owns sign-in; this only covers the brief gap before
+        // the ledger's user flow catches up with the auth session.
+        Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
         return
     }
 
