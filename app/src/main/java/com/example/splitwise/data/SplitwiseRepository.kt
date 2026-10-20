@@ -13,6 +13,7 @@ import com.example.splitwise.data.model.Split
 import com.example.splitwise.data.settings.PasswordChangeError
 import com.example.splitwise.data.settings.PasswordChangeResult
 import com.example.splitwise.data.settings.SecurityInfo
+import com.example.splitwise.data.sync.QueuedWrite
 import com.example.splitwise.domain.ledger.LedgerValidation
 import com.example.splitwise.domain.money.Currencies
 import com.example.splitwise.domain.money.Money
@@ -150,12 +151,29 @@ interface LedgerRepository {
     val deletedExpenses: StateFlow<List<Expense>>
 
     // ---- end M7 ----
+    // ---- M8: offline & sync (docs/PLAN.md M8) ----
+
+    /**
+     * True while the device has a network connection. While false, creates are applied locally and
+     * queued ([pendingIds]); online-only operations (expense edit/delete/restore, group and membership
+     * changes, invitation answers) fail at once with [com.example.splitwise.data.sync.OfflineException].
+     */
+    val isOnline: StateFlow<Boolean> get() = ALWAYS_ONLINE
+    /** Ids of records written on this device that the server hasn't acknowledged yet ("Waiting to sync"). */
+    val pendingIds: StateFlow<Set<String>> get() = NOTHING_PENDING
+    /** Queued writes the server rejected ("Couldn't sync"). Expenses carry their draft for "Edit and retry". */
+    val rejectedWrites: StateFlow<List<QueuedWrite>> get() = NOTHING_REJECTED
+    fun discardRejectedWrite(id: String) = Unit
 
     fun getMember(id: String): Member?
     fun getGroup(id: String): Group?
     fun getSharedExpensesWithFriend(friendId: String): List<Expense>
     fun getSharedSettlementsWithFriend(friendId: String): List<Settlement>
 }
+
+private val ALWAYS_ONLINE: StateFlow<Boolean> = MutableStateFlow(true)
+private val NOTHING_PENDING: StateFlow<Set<String>> = MutableStateFlow(emptySet())
+private val NOTHING_REJECTED: StateFlow<List<QueuedWrite>> = MutableStateFlow(emptyList())
 
 /** A new client-generated record id (UUID). Generate it once per draft and reuse it on retry. */
 fun newId(): String = UUID.randomUUID().toString()

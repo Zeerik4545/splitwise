@@ -1,10 +1,13 @@
 package com.example.splitwise.di
 
+import android.content.Context
 import android.util.Log
 import com.example.splitwise.data.FirestoreSplitwiseRepository
 import com.example.splitwise.data.SplitwiseRepository
 import com.example.splitwise.data.auth.CredentialManagerGoogleIdTokenProvider
 import com.example.splitwise.data.auth.GoogleIdTokenProvider
+import com.example.splitwise.data.sync.ConnectivityMonitor
+import com.example.splitwise.data.sync.SharedPreferencesStore
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 
@@ -21,6 +24,8 @@ interface AppContainer : AutoCloseable {
 }
 
 class DefaultAppContainer(
+    // ---- M8: connectivity + persisted sync records ----
+    private val context: Context,
     private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
     connectEmulators: Boolean = true
@@ -39,7 +44,12 @@ class DefaultAppContainer(
     }
 
     private val repositoryDelegate = lazy {
-        FirestoreSplitwiseRepository(auth = auth, firestore = firestore)
+        FirestoreSplitwiseRepository(
+            auth = auth,
+            firestore = firestore,
+            isOnline = ConnectivityMonitor(context).isOnline,
+            keyValueStore = SharedPreferencesStore(context.getSharedPreferences("sync", Context.MODE_PRIVATE)),
+        )
     }
     override val splitwiseRepository: SplitwiseRepository by repositoryDelegate
 

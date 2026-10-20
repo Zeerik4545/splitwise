@@ -13,3 +13,6 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Agent working copies (git worktrees)
+.claude/worktrees/

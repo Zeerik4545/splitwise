@@ -6,6 +6,8 @@ import com.example.splitwise.data.isPlausibleEmail
 import com.example.splitwise.data.model.Group
 import com.example.splitwise.data.model.Invitation
 import com.example.splitwise.data.model.InvitationStatus
+import com.example.splitwise.data.sync.PendingWrites
+import com.example.splitwise.data.sync.QueuedWrite
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -17,7 +19,11 @@ import kotlinx.coroutines.tasks.await
  * Invitations (docs/FIRESTORE_SCHEMA.md "M4 additions"): pending ones addressed to the signed-in
  * user's verified email plus every one they sent, and the invitation writes.
  */
-internal class InvitationsSource(private val firestore: FirebaseFirestore, private val auth: FirebaseAuth) {
+internal class InvitationsSource(
+    private val firestore: FirebaseFirestore,
+    private val auth: FirebaseAuth,
+    private val writes: PendingWrites
+) {
 
     private val results = MergedResults(Invitation::id)
     val invitations: StateFlow<List<Invitation>> = results.items
@@ -50,12 +56,12 @@ internal class InvitationsSource(private val firestore: FirebaseFirestore, priva
             InvitationStatus.PENDING -> existing
             InvitationStatus.ACCEPTED -> throw IllegalArgumentException("${invitation.email} already accepted an earlier invitation")
             InvitationStatus.DECLINED, InvitationStatus.CANCELLED -> {
-                ref(invitation.id).update(InvitationDto.statusUpdate(InvitationStatus.PENDING)).await()
+                writes.submit(queued(invitation)) { ref(invitation.id).update(InvitationDto.statusUpdate(InvitationStatus.PENDING)).await() }
                 existing.copy(status = InvitationStatus.PENDING)
             }
             null -> {
                 try {
-                    ref(invitation.id).createOnce(InvitationDto.toMap(invitation))
+                    ref(invitation.id).createOnce(InvitationDto.toMap(invitation), writes, queued(invitation))
                 } catch (e: FirebaseFirestoreException) {
                     if (e.code != FirebaseFirestoreException.Code.PERMISSION_DENIED) throw e
                     throw IllegalArgumentException("Couldn't invite ${invitation.email}. Someone may have invited them already.", e)
@@ -64,6 +70,8 @@ internal class InvitationsSource(private val firestore: FirebaseFirestore, priva
             }
         }
     }
+
+    private fun queued(invitation: Invitation) = QueuedWrite(QueuedWrite.Kind.INVITATION, invitation.id, invitation.email)
 
     /**
      * Group invite: in one batch, marks it ACCEPTED and adds the user to the group's `memberIds`.

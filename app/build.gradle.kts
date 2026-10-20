@@ -58,6 +58,8 @@ dependencies {
   implementation(libs.androidx.lifecycle.runtime.compose)
   implementation(libs.androidx.lifecycle.viewmodel.compose)
   implementation(libs.kotlinx.coroutines.play.services)
+  // M8: persisted sync records (queued / rejected writes)
+  implementation(libs.kotlinx.serialization.json)
 
   // Compose
   implementation(libs.androidx.compose.ui)

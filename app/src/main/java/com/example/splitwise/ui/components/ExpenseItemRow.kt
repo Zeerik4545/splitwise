@@ -30,6 +30,7 @@ import com.example.splitwise.domain.money.Money
 import com.example.splitwise.theme.OwedGreen
 import com.example.splitwise.theme.OwesOrange
 import com.example.splitwise.ui.format.Formatters
+import com.example.splitwise.ui.sync.PendingLabel
 
 @Composable
 fun ExpenseItemRow(
@@ -97,6 +98,7 @@ fun ExpenseItemRow(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            PendingLabel(expense.id) // M8
         }
 
         Spacer(modifier = Modifier.width(8.dp))

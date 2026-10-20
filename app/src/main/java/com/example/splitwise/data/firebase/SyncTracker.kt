@@ -26,6 +26,11 @@ internal class SyncTracker(private val clock: () -> Long = System::currentTimeMi
         return state
     }
 
+    /** M8: a new session starts from the persisted last sync time, so cached data is labelled with it. */
+    fun restore(lastSyncedAt: Long?) {
+        if (this.lastSyncedAt == null) this.lastSyncedAt = lastSyncedAt
+    }
+
     /** New session (sign-out / user switch): forget everything, including [lastSyncedAt]. */
     fun reset(): SyncState {
         lastSyncedAt = null

@@ -55,6 +55,7 @@ import com.example.splitwise.ui.expense.detail.ExpenseHistory
 import com.example.splitwise.ui.expense.detail.expenseEffect
 import com.example.splitwise.ui.format.Formatters
 import com.example.splitwise.ui.main.ShellDialog
+import com.example.splitwise.ui.sync.PendingLabel
 
 /** Explains one expense (shares, effect on balances, history) and offers edit/delete to who may. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -81,6 +82,8 @@ fun ExpenseDetailScreen(
     if (vanished) LaunchedEffect(Unit) { onBack() }
     val expense = live ?: lastSeen
     val canModify = live != null && viewModel.canModifyExpense(live)
+    // M8: edit/delete are transactions, which can't run offline.
+    val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
 
     // History: once per screen, and again whenever the expense's version changes (edit, restore).
     var revisions by remember { mutableStateOf<Result<List<ExpenseRevision>>?>(null) }
@@ -117,11 +120,13 @@ fun ExpenseDetailScreen(
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.expense_detail_edit)) },
                                     onClick = { menuOpen = false; onEdit() },
+                                    enabled = isOnline,
                                     modifier = Modifier.semantics { contentDescription = editLabel },
                                 )
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.expense_detail_delete)) },
                                     onClick = { menuOpen = false; openDialog(ShellDialog.DeleteExpense(live)) },
+                                    enabled = isOnline,
                                     modifier = Modifier.semantics { contentDescription = deleteLabel },
                                 )
                             }
@@ -142,6 +147,7 @@ fun ExpenseDetailScreen(
                 revisions = revisions,
                 onRetryHistory = { historyAttempt++ },
                 modifier = modifier,
+                offlineEditNotice = canModify && !isOnline,
             )
             !uiState.isLoaded || currentSync == SyncState.Loading -> LoadingState(modifier)
             currentSync is SyncState.Failed && !currentSync.permissionDenied ->
@@ -182,6 +188,7 @@ private fun ExpenseDetailContent(
     revisions: Result<List<ExpenseRevision>>?,
     onRetryHistory: () -> Unit,
     modifier: Modifier,
+    offlineEditNotice: Boolean = false,
 ) {
     val someone = stringResource(R.string.expense_detail_someone)
     val byId = remember(people, me) { (people + me).associateBy { it.id } }
@@ -195,6 +202,15 @@ private fun ExpenseDetailContent(
         // Summary
         Text(expense.title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
         Text(money(expense.total), style = MaterialTheme.typography.headlineMedium)
+        // ---- M8 ----
+        PendingLabel(expense.id)
+        if (offlineEditNotice) {
+            Text(
+                stringResource(R.string.m8_offline_edit_blocked),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         val context = if (groupName != null) {
             stringResource(R.string.expense_detail_in_group, groupName)
         } else {

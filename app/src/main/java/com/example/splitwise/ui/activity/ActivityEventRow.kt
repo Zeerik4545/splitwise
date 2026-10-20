@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.splitwise.ui.sync.PendingLabel
 import com.example.splitwise.R
 import com.example.splitwise.domain.activity.ActivityEvent
 import com.example.splitwise.domain.activity.ActivityStatus
@@ -92,6 +93,7 @@ fun ActivityEventRow(
                 Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (status != null) RoleBadge(status, Modifier.padding(top = 4.dp))
+                PendingLabel(event.id) // M8: "Waiting to sync" until the server acknowledges it
             }
             Text(Formatters.money(info.amount), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         }

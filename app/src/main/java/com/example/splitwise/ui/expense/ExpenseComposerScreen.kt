@@ -67,6 +67,7 @@ import com.example.splitwise.ui.expense.composer.ExpenseForm
 import com.example.splitwise.ui.expense.composer.Remainder
 import com.example.splitwise.ui.expense.composer.allocation
 import com.example.splitwise.ui.expense.composer.editDiff
+import com.example.splitwise.ui.expense.composer.formFromExpense
 import com.example.splitwise.ui.format.Formatters
 import java.math.BigDecimal
 import java.text.NumberFormat
@@ -106,7 +107,16 @@ fun ExpenseComposerScreen(
     )
 
     val initial: () -> ComposerDraft
-    if (route.expenseId != null) {
+    val retryReason = stringResource(R.string.m8_retry_reason)
+    if (route.retryOf != null) {
+        // M8: same id (idempotency key), prefilled from the rejected draft; saving again replaces the rejection.
+        val rejected = viewModel.rejectedExpense(route.retryOf) ?: return Unavailable(R.string.m8_retry_missing, onCancel)
+        // Opens on the review step, where the reason shows; Back leads to the form.
+        initial = {
+            ComposerDraft.forCreate(rejected.id, formFromExpense(rejected, currentUser.id, locale))
+                .copy(reviewing = true, showErrors = true, saveError = retryReason)
+        }
+    } else if (route.expenseId != null) {
         val expense = viewModel.findExpense(route.expenseId)
         when {
             expense == null -> return Unavailable(R.string.ecomp_missing, onCancel)

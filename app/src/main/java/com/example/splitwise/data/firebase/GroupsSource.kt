@@ -9,6 +9,8 @@ import com.example.splitwise.data.model.Guest
 import com.example.splitwise.data.model.Settlement
 import com.example.splitwise.data.newId
 import com.example.splitwise.data.prepareGroup
+import com.example.splitwise.data.sync.PendingWrites
+import com.example.splitwise.data.sync.QueuedWrite
 import com.example.splitwise.domain.ledger.LedgerValidation
 import com.example.splitwise.domain.ledger.MembershipPolicy
 import com.google.firebase.firestore.FieldValue
@@ -19,7 +21,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.tasks.await
 
 /** Groups the signed-in user is a member of, plus group and membership writes. */
-internal class GroupsSource(private val firestore: FirebaseFirestore) {
+internal class GroupsSource(private val firestore: FirebaseFirestore, private val writes: PendingWrites) {
 
     private val _groups = MutableStateFlow<List<Group>>(emptyList())
     val groups: StateFlow<List<Group>> = _groups.asStateFlow()
@@ -71,7 +73,7 @@ internal class GroupsSource(private val firestore: FirebaseFirestore) {
             val invitation = groupInvitation(stamped, email, stamped.createdBy, inviterName)
             batch.set(firestore.collection(InvitationDto.COLLECTION).document(invitation.id), InvitationDto.toMap(invitation))
         }
-        batch.commitOnce(witness = ref(stamped.id))
+        batch.commitOnce(witness = ref(stamped.id), writes, QueuedWrite(QueuedWrite.Kind.GROUP, stamped.id, stamped.name))
         stamped
     }
 

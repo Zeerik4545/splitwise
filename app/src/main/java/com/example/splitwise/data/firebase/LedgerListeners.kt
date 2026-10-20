@@ -2,6 +2,7 @@ package com.example.splitwise.data.firebase
 
 import android.util.Log
 import com.example.splitwise.data.SyncState
+import com.example.splitwise.data.sync.SyncStore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.MetadataChanges
@@ -37,11 +38,36 @@ internal class LiveQuery(
  * and detaches the ones no longer wanted, leaving the rest alone. An error from any listener stops
  * all of them and reports [SyncState.Failed]; [retry] starts them again.
  */
-internal class LedgerListeners(private val queriesFor: (userId: String) -> List<LiveQuery>) {
+internal class LedgerListeners(
+    private val queriesFor: (userId: String) -> List<LiveQuery>,
+    /** M8: persists the last server sync per user, so it survives restarts. */
+    private val store: SyncStore? = null
+) {
 
     private val tracker = SyncTracker()
     private val _syncState = MutableStateFlow<SyncState>(SyncState.Loading)
     val syncState: StateFlow<SyncState> = _syncState.asStateFlow()
+
+    // ---- M8 ----
+    // Documents with local writes the server hasn't acknowledged yet, per listener (doc ids are unique app-wide).
+    private val pendingByKey = mutableMapOf<String, Set<String>>()
+    private val _pendingIds = MutableStateFlow<Set<String>>(emptySet())
+    val pendingIds: StateFlow<Set<String>> = _pendingIds.asStateFlow()
+    private var savedLastSync: Long? = null
+
+    private fun setPending(key: String, ids: Set<String>?) {
+        if (ids.isNullOrEmpty()) pendingByKey.remove(key) else pendingByKey[key] = ids
+        _pendingIds.value = pendingByKey.values.flatten().toSet()
+    }
+
+    /** Publishes [state] and persists a new server sync time. */
+    private fun publish(state: SyncState) {
+        _syncState.value = state
+        val at = (state as? SyncState.Synced)?.lastSyncedAt ?: return
+        val userId = activeUserId ?: return
+        if (at != savedLastSync) store?.setLastSyncedAt(userId, at)
+        savedLastSync = at
+    }
 
     private class Active(val spec: LiveQuery, var registration: ListenerRegistration?)
 
@@ -55,6 +81,7 @@ internal class LedgerListeners(private val queriesFor: (userId: String) -> List<
 
     fun start(userId: String) {
         activeUserId = userId
+        tracker.restore(store?.lastSyncedAt(userId))
         _syncState.value = tracker.restart()
         reconcile()
     }
@@ -88,6 +115,9 @@ internal class LedgerListeners(private val queriesFor: (userId: String) -> List<
         activeUserId = null
         stop()
         active.clear()
+        pendingByKey.clear()
+        _pendingIds.value = emptySet()
+        savedLastSync = null
     }
 
     /** New session: forget the previous session's sync status. */
@@ -99,7 +129,8 @@ internal class LedgerListeners(private val queriesFor: (userId: String) -> List<
         val removed = active.remove(key) ?: return
         removed.registration?.remove()
         removed.spec.onRemoved()
-        _syncState.value = tracker.remove(key)
+        setPending(key, null)
+        publish(tracker.remove(key))
     }
 
     /**
@@ -129,7 +160,8 @@ internal class LedgerListeners(private val queriesFor: (userId: String) -> List<
             // documentChanges excludes metadata-only changes, so an empty list means nothing to re-map.
             if (first || spec.includeMetadataChanges || snapshot.documentChanges.isNotEmpty()) spec.onSnapshot(snapshot)
             first = false
-            _syncState.value = tracker.onSnapshot(spec.key, snapshot.metadata.isFromCache)
+            setPending(spec.key, snapshot.documents.filter { it.metadata.hasPendingWrites() }.mapTo(HashSet()) { it.id })
+            publish(tracker.onSnapshot(spec.key, snapshot.metadata.isFromCache))
         }
     }
 }

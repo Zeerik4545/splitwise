@@ -7,6 +7,8 @@ import com.example.splitwise.data.isPlausibleEmail
 import com.example.splitwise.data.model.Invitation
 import com.example.splitwise.data.model.InvitationStatus
 import com.example.splitwise.data.model.Member
+import com.example.splitwise.data.sync.PendingWrites
+import com.example.splitwise.data.sync.QueuedWrite
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.WriteBatch
@@ -19,7 +21,8 @@ import kotlinx.coroutines.tasks.await
 internal class UsersSource(
     private val firestore: FirebaseFirestore,
     private val identity: FirebaseIdentitySource,
-    private val invitations: InvitationsSource
+    private val invitations: InvitationsSource,
+    private val writes: PendingWrites
 ) {
 
     private val _members = MutableStateFlow<List<Member>>(emptyList())
@@ -65,7 +68,9 @@ internal class UsersSource(
                 )
                 existing.id in current.friendIds -> AddFriendResult.AlreadyFriends(existing)
                 else -> {
-                    firestore.batch().linkFriends(firestore, current.id, existing.id).commit().await()
+                    writes.submit(QueuedWrite(QueuedWrite.Kind.FRIEND, existing.id, existing.name)) {
+                        firestore.batch().linkFriends(firestore, current.id, existing.id).commit().await()
+                    }
                     val updated = current.copy(friendIds = (current.friendIds + existing.id).distinct())
                     identity.setCurrentUser(updated)
                     _members.value = _members.value.map { if (it.id == current.id) updated else it }

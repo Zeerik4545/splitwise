@@ -10,6 +10,14 @@ import com.example.splitwise.data.firebase.LedgerListeners
 import com.example.splitwise.data.firebase.LiveQuery
 import com.example.splitwise.data.firebase.SettlementsSource
 import com.example.splitwise.data.firebase.UsersSource
+import com.example.splitwise.data.firebase.existsOnServer
+import com.example.splitwise.data.sync.InMemoryStore
+import com.example.splitwise.data.sync.KeyValueStore
+import com.example.splitwise.data.sync.OnlineOnly
+import com.example.splitwise.data.sync.PendingWrites
+import com.example.splitwise.data.sync.QueuedWrite
+import com.example.splitwise.data.sync.SyncStore
+import com.example.splitwise.data.sync.onlineOnly
 import com.example.splitwise.data.firebase.groupInvitation
 import com.example.splitwise.data.firebase.normalizeInviteEmails
 import com.example.splitwise.data.model.Expense
@@ -23,7 +31,16 @@ import com.example.splitwise.data.model.Settlement
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 /**
  * Firebase-backed [SplitwiseRepository]. Wires the adapters in `data/firebase/` together — identity,
@@ -31,16 +48,27 @@ import kotlinx.coroutines.flow.StateFlow
  */
 class FirestoreSplitwiseRepository(
     private val auth: FirebaseAuth,
-    firestore: FirebaseFirestore
+    private val firestore: FirebaseFirestore,
+    // ---- M8 ----
+    /** Device connectivity (ConnectivityMonitor in the app). */
+    override val isOnline: StateFlow<Boolean> = MutableStateFlow(true),
+    /** Where the last sync time and queued/rejected writes persist (SharedPreferences in the app). */
+    keyValueStore: KeyValueStore = InMemoryStore()
 ) : SplitwiseRepository {
 
+    // ---- M8 ----
+    private val syncStore = SyncStore(keyValueStore)
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val writes = PendingWrites(appScope, { isOnline.value }, syncStore)
+    private var recheckJob: Job? = null
+
     private val identity = FirebaseIdentitySource(auth, firestore)
-    private val invitationsSource = InvitationsSource(firestore, auth)
-    private val usersSource = UsersSource(firestore, identity, invitationsSource)
-    private val groupsSource = GroupsSource(firestore)
-    private val expensesSource = ExpensesSource(firestore)
-    private val settlementsSource = SettlementsSource(firestore)
-    private val listeners = LedgerListeners(::liveQueries)
+    private val invitationsSource = InvitationsSource(firestore, auth, writes)
+    private val usersSource = UsersSource(firestore, identity, invitationsSource, writes)
+    private val groupsSource = GroupsSource(firestore, writes)
+    private val expensesSource = ExpensesSource(firestore, writes)
+    private val settlementsSource = SettlementsSource(firestore, writes)
+    private val listeners = LedgerListeners(::liveQueries, syncStore)
     private val mainThread = Handler(Looper.getMainLooper())
 
     override val currentUser: StateFlow<Member?> = identity.currentUser
@@ -52,6 +80,10 @@ class FirestoreSplitwiseRepository(
     override val deletedExpenses: StateFlow<List<Expense>> = expensesSource.deletedExpenses // M7
     override val settlements: StateFlow<List<Settlement>> = settlementsSource.settlements
     override val invitations: StateFlow<List<Invitation>> = invitationsSource.invitations
+    override val pendingIds: StateFlow<Set<String>> = listeners.pendingIds
+    override val rejectedWrites: StateFlow<List<QueuedWrite>> = writes.rejected
+
+    override fun discardRejectedWrite(id: String) = writes.discard(id)
 
     private val authStateListener = FirebaseAuth.AuthStateListener { firebaseAuth ->
         handleAuthState(firebaseAuth.currentUser)
@@ -77,6 +109,10 @@ class FirestoreSplitwiseRepository(
     private fun handleAuthState(user: FirebaseUser?) {
         identity.cancelProfileLoad()
         if (user == null) {
+            // M8: sign-out clears this user's sync records (last sync time, queued and rejected drafts).
+            listeners.activeUserId?.let(syncStore::clear)
+            recheckJob?.cancel()
+            writes.bind(null)
             listeners.detach()
             clearLedgerState()
             identity.markSignedOut()
@@ -87,11 +123,25 @@ class FirestoreSplitwiseRepository(
             listeners.detach()
             clearLedgerState()
             listeners.start(user.uid)
+            writes.bind(user.uid)
+            recheckQueuedWrites()
         } else {
             listeners.reconcile()
         }
 
         identity.restoreSession(user, cached = members.value.find { it.id == user.uid })
+    }
+
+    /** M8: once online, settles writes an earlier run left waiting (their Tasks died with that process). */
+    private fun recheckQueuedWrites() {
+        recheckJob?.cancel()
+        recheckJob = appScope.launch {
+            isOnline.first { it }
+            writes.recheck(
+                flush = { firestore.waitForPendingWrites().await() },
+                exists = { path -> firestore.document(path).existsOnServer() },
+            )
+        }
     }
 
     /** Runs on sign-out, user switch and close, so a new session never shows the previous one's data or sync status. */
@@ -112,6 +162,7 @@ class FirestoreSplitwiseRepository(
         listeners.detach()
         auth.removeAuthStateListener(authStateListener)
         clearLedgerState()
+        appScope.cancel()
     }
 
     // --- Identity ---
@@ -150,14 +201,18 @@ class FirestoreSplitwiseRepository(
     override suspend fun addExpense(expense: Expense): Result<Expense> =
         expensesSource.add(expense, currentUserId(), groupsSource::find)
 
-    override suspend fun updateExpense(updated: Expense, expectedVersion: Int, reason: String): Result<Expense> =
+    // M8: transactions can't run offline; refused up front (onlineOnly) instead of failing late or hanging.
+    override suspend fun updateExpense(updated: Expense, expectedVersion: Int, reason: String): Result<Expense> = online(OnlineOnly.EDIT) {
         expensesSource.update(updated, expectedVersion, reason, currentUserId(), groupsSource::find)
+    }
 
-    override suspend fun deleteExpense(expenseId: String): Result<Unit> =
+    override suspend fun deleteExpense(expenseId: String): Result<Unit> = online(OnlineOnly.EDIT) {
         expensesSource.delete(expenseId, currentUserId(), groupsSource::find)
+    }
 
-    override suspend fun restoreExpense(expenseId: String): Result<Unit> =
+    override suspend fun restoreExpense(expenseId: String): Result<Unit> = online(OnlineOnly.EDIT) {
         expensesSource.restore(expenseId, currentUserId(), groupsSource::find)
+    }
 
     override suspend fun loadRevisions(expenseId: String): Result<List<ExpenseRevision>> = expensesSource.revisions(expenseId)
 
@@ -170,10 +225,11 @@ class FirestoreSplitwiseRepository(
         return groupsSource.create(group, currentUserId(), inviterName(), emails)
     }
 
-    override suspend fun updateGroup(groupId: String, name: String, category: GroupCategory): Result<Unit> =
+    override suspend fun updateGroup(groupId: String, name: String, category: GroupCategory): Result<Unit> = online(OnlineOnly.GROUP) {
         groupsSource.updateDetails(groupId, name, category)
+    }
 
-    override suspend fun addGuest(groupId: String, name: String): Result<Guest> = groupsSource.addGuest(groupId, name)
+    override suspend fun addGuest(groupId: String, name: String): Result<Guest> = online(OnlineOnly.GROUP) { groupsSource.addGuest(groupId, name) }
 
     override suspend fun inviteToGroup(groupId: String, email: String): Result<Invitation> = runCatching {
         val userId = currentUserId() ?: throw IllegalStateException("No user logged in")
@@ -185,17 +241,24 @@ class FirestoreSplitwiseRepository(
         invitationsSource.send(groupInvitation(group, clean, userId, inviterName()))
     }
 
-    override suspend fun removeFromGroup(groupId: String, memberOrGuestId: String): Result<Unit> =
+    override suspend fun removeFromGroup(groupId: String, memberOrGuestId: String): Result<Unit> = online(OnlineOnly.GROUP) {
         groupsSource.remove(groupId, memberOrGuestId, currentUserId(), expenses.value, settlements.value)
+    }
 
-    override suspend fun leaveGroup(groupId: String): Result<Unit> =
+    override suspend fun leaveGroup(groupId: String): Result<Unit> = online(OnlineOnly.GROUP) {
         groupsSource.leave(groupId, currentUserId(), expenses.value, settlements.value)
+    }
 
-    override suspend fun acceptInvitation(invitationId: String): Result<Unit> = invitationsSource.accept(invitationId)
+    override suspend fun acceptInvitation(invitationId: String): Result<Unit> =
+        online(OnlineOnly.INVITATION) { invitationsSource.accept(invitationId) }
 
-    override suspend fun declineInvitation(invitationId: String): Result<Unit> = invitationsSource.decline(invitationId)
+    override suspend fun declineInvitation(invitationId: String): Result<Unit> =
+        online(OnlineOnly.INVITATION) { invitationsSource.decline(invitationId) }
 
-    override suspend fun cancelInvitation(invitationId: String): Result<Unit> = invitationsSource.cancel(invitationId)
+    override suspend fun cancelInvitation(invitationId: String): Result<Unit> =
+        online(OnlineOnly.INVITATION) { invitationsSource.cancel(invitationId) }
+
+    private inline fun <T> online(message: String, block: () -> Result<T>): Result<T> = onlineOnly(isOnline.value, message, block)
 
     /** Identity comes from Firebase Auth, never from cached UI state. */
     private fun currentUserId(): String? = auth.currentUser?.uid

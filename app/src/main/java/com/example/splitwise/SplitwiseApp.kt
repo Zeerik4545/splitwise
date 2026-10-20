@@ -10,7 +10,7 @@ class SplitwiseApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        container = DefaultAppContainer()
+        container = DefaultAppContainer(this)
     }
 
     override fun onTerminate() {

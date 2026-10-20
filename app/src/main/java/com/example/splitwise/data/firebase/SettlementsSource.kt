@@ -3,6 +3,8 @@ package com.example.splitwise.data.firebase
 import com.example.splitwise.data.firebase.dto.SettlementDto
 import com.example.splitwise.data.model.Settlement
 import com.example.splitwise.data.prepareSettlement
+import com.example.splitwise.data.sync.PendingWrites
+import com.example.splitwise.data.sync.QueuedWrite
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import kotlinx.coroutines.flow.StateFlow
@@ -11,7 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
  * Settlements the signed-in user participates in, plus every settlement of each group they belong
  * to, merged by id, newest first. Also settlement writes.
  */
-internal class SettlementsSource(private val firestore: FirebaseFirestore) {
+internal class SettlementsSource(private val firestore: FirebaseFirestore, private val writes: PendingWrites) {
 
     private val results = MergedResults(Settlement::id, compareByDescending { it.timestamp })
     val settlements: StateFlow<List<Settlement>> = results.items
@@ -32,7 +34,7 @@ internal class SettlementsSource(private val firestore: FirebaseFirestore) {
     /** Validates and stamps [settlement] for [creatorId], then creates it idempotently. */
     suspend fun add(settlement: Settlement, creatorId: String?): Result<Settlement> = runCatching {
         val stamped = prepareSettlement(settlement, creatorId)
-        collection.document(stamped.id).createOnce(SettlementDto.toMap(stamped))
+        collection.document(stamped.id).createOnce(SettlementDto.toMap(stamped), writes, QueuedWrite(QueuedWrite.Kind.SETTLEMENT, stamped.id))
         stamped
     }
 }

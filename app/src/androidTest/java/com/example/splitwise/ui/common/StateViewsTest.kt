@@ -94,6 +94,7 @@ class StateViewsTest {
         show(SyncState.Synced(fromCache = true, lastSyncedAt = null))
         rule.onNodeWithText("You're offline", substring = true).assertIsDisplayed()
         rule.onNodeWithText("Last synced", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Waiting for first sync", substring = true).assertIsDisplayed()
     }
 
     @Test
