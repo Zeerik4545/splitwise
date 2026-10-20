@@ -84,3 +84,74 @@ Status: target for M3. The app, security rules and tests must all agree with thi
   - Create needs a valid v2 document with `createdBy == uid`.
   - Update and delete are limited to participants. Soft delete and revisions arrive in M5; until then, delete stays as it is.
 - **Idempotent retries:** a second `set()` on an existing ID is an update. It must keep every immutable field (`id`, `createdBy`, `createdAt`, `currency`, `schemaVersion`), so a blind retry is denied. The app (`DocumentReference.createOnce`) writes, and on PERMISSION_DENIED reads the document from the server: if it exists, the write was already done. (A `runTransaction { get → set }` doesn't work: `get` on a missing document is denied because the read rules dereference `resource.data`.)
+
+---
+
+# M4 additions (schema v2, still `schemaVersion: 2`)
+
+Decided 2026-10-20 for M4. These rules are authoritative alongside the sections above.
+
+## People model
+
+| Kind | Where it lives | Identity |
+|---|---|---|
+| **Registered user** | `users/{uid}` | Firebase Auth UID |
+| **Guest** | inside `groups/{id}.guests` | `guest_<uuid>`. Group-scoped, never a user doc, never signs in. Expenses can include guests in splits and as payer. |
+| **Invitation** | `invitations/{id}` | an email address that has no account yet, or hasn't accepted yet |
+
+**No more placeholder user documents.** `users` docs with `creatorId` are legacy (from the old "add new person" and unknown-email friend flows). New code never creates them; an unknown email becomes an invitation instead.
+
+## groups/{groupId}: new field
+
+| Field | Type | Notes |
+|---|---|---|
+| guests | list<map> | 0–50 items of `{ id: string ("guest_" prefix), name: string 1–100 }`. Optional on read (missing = empty); always written by new code. |
+
+Membership changes (all by `update`; immutables unchanged; the result must still be a valid v2 group):
+- **Owner** (`createdBy`): may add or remove any member or guest, and rename or recategorize. Can't remove themselves.
+- **Member:** may rename or recategorize, add guests, and **leave**, meaning remove only their own UID from `memberIds` and change nothing else.
+- **Invitee joining:** a non-member may add **only their own UID** to `memberIds` when `invitations/{groupId}__{their verified email}` exists with `status == "PENDING"`, in the same batch that sets it to `ACCEPTED` (`getAfter`).
+- Balance checks ("can't leave or be removed with a non-zero balance") are enforced in the app and domain layer; rules can't compute balances.
+
+## invitations/{invitationId}
+
+Deterministic IDs so rules can find them:
+- Group invite: `{groupId}__{email}`
+- Friend invite: `friend__{inviterUid}__{email}`
+
+`email` is trimmed and lowercased everywhere.
+
+| Field | Type | Notes |
+|---|---|---|
+| id | string | == document ID, built from the patterns above |
+| email | string | invitee, lowercased, ≤ 100 |
+| groupId | string | `""` for a friend invite |
+| groupName | string | snapshot for display, ≤ 100 (`""` for friend invites) |
+| invitedBy | string | == auth UID on create; immutable |
+| inviterName | string | snapshot for display, 1–100 |
+| status | string | `PENDING`, `ACCEPTED`, `DECLINED` or `CANCELLED` |
+| createdAt | timestamp | == `request.time` on create; immutable |
+| schemaVersion | int | 2 |
+
+Access:
+- **Create:** by `invitedBy`. For group invites, the inviter must be a member of the group (`get` the group). Self-invite (own email) is denied.
+- **Read (get, and list by `email == token.email`):** the invitee, when `request.auth.token.email == resource.data.email && request.auth.token.email_verified == true`.
+- **Read (list by `invitedBy == uid`):** the inviter.
+- **Status transitions:**
+  - The invitee may set `PENDING → ACCEPTED | DECLINED`.
+  - The inviter may set `PENDING → CANCELLED`.
+  - No other field may change.
+- **Re-inviting after DECLINED/CANCELLED:** the inviter may update the same doc back to `PENDING`, keeping immutables.
+- No deletes.
+
+## users/{uid}: friend links
+
+`friendIds` stays the friend list. An authenticated user may update **another** user's doc only to add **their own UID** to that user's `friendIds`, with nothing else changed. This makes friendship mutual (both sides are updated in one batch). Accepting a friend invitation does exactly this, for both users.
+
+## Group ledger visibility
+
+Every **member** of a group can read all of that group's expenses and settlements, not just the ones they're part of. Otherwise group balances and debts would be incomplete.
+
+- **get:** participant (as before) **or** `request.auth.uid in get(/groups/$(resource.data.groupId)).data.memberIds` for a non-empty `groupId`.
+- **list:** besides the `participantIds` query, a query constrained by `groupId == G`, allowed when the user is a member of `G`.
+- **Writes:** unchanged. The creator must be a participant. For group expenses, the app also requires payer and split members to be the group's members or guests.
