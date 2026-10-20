@@ -28,6 +28,9 @@ import com.example.splitwise.ui.SplitwiseViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
+import kotlinx.coroutines.runBlocking
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.isDialog
 import org.junit.Test
 
 /** M4 flows on the in-memory repository: group composer, members, invitations, search and pickers. */
@@ -219,6 +222,24 @@ class GroupsAndPeopleM4Test {
   }
 
   @Test
+  fun groupDetail_leaveSucceeds_returnsToList_withoutNoAccessScreen() {
+    val skiInvite = repository.invitations.value.first { it.groupName.startsWith("Ski Weekend") }
+    runBlocking { repository.acceptInvitation(skiInvite.id).getOrThrow() }
+    setShell()
+    openGroupsAndPeople()
+    click(skiInvite.groupName)
+    scrollTo(hasText("Leave group"))
+
+    click("Leave group")
+    composeTestRule.onNode(hasText("Leave group") and hasAnyAncestor(isDialog())).performClick() // confirm
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithText("No access").assertDoesNotExist()
+    composeTestRule.waitUntil(5_000) { "user_me" !in group(skiInvite.groupId!!).memberIds }
+    composeTestRule.onNodeWithText("You left ${skiInvite.groupName}").assertExists()
+  }
+
+  @Test
   fun groupDetail_leaveBlockedWithPolicyMessage_whenBalanceOpen() {
     setShell()
     openGroupsAndPeople()
@@ -284,7 +305,8 @@ class GroupsAndPeopleM4Test {
     composeTestRule.waitForIdle()
 
     field("Search").performTextInput("ken")
-    composeTestRule.onNodeWithText("Sarah Chen").assertDoesNotExist()
+    // Only the picker's rows are selectable; the screens behind the dialog still show Sarah.
+    composeTestRule.onNode(hasText("Sarah Chen") and isSelectable()).assertDoesNotExist()
     // The group screen behind the dialog may also show "Kenji"; pick the picker's row.
     composeTestRule.onNode(hasText("Kenji") and isSelectable()).performClick()
     composeTestRule.waitForIdle()

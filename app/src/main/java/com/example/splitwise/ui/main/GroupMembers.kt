@@ -282,7 +282,8 @@ fun GroupMemberDialogs(
             body = stringResource(R.string.group_leave_body),
             confirmLabel = stringResource(R.string.group_leave),
             onDismiss = onDismiss,
-            onConfirm = { runAndReport(actions.leave, resources.getString(R.string.group_left, group.name), actions.onLeft) },
+            // Success message comes from the leave action itself (it must outlive this screen); failures are reported here.
+            onConfirm = { runAndReport(actions.leave, success = null, actions.onLeft) },
         )
         is MemberDialog.LeaveBlocked -> AlertDialog(
             onDismissRequest = onDismiss,

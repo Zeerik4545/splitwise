@@ -30,6 +30,9 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.async
+import androidx.compose.ui.platform.LocalResources
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.example.splitwise.Account
@@ -141,6 +144,12 @@ private fun ShellNavDisplay(
 ) {
     val retry = viewModel::retrySync
     val newGroup = { nav.push(NewGroup) }
+    // The group vanishes from local data as soon as the leave is written; show progress (not
+    // "no access") on its detail screen until the leave returns and we navigate back.
+    var leavingGroupId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Outlives the group detail screen, which leaves composition as soon as the leave is applied locally.
+    val shellScope = rememberCoroutineScope()
+    val resources = LocalResources.current
     val provider = entryProvider<NavKey> {
         entry<Overview> {
             TopLevelScaffold(R.string.nav_overview) {
@@ -218,7 +227,9 @@ private fun ShellNavDisplay(
                 empty = {},
             ) {
                 val groupUi = uiState.groups.find { it.group.id == key.groupId }
-                if (groupUi == null) {
+                if (groupUi == null && key.groupId == leavingGroupId) {
+                    LoadingState()
+                } else if (groupUi == null) {
                     // Deleted, or the user was removed from it.
                     PermissionLostState(onBack = nav::goBack)
                 } else {
@@ -237,11 +248,23 @@ private fun ShellNavDisplay(
                             invite = { viewModel.inviteToGroup(key.groupId, it) },
                             update = { name, category -> viewModel.updateGroup(key.groupId, name, category) },
                             remove = { viewModel.removeFromGroup(key.groupId, it) },
-                            leave = { viewModel.leaveGroup(key.groupId) },
+                            leave = {
+                                leavingGroupId = key.groupId
+                                val groupName = groupUi.group.name
+                                shellScope.async {
+                                    viewModel.leaveGroup(key.groupId).also { result ->
+                                        if (result.isSuccess) {
+                                            nav.goBack()
+                                            showMessage(resources.getString(R.string.group_left, groupName))
+                                        }
+                                        leavingGroupId = null
+                                    }
+                                }.await()
+                            },
                             cancelInvite = { viewModel.cancelInvitation(it) },
                             hasOpenBalance = { viewModel.hasOpenBalance(key.groupId, it) },
                             leaveBlockedReason = { viewModel.leaveBlockedReason(key.groupId) },
-                            onLeft = nav::goBack,
+                            onLeft = {}, // navigation + message happen in the shell-scoped leave above
                             showMessage = showMessage,
                         ),
                     )
