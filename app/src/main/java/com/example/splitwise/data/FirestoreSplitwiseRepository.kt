@@ -1,18 +1,22 @@
 package com.example.splitwise.data
 
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import com.example.splitwise.data.model.GroupCategory
-import com.example.splitwise.data.model.Guest
-import com.example.splitwise.data.model.Invitation
+import android.os.Handler
+import android.os.Looper
 import com.example.splitwise.data.firebase.ExpensesSource
 import com.example.splitwise.data.firebase.FirebaseIdentitySource
 import com.example.splitwise.data.firebase.GroupsSource
+import com.example.splitwise.data.firebase.InvitationsSource
 import com.example.splitwise.data.firebase.LedgerListeners
+import com.example.splitwise.data.firebase.LiveQuery
 import com.example.splitwise.data.firebase.SettlementsSource
 import com.example.splitwise.data.firebase.UsersSource
+import com.example.splitwise.data.firebase.groupInvitation
+import com.example.splitwise.data.firebase.normalizeInviteEmails
 import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.Group
+import com.example.splitwise.data.model.GroupCategory
+import com.example.splitwise.data.model.Guest
+import com.example.splitwise.data.model.Invitation
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.model.Settlement
 import com.google.firebase.auth.FirebaseAuth
@@ -30,11 +34,13 @@ class FirestoreSplitwiseRepository(
 ) : SplitwiseRepository {
 
     private val identity = FirebaseIdentitySource(auth, firestore)
-    private val usersSource = UsersSource(firestore, identity)
+    private val invitationsSource = InvitationsSource(firestore, auth)
+    private val usersSource = UsersSource(firestore, identity, invitationsSource)
     private val groupsSource = GroupsSource(firestore)
     private val expensesSource = ExpensesSource(firestore)
     private val settlementsSource = SettlementsSource(firestore)
-    private val listeners = LedgerListeners(listOf(usersSource, groupsSource, expensesSource, settlementsSource))
+    private val listeners = LedgerListeners(::liveQueries)
+    private val mainThread = Handler(Looper.getMainLooper())
 
     override val currentUser: StateFlow<Member?> = identity.currentUser
     override val sessionState: StateFlow<SessionState> = identity.sessionState
@@ -43,6 +49,7 @@ class FirestoreSplitwiseRepository(
     override val groups: StateFlow<List<Group>> = groupsSource.groups
     override val expenses: StateFlow<List<Expense>> = expensesSource.expenses
     override val settlements: StateFlow<List<Settlement>> = settlementsSource.settlements
+    override val invitations: StateFlow<List<Invitation>> = invitationsSource.invitations
 
     private val authStateListener = FirebaseAuth.AuthStateListener { firebaseAuth ->
         handleAuthState(firebaseAuth.currentUser)
@@ -50,6 +57,19 @@ class FirestoreSplitwiseRepository(
 
     init {
         auth.addAuthStateListener(authStateListener)
+    }
+
+    /**
+     * The listeners wanted for [userId] right now: one per collection, plus expenses and settlements
+     * of each group they belong to, plus invitations to their email once it is verified. Re-evaluated
+     * when the groups change and when the verified email may have changed.
+     */
+    private fun liveQueries(userId: String): List<LiveQuery> {
+        val groupIds = groupsSource.groups.value.map { it.id }
+        return listOf(usersSource.liveQuery(), groupsSource.liveQuery(userId, listeners::reconcile)) +
+            expensesSource.liveQueries(userId, groupIds) +
+            settlementsSource.liveQueries(userId, groupIds) +
+            invitationsSource.liveQueries(userId, identity.verifiedEmail)
     }
 
     private fun handleAuthState(user: FirebaseUser?) {
@@ -62,9 +82,11 @@ class FirestoreSplitwiseRepository(
         }
 
         if (listeners.activeUserId != user.uid) {
-            listeners.stop()
+            listeners.detach()
             clearLedgerState()
             listeners.start(user.uid)
+        } else {
+            listeners.reconcile()
         }
 
         identity.restoreSession(user, cached = members.value.find { it.id == user.uid })
@@ -78,6 +100,7 @@ class FirestoreSplitwiseRepository(
         groupsSource.clear()
         expensesSource.clear()
         settlementsSource.clear()
+        invitationsSource.clear()
     }
 
     override fun retrySync() = listeners.retry()
@@ -96,27 +119,75 @@ class FirestoreSplitwiseRepository(
     override suspend fun signInWithGoogle(idToken: String) = identity.signInWithGoogle(idToken)
     override suspend fun sendPasswordReset(email: String) = identity.sendPasswordReset(email)
     override suspend fun resendVerificationEmail() = identity.resendVerificationEmail()
-    override suspend fun refreshEmailVerification() = identity.refreshEmailVerification()
+
+    // A newly verified email can now list the invitations addressed to it. Listener bookkeeping is main-thread only.
+    override suspend fun refreshEmailVerification() =
+        identity.refreshEmailVerification().also { mainThread.post { listeners.reconcile() } }
+
     override fun signOut() = identity.signOut()
 
     // --- Ledger writes ---
 
-    override suspend fun addGroup(group: Group): Result<Group> = groupsSource.add(group, currentUserId())
+    override suspend fun addGroup(group: Group): Result<Group> = createGroup(group, emptyList())
 
-    override suspend fun addMember(name: String, email: String): Result<Member> = usersSource.addMember(name, email)
+    @Deprecated("M4: placeholder people are replaced by guests (addGuest) and invitations; remove once unused")
+    override suspend fun addMember(name: String, email: String): Result<Member> =
+        Result.failure(UnsupportedOperationException("People without an account are added as group guests or invited by email"))
 
     override suspend fun addFriendByEmail(email: String, nameIfNew: String): AddFriendResult =
-        usersSource.addFriendByEmail(email, nameIfNew)
+        usersSource.addFriendByEmail(email)
 
-    override suspend fun addExpense(expense: Expense): Result<Expense> = expensesSource.add(expense, currentUserId())
+    override suspend fun addExpense(expense: Expense): Result<Expense> =
+        expensesSource.add(expense, currentUserId(), groupsSource::find)
 
     override suspend fun deleteExpense(expenseId: String): Result<Unit> = expensesSource.delete(expenseId)
 
     override suspend fun addSettlement(settlement: Settlement): Result<Settlement> =
         settlementsSource.add(settlement, currentUserId())
 
+    override suspend fun createGroup(group: Group, inviteEmails: List<String>): Result<Group> {
+        val emails = runCatching { normalizeInviteEmails(inviteEmails, excluded = emailsOf(group.memberIds)) }
+            .getOrElse { return Result.failure(it) }
+        return groupsSource.create(group, currentUserId(), inviterName(), emails)
+    }
+
+    override suspend fun updateGroup(groupId: String, name: String, category: GroupCategory): Result<Unit> =
+        groupsSource.updateDetails(groupId, name, category)
+
+    override suspend fun addGuest(groupId: String, name: String): Result<Guest> = groupsSource.addGuest(groupId, name)
+
+    override suspend fun inviteToGroup(groupId: String, email: String): Result<Invitation> = runCatching {
+        val userId = currentUserId() ?: throw IllegalStateException("No user logged in")
+        val group = groupsSource.find(groupId)
+        val clean = Invitation.normalize(email)
+        require(isPlausibleEmail(clean)) { "$clean isn't a valid email address" }
+        require(clean != auth.currentUser?.email?.let(Invitation::normalize)) { "You can't invite yourself" }
+        require(clean !in emailsOf(group.memberIds)) { "$clean is already in ${group.name}" }
+        invitationsSource.send(groupInvitation(group, clean, userId, inviterName()))
+    }
+
+    override suspend fun removeFromGroup(groupId: String, memberOrGuestId: String): Result<Unit> =
+        groupsSource.remove(groupId, memberOrGuestId, currentUserId(), expenses.value, settlements.value)
+
+    override suspend fun leaveGroup(groupId: String): Result<Unit> =
+        groupsSource.leave(groupId, currentUserId(), expenses.value, settlements.value)
+
+    override suspend fun acceptInvitation(invitationId: String): Result<Unit> = invitationsSource.accept(invitationId)
+
+    override suspend fun declineInvitation(invitationId: String): Result<Unit> = invitationsSource.decline(invitationId)
+
+    override suspend fun cancelInvitation(invitationId: String): Result<Unit> = invitationsSource.cancel(invitationId)
+
     /** Identity comes from Firebase Auth, never from cached UI state. */
     private fun currentUserId(): String? = auth.currentUser?.uid
+
+    /** Snapshot for invitations ("<name> invited you"); the rules require 1–100 chars. */
+    private fun inviterName(): String = identity.currentUser.value?.name?.trim()?.take(100)?.ifBlank { null } ?: "A friend"
+
+    /** Normalized emails of [memberIds] (as far as profiles are loaded) and of the signed-in user: not invitable. */
+    private fun emailsOf(memberIds: List<String>): Set<String> =
+        (memberIds.mapNotNull { getMember(it)?.email } + listOfNotNull(auth.currentUser?.email))
+            .map(Invitation::normalize).filter { it.isNotEmpty() }.toSet()
 
     // --- Queries over the synced state ---
 
@@ -137,16 +208,4 @@ class FirestoreSplitwiseRepository(
         val currentUserId = currentUser.value?.id ?: return emptyList()
         return settlements.value.sharedWith(currentUserId, friendId)
     }
-
-    // M4 scaffold: implemented by the data agent.
-    override val invitations: StateFlow<List<Invitation>> = MutableStateFlow<List<Invitation>>(emptyList()).asStateFlow()
-    override suspend fun createGroup(group: Group, inviteEmails: List<String>): Result<Group> = TODO("M4 data")
-    override suspend fun updateGroup(groupId: String, name: String, category: GroupCategory): Result<Unit> = TODO("M4 data")
-    override suspend fun addGuest(groupId: String, name: String): Result<Guest> = TODO("M4 data")
-    override suspend fun inviteToGroup(groupId: String, email: String): Result<Invitation> = TODO("M4 data")
-    override suspend fun removeFromGroup(groupId: String, memberOrGuestId: String): Result<Unit> = TODO("M4 data")
-    override suspend fun leaveGroup(groupId: String): Result<Unit> = TODO("M4 data")
-    override suspend fun acceptInvitation(invitationId: String): Result<Unit> = TODO("M4 data")
-    override suspend fun declineInvitation(invitationId: String): Result<Unit> = TODO("M4 data")
-    override suspend fun cancelInvitation(invitationId: String): Result<Unit> = TODO("M4 data")
 }

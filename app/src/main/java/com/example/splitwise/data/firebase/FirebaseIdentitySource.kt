@@ -6,6 +6,7 @@ import com.example.splitwise.data.AuthenticationRepository
 import com.example.splitwise.data.SessionState
 import com.example.splitwise.data.firebase.dto.UserDto
 import com.example.splitwise.data.isPlausibleEmail
+import com.example.splitwise.data.model.Invitation
 import com.example.splitwise.data.model.Member
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.FirebaseTooManyRequestsException
@@ -55,6 +56,9 @@ internal class FirebaseIdentitySource(
     private var profileJob: Job? = null
 
     val authUid: String? get() = auth.currentUser?.uid
+
+    /** The signed-in user's lowercased email once verified (what the rules' `email_verified` needs); else null. */
+    val verifiedEmail: String? get() = auth.currentUser?.takeIf { it.isVerified() }?.email?.let(Invitation::normalize)
 
     fun cancelProfileLoad() {
         profileJob?.cancel()

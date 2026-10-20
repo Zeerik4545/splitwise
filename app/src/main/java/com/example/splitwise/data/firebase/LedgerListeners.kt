@@ -13,28 +13,39 @@ import kotlinx.coroutines.flow.asStateFlow
 
 internal const val LOG_TAG = "FirestoreSplitwise"
 
-/** A collection kept in sync by a realtime listener scoped to the signed-in user. */
-internal interface RealtimeCollection {
-    /** Collection name, used in logs. */
-    val name: String
-    fun query(userId: String): Query
-    /** Maps the snapshot's documents and publishes them. */
-    fun onSnapshot(snapshot: QuerySnapshot)
-}
+/**
+ * One realtime query. [key] identifies it across reconciliations (same key = same listener, kept
+ * attached). [onSnapshot] maps and publishes the documents; [onRemoved] drops what this query
+ * contributed once it is no longer wanted (e.g. the user left the group it covers).
+ * [dropOnDenied]: a PERMISSION_DENIED detaches only this query instead of failing the sync, for
+ * queries whose access is expected to end (a group the user just left or was removed from).
+ */
+internal class LiveQuery(
+    val key: String,
+    val query: Query,
+    val dropOnDenied: Boolean = false,
+    val onRemoved: () -> Unit = {},
+    val onSnapshot: (QuerySnapshot) -> Unit
+)
 
 /**
- * Owns attach / stop / retry of the ledger listeners and folds their snapshot metadata into
- * [syncState] through [SyncTracker]. An error from any listener stops all of them and reports
- * [SyncState.Failed]; [retry] starts them again.
+ * Owns attach / reconcile / stop / retry of the ledger listeners and folds their snapshot metadata
+ * into [syncState] through [SyncTracker]. [queriesFor] returns the queries wanted right now for the
+ * signed-in user (it depends on their groups and verified email); [reconcile] attaches the new ones
+ * and detaches the ones no longer wanted, leaving the rest alone. An error from any listener stops
+ * all of them and reports [SyncState.Failed]; [retry] starts them again.
  */
-internal class LedgerListeners(private val collections: List<RealtimeCollection>) {
+internal class LedgerListeners(private val queriesFor: (userId: String) -> List<LiveQuery>) {
 
-    // Loading until all listeners have reported.
-    private val tracker = SyncTracker(listenerCount = collections.size)
+    private val tracker = SyncTracker()
     private val _syncState = MutableStateFlow<SyncState>(SyncState.Loading)
     val syncState: StateFlow<SyncState> = _syncState.asStateFlow()
 
-    private val registrations = mutableListOf<ListenerRegistration>()
+    private class Active(val spec: LiveQuery, var registration: ListenerRegistration?)
+
+    // Wanted queries by key. A stopped (failed) listener stays here with no registration, so its
+    // data is kept until retry() re-attaches it.
+    private val active = mutableMapOf<String, Active>()
 
     /** The user the listeners are scoped to; null when signed out. */
     var activeUserId: String? = null
@@ -42,24 +53,39 @@ internal class LedgerListeners(private val collections: List<RealtimeCollection>
 
     fun start(userId: String) {
         activeUserId = userId
-        attach()
+        _syncState.value = tracker.restart()
+        reconcile()
     }
 
     fun retry() {
         if (activeUserId == null) return
         stop()
-        attach()
+        _syncState.value = tracker.restart()
+        reconcile()
+    }
+
+    /** Re-evaluates [queriesFor]: attaches new queries, detaches unwanted ones. No-op after a failure (wait for [retry]). */
+    fun reconcile() {
+        val userId = activeUserId ?: return
+        if (tracker.state is SyncState.Failed) return
+        val wanted = queriesFor(userId).associateBy { it.key }
+        for (key in active.keys - wanted.keys) remove(key)
+        for (spec in wanted.values) {
+            if (active[spec.key]?.registration != null) continue
+            _syncState.value = tracker.add(spec.key)
+            active[spec.key] = Active(spec, listen(spec))
+        }
     }
 
     fun stop() {
-        registrations.forEach { it.remove() }
-        registrations.clear()
+        active.values.forEach { it.registration?.remove(); it.registration = null }
     }
 
     /** Signed out / closed: no active user, no listeners. */
     fun detach() {
         activeUserId = null
         stop()
+        active.clear()
     }
 
     /** New session: forget the previous session's sync status. */
@@ -67,35 +93,41 @@ internal class LedgerListeners(private val collections: List<RealtimeCollection>
         _syncState.value = tracker.reset()
     }
 
-    private fun attach() {
-        val userId = activeUserId ?: error("Realtime listeners require an authenticated user")
-        if (registrations.isNotEmpty()) return
-        _syncState.value = tracker.restart()
-        collections.forEachIndexed { index, collection -> registrations += listen(collection, index, userId) }
+    private fun remove(key: String) {
+        val removed = active.remove(key) ?: return
+        removed.registration?.remove()
+        removed.spec.onRemoved()
+        _syncState.value = tracker.remove(key)
     }
 
     /**
-     * [RealtimeCollection.onSnapshot] is skipped on metadata-only callbacks (cache -> server
-     * confirmation) after the first snapshot. Every snapshot feeds [tracker].
+     * [LiveQuery.onSnapshot] is skipped on metadata-only callbacks (cache -> server confirmation)
+     * after the first snapshot. Every snapshot feeds [tracker].
      */
-    private fun listen(collection: RealtimeCollection, index: Int, userId: String): ListenerRegistration {
+    private fun listen(spec: LiveQuery): ListenerRegistration {
         var first = true
-        return collection.query(userId).addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
+        return spec.query.addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
             if (error != null) {
-                Log.e(LOG_TAG, "Error listening to ${collection.name}", error)
+                val denied = error.code == FirebaseFirestoreException.Code.PERMISSION_DENIED
+                if (denied && spec.dropOnDenied) {
+                    Log.w(LOG_TAG, "Access to ${spec.key} ended; detaching it")
+                    remove(spec.key)
+                    return@addSnapshotListener
+                }
+                Log.e(LOG_TAG, "Error listening to ${spec.key}", error)
                 // Firestore has already detached this listener; stop the rest so retry() starts clean.
                 stop()
                 _syncState.value = tracker.onError(
-                    permissionDenied = error.code == FirebaseFirestoreException.Code.PERMISSION_DENIED,
+                    permissionDenied = denied,
                     offline = error.code == FirebaseFirestoreException.Code.UNAVAILABLE
                 )
                 return@addSnapshotListener
             }
             if (snapshot == null) return@addSnapshotListener
             // documentChanges excludes metadata-only changes, so an empty list means nothing to re-map.
-            if (first || snapshot.documentChanges.isNotEmpty()) collection.onSnapshot(snapshot)
+            if (first || snapshot.documentChanges.isNotEmpty()) spec.onSnapshot(snapshot)
             first = false
-            _syncState.value = tracker.onSnapshot(index, snapshot.metadata.isFromCache)
+            _syncState.value = tracker.onSnapshot(spec.key, snapshot.metadata.isFromCache)
         }
     }
 }

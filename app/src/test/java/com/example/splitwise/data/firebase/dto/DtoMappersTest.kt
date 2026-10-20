@@ -4,6 +4,9 @@ import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.ExpenseCategory
 import com.example.splitwise.data.model.Group
 import com.example.splitwise.data.model.GroupCategory
+import com.example.splitwise.data.model.Guest
+import com.example.splitwise.data.model.Invitation
+import com.example.splitwise.data.model.InvitationStatus
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.model.Settlement
 import com.example.splitwise.data.model.Split
@@ -67,7 +70,7 @@ class DtoMappersTest {
     @Test
     fun v2WritesExactSchemaFieldsWithIntegerMoneyAndServerTimestamp() {
         assertEquals(
-            setOf("id", "name", "category", "currency", "memberIds", "createdBy", "createdAt", "schemaVersion"),
+            setOf("id", "name", "category", "currency", "memberIds", "guests", "createdBy", "createdAt", "schemaVersion"),
             GroupDto.toMap(group).keys
         )
         val e = ExpenseDto.toMap(expense)
@@ -99,6 +102,24 @@ class DtoMappersTest {
     @Test
     fun groupRoundTrip() {
         assertEquals(group, GroupDto.fromMap("g1", GroupDto.toMap(group)))
+    }
+
+    @Test
+    fun groupGuestsRoundTripAndMissingGuestsIsEmpty() {
+        val withGuests = group.copy(guests = listOf(Guest("guest_1", "Sam"), Guest("guest_2", "Kai")))
+        val map = GroupDto.toMap(withGuests)
+        assertEquals(listOf(mapOf("id" to "guest_1", "name" to "Sam"), mapOf("id" to "guest_2", "name" to "Kai")), map["guests"])
+        assertEquals(withGuests, GroupDto.fromMap("g1", map))
+        assertEquals(group, GroupDto.fromMap("g1", GroupDto.toMap(group) - "guests"))
+    }
+
+    @Test
+    fun malformedGuestsMakeTheGroupNull() {
+        val valid = GroupDto.toMap(group)
+        assertNull(GroupDto.fromMap("g1", valid + ("guests" to "Sam")))
+        assertNull(GroupDto.fromMap("g1", valid + ("guests" to listOf("Sam"))))
+        assertNull(GroupDto.fromMap("g1", valid + ("guests" to listOf(mapOf("id" to "guest_1")))))
+        assertNull("guest id needs the prefix", GroupDto.fromMap("g1", valid + ("guests" to listOf(mapOf("id" to "u2", "name" to "Sam")))))
     }
 
     @Test
@@ -204,5 +225,47 @@ class DtoMappersTest {
         assertNull(SettlementDto.fromMap("s1", valid + ("currency" to "XYZ")))
         assertNull(SettlementDto.fromMap("s1", valid + ("toMemberId" to "u1")))
         assertNull(SettlementDto.fromMap("s1", valid + ("createdBy" to "u9")))
+    }
+
+    // --- invitations ---
+
+    private val groupInvite = Invitation(
+        id = "g1__bea@x.io", email = "bea@x.io", groupId = "g1", groupName = "Trip",
+        invitedBy = "u1", inviterName = "Al", status = InvitationStatus.PENDING
+    )
+    private val friendInvite = Invitation(
+        id = "friend__u1__cy@x.io", email = "cy@x.io", groupId = null, groupName = "",
+        invitedBy = "u1", inviterName = "Al", status = InvitationStatus.DECLINED
+    )
+
+    @Test
+    fun invitationRoundTripWithExactSchemaFields() {
+        val map = InvitationDto.toMap(groupInvite)
+        assertEquals(
+            setOf("id", "email", "groupId", "groupName", "invitedBy", "inviterName", "status", "createdAt", "schemaVersion"),
+            map.keys
+        )
+        assertEquals("PENDING", map["status"])
+        assertEquals(2L, map["schemaVersion"])
+        assertEquals(FieldValue.serverTimestamp(), map["createdAt"])
+        assertEquals(groupInvite, InvitationDto.fromMap(groupInvite.id, map))
+
+        val friendMap = InvitationDto.toMap(friendInvite)
+        assertEquals("", friendMap["groupId"])
+        assertEquals(friendInvite, InvitationDto.fromMap(friendInvite.id, friendMap))
+        assertEquals(mapOf("status" to "ACCEPTED"), InvitationDto.statusUpdate(InvitationStatus.ACCEPTED))
+    }
+
+    @Test
+    fun legacyOrMalformedInvitationIsNull() {
+        val valid = InvitationDto.toMap(groupInvite)
+        assertNull("no schemaVersion", InvitationDto.fromMap(groupInvite.id, valid - "schemaVersion"))
+        assertNull(InvitationDto.fromMap(groupInvite.id, valid - "email"))
+        assertNull(InvitationDto.fromMap(groupInvite.id, valid - "invitedBy"))
+        assertNull("unknown status", InvitationDto.fromMap(groupInvite.id, valid + ("status" to "EXPIRED")))
+        assertNull("id must match the document", InvitationDto.fromMap("other", valid))
+        assertNull("id must match group + email", InvitationDto.fromMap(groupInvite.id, valid + ("groupId" to "g2")))
+        assertNull("email must be lowercased", InvitationDto.fromMap("g1__Bea@x.io", valid + mapOf("id" to "g1__Bea@x.io", "email" to "Bea@x.io")))
+        assertNull(InvitationDto.fromMap(groupInvite.id, valid + ("inviterName" to 7L)))
     }
 }

@@ -5,34 +5,34 @@ import com.example.splitwise.data.model.Settlement
 import com.example.splitwise.data.prepareSettlement
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
-import com.google.firebase.firestore.QuerySnapshot
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 
-/** Settlements the signed-in user participates in (newest first), plus settlement writes. */
-internal class SettlementsSource(private val firestore: FirebaseFirestore) : RealtimeCollection {
+/**
+ * Settlements the signed-in user participates in, plus every settlement of each group they belong
+ * to, merged by id, newest first. Also settlement writes.
+ */
+internal class SettlementsSource(private val firestore: FirebaseFirestore) {
 
-    private val _settlements = MutableStateFlow<List<Settlement>>(emptyList())
-    val settlements: StateFlow<List<Settlement>> = _settlements.asStateFlow()
+    private val results = MergedResults(Settlement::id, compareByDescending { it.timestamp })
+    val settlements: StateFlow<List<Settlement>> = results.items
 
-    override val name = SettlementDto.COLLECTION
+    private val collection get() = firestore.collection(SettlementDto.COLLECTION)
 
-    override fun query(userId: String): Query =
-        firestore.collection(SettlementDto.COLLECTION).whereArrayContains(SettlementDto.PARTICIPANT_IDS, userId)
+    fun liveQueries(userId: String, groupIds: Collection<String>): List<LiveQuery> =
+        listOf(live(SettlementDto.COLLECTION, collection.whereArrayContains(SettlementDto.PARTICIPANT_IDS, userId))) +
+            groupIds.map { live("${SettlementDto.COLLECTION}/group/$it", collection.whereEqualTo(SettlementDto.GROUP_ID, it), dropOnDenied = true) }
 
-    override fun onSnapshot(snapshot: QuerySnapshot) {
-        _settlements.value = snapshot.documents.mapNotNull(SettlementDto::fromSnapshot).sortedByDescending { it.timestamp }
-    }
+    private fun live(key: String, query: Query, dropOnDenied: Boolean = false) =
+        LiveQuery(key, query, dropOnDenied, onRemoved = { results.remove(key) }) { snapshot ->
+            results.put(key, snapshot.documents.mapNotNull(SettlementDto::fromSnapshot))
+        }
 
-    fun clear() {
-        _settlements.value = emptyList()
-    }
+    fun clear() = results.clear()
 
     /** Validates and stamps [settlement] for [creatorId], then creates it idempotently. */
     suspend fun add(settlement: Settlement, creatorId: String?): Result<Settlement> = runCatching {
         val stamped = prepareSettlement(settlement, creatorId)
-        firestore.collection(SettlementDto.COLLECTION).document(stamped.id).createOnce(SettlementDto.toMap(stamped))
+        collection.document(stamped.id).createOnce(SettlementDto.toMap(stamped))
         stamped
     }
 }

@@ -12,7 +12,7 @@ internal object SettlementDto {
     const val PARTICIPANT_IDS = "participantIds"
 
     private const val ID = "id"
-    private const val GROUP_ID = "groupId"
+    const val GROUP_ID = "groupId"
     private const val CURRENCY = "currency"
     private const val AMOUNT_MINOR = "amountMinor"
     private const val FROM_MEMBER_ID = "fromMemberId"
