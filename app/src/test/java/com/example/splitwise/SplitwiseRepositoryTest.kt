@@ -1,5 +1,10 @@
 package com.example.splitwise
 
+import com.example.splitwise.data.model.GroupCategory
+import com.example.splitwise.data.model.Guest
+import com.example.splitwise.data.model.InvitationStatus
+import com.example.splitwise.data.model.Invitation
+import com.example.splitwise.data.AddFriendResult
 import com.example.splitwise.data.AuthResult
 import com.example.splitwise.data.DefaultSplitwiseRepository
 import com.example.splitwise.data.SessionState
@@ -291,9 +296,10 @@ class SplitwiseRepositoryTest {
     @Test
     fun session_friendChanges_keepSessionMemberInSync() = runTest {
         val repo = DefaultSplitwiseRepository()
-        repo.addFriendByEmail("newfriend@example.com", "New Friend")
+        repo.signIn("michael.b@example.com", "password123")
+        assertTrue(repo.addFriendByEmail("sarah.chen@example.com") is AddFriendResult.Success)
         val state = repo.signedIn()
-        assertEquals(5, state.member.friendIds.size)
+        assertEquals(listOf("user_me", "user_sarah"), state.member.friendIds)
         assertTrue(state.isEmailVerified)
     }
 
@@ -373,5 +379,206 @@ class SplitwiseRepositoryTest {
 
         repo.retrySync()
         assertEquals(initial, repo.syncState.value)
+    }
+
+    // ---- M4: groups, guests, invitations ----
+
+    private fun DefaultSplitwiseRepository.group(id: String) = getGroup(id)!!
+    private fun DefaultSplitwiseRepository.invitation(id: String) = invitations.value.first { it.id == id }
+    private fun Result<*>.message() = exceptionOrNull()?.message.orEmpty()
+    private val skiInvite = Invitation.groupInviteId("group_ski", "alex@example.com")
+
+    @Test
+    fun m4_sampleData_hasGuest_andInvitationsBothWays() {
+        val repo = DefaultSplitwiseRepository()
+        assertEquals(listOf(Guest("guest_kenji", "Kenji")), repo.group("group_tokyo").guests)
+        val invitations = repo.invitations.value
+        assertTrue(invitations.any { it.email == "alex@example.com" && it.status == InvitationStatus.PENDING })
+        assertTrue(invitations.count { it.invitedBy == "user_me" } >= 2)
+        assertEquals("group_ski__alex@example.com", skiInvite)
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun m4_addMember_isUnsupported() = runTest {
+        val repo = DefaultSplitwiseRepository()
+        val count = repo.members.value.size
+        assertTrue(repo.addMember("Maya").exceptionOrNull() is UnsupportedOperationException)
+        assertEquals(count, repo.members.value.size)
+    }
+
+    @Test
+    fun m4_addFriendByEmail_unknownEmail_invites_neverCreatesUser() = runTest {
+        val repo = DefaultSplitwiseRepository()
+        val count = repo.members.value.size
+
+        val result = repo.addFriendByEmail("  New.Friend@Example.com ")
+        assertTrue(result is AddFriendResult.Invited)
+        val invitation = (result as AddFriendResult.Invited).invitation
+        assertEquals("friend__user_me__new.friend@example.com", invitation.id)
+        assertEquals("new.friend@example.com", invitation.email)
+        assertNull(invitation.groupId)
+        assertEquals(InvitationStatus.PENDING, invitation.status)
+        assertEquals(count, repo.members.value.size)
+
+        // Same email again: the existing pending invitation, not a second one.
+        assertEquals(invitation, (repo.addFriendByEmail("new.friend@example.com") as AddFriendResult.Invited).invitation)
+        assertEquals(1, repo.invitations.value.count { it.id == invitation.id })
+        assertTrue(repo.addFriendByEmail("not-an-email") is AddFriendResult.InvalidEmail)
+    }
+
+    @Test
+    fun m4_friendInvitation_acceptedBySignUp_linksBothUsers() = runTest {
+        val repo = DefaultSplitwiseRepository()
+        repo.signUp("Priya", "priya@example.com", "password123")
+        val priyaId = repo.currentUser.value!!.id
+        val incoming = repo.invitations.value.single()
+        assertEquals(Invitation.friendInviteId("user_me", "priya@example.com"), incoming.id)
+
+        repo.acceptInvitation(incoming.id).getOrThrow()
+
+        assertEquals(listOf("user_me"), repo.currentUser.value!!.friendIds)
+        assertTrue(priyaId in repo.getMember("user_me")!!.friendIds)
+        assertTrue(repo.invitations.value.isEmpty())
+        assertTrue(repo.acceptInvitation(incoming.id).isFailure)
+    }
+
+    @Test
+    fun m4_createGroup_withGuestAndInvites_isAtomicAndIdempotent() = runTest {
+        val repo = DefaultSplitwiseRepository()
+        val guest = Guest(Guest.ID_PREFIX + "1", " Sam ")
+        val draft = Group(id = "g_new", name = " Beach ", memberIds = listOf("user_sarah"), guests = listOf(guest))
+
+        val created = repo.createGroup(draft, listOf("Zoe@Example.com", "zoe@example.com ", "max@example.com")).getOrThrow()
+
+        assertEquals("Beach", created.name)
+        assertEquals(listOf("user_sarah", "user_me"), created.memberIds)
+        assertEquals("user_me", created.createdBy)
+        assertEquals(listOf(Guest(guest.id, "Sam")), created.guests)
+        val sent = repo.invitations.value.filter { it.groupId == "g_new" }
+        assertEquals(listOf("g_new__zoe@example.com", "g_new__max@example.com"), sent.map { it.id })
+        assertTrue(sent.all { it.groupName == "Beach" && it.invitedBy == "user_me" && it.inviterName == "Alex" })
+
+        // Retry with the same id: one group, no duplicate invitations.
+        assertEquals(created, repo.createGroup(draft, listOf("zoe@example.com")).getOrThrow())
+        assertEquals(1, repo.groups.value.count { it.id == "g_new" })
+        assertEquals(2, repo.invitations.value.count { it.groupId == "g_new" })
+    }
+
+    @Test
+    fun m4_createGroup_rejectsSelfInviteInvalidEmailAndEmptyGroup_writingNothing() = runTest {
+        val repo = DefaultSplitwiseRepository()
+        val groups = repo.groups.value.size
+        val invitations = repo.invitations.value.size
+        val solo = Group(id = newId(), name = "Solo", memberIds = emptyList())
+
+        assertTrue(repo.createGroup(solo, listOf("alex@example.com")).message().contains("yourself"))
+        assertTrue(repo.createGroup(solo, listOf("nope")).message().contains("valid email"))
+        assertTrue(repo.createGroup(solo, emptyList()).message().contains("at least one"))
+        assertTrue(repo.createGroup(solo.copy(guests = listOf(Guest("x", "Bad id"))), emptyList()).isFailure)
+
+        assertEquals(groups, repo.groups.value.size)
+        assertEquals(invitations, repo.invitations.value.size)
+    }
+
+    @Test
+    fun m4_guests_canPayAndSplitGroupExpenses_outsidersCannot() = runTest {
+        val repo = DefaultSplitwiseRepository()
+        val guest = repo.addGuest("group_tokyo", "Yui").getOrThrow()
+        assertTrue(Guest.isGuestId(guest.id))
+
+        val taxi = Expense(
+            newId(), "group_tokyo", "Taxi", usd(1_000), guest.id,
+            listOf(Split("user_me", usd(500)), Split(guest.id, usd(500)))
+        )
+        assertTrue(repo.addExpense(taxi).isSuccess)
+
+        // Emma isn't in the Tokyo group.
+        val outsider = taxi.copy(id = newId(), paidById = "user_me", splits = listOf(Split("user_me", usd(500)), Split("user_emma", usd(500))))
+        assertTrue(repo.addExpense(outsider).message().contains("member or guest"))
+        assertTrue(repo.addExpense(taxi.copy(id = newId(), groupId = "missing")).isFailure)
+    }
+
+    @Test
+    fun m4_updateGroup_membersOnly() = runTest {
+        val repo = DefaultSplitwiseRepository()
+        repo.updateGroup("group_apt", " Flat 4B ", GroupCategory.OTHER).getOrThrow()
+        assertEquals("Flat 4B", repo.group("group_apt").name)
+        assertEquals(GroupCategory.OTHER, repo.group("group_apt").category)
+
+        assertTrue(repo.updateGroup("group_ski", "Mine now", GroupCategory.OTHER).isFailure)
+        assertTrue(repo.updateGroup("group_apt", "  ", GroupCategory.OTHER).isFailure)
+    }
+
+    @Test
+    fun m4_removeFromGroup_ownerOnly_andBlockedWhileBalanceOpen() = runTest {
+        val repo = DefaultSplitwiseRepository()
+        // Alex owns Tokyo: Kenji has no balance, Sarah does.
+        repo.removeFromGroup("group_tokyo", "guest_kenji").getOrThrow()
+        assertTrue(repo.group("group_tokyo").guests.isEmpty())
+        assertTrue(repo.removeFromGroup("group_tokyo", "user_sarah").message().contains("Settle all balances"))
+        assertTrue(repo.removeFromGroup("group_tokyo", "user_me").message().contains("owner"))
+        assertTrue("user_sarah" in repo.group("group_tokyo").memberIds)
+
+        // David owns the apartment; Alex can't remove anyone there.
+        assertTrue(repo.removeFromGroup("group_apt", "user_emma").message().contains("Only the owner"))
+    }
+
+    @Test
+    fun m4_leaveGroup_ownerCantLeave_balanceBlocks_zeroBalanceLeaves() = runTest {
+        val repo = DefaultSplitwiseRepository()
+        assertTrue(repo.leaveGroup("group_tokyo").message().contains("owner"))
+        assertTrue(repo.leaveGroup("group_apt").message().contains("Settle all balances"))
+        assertTrue("user_me" in repo.group("group_apt").memberIds)
+
+        repo.acceptInvitation(skiInvite).getOrThrow()
+        repo.leaveGroup("group_ski").getOrThrow()
+        assertEquals(listOf("user_david", "user_sarah"), repo.group("group_ski").memberIds)
+    }
+
+    @Test
+    fun m4_invitationTransitions_acceptDeclineCancel() = runTest {
+        val repo = DefaultSplitwiseRepository()
+
+        repo.acceptInvitation(skiInvite).getOrThrow()
+        assertTrue("user_me" in repo.group("group_ski").memberIds)
+        assertTrue("Accepted invitations drop out of the invitee's list", repo.invitations.value.none { it.id == skiInvite })
+        assertTrue(repo.declineInvitation(skiInvite).isFailure)
+
+        // Outgoing: only the inviter may cancel, and only while pending.
+        val miaInvite = Invitation.groupInviteId("group_tokyo", "mia@example.com")
+        assertTrue(repo.acceptInvitation(miaInvite).message().contains("isn't addressed to you"))
+        repo.signIn("david.kim@example.com", "password123")
+        assertTrue(repo.cancelInvitation(miaInvite).message().contains("Only the person"))
+        repo.signIn("alex@example.com", "password123")
+        repo.cancelInvitation(miaInvite).getOrThrow()
+        assertEquals(InvitationStatus.CANCELLED, repo.invitation(miaInvite).status)
+        assertTrue(repo.cancelInvitation(miaInvite).isFailure)
+
+        // Re-inviting reuses the same document and makes it pending again.
+        assertEquals(miaInvite, repo.inviteToGroup("group_tokyo", "MIA@example.com").getOrThrow().id)
+        assertEquals(InvitationStatus.PENDING, repo.invitation(miaInvite).status)
+    }
+
+    @Test
+    fun m4_decline_leavesGroupUntouched() = runTest {
+        val repo = DefaultSplitwiseRepository()
+        repo.declineInvitation(skiInvite).getOrThrow()
+        assertTrue("user_me" !in repo.group("group_ski").memberIds)
+        assertTrue(repo.invitations.value.none { it.id == skiInvite })
+        repo.signIn("david.kim@example.com", "password123")
+        assertEquals(InvitationStatus.DECLINED, repo.invitation(skiInvite).status)
+    }
+
+    @Test
+    fun m4_inviteToGroup_validatesAndDedupes() = runTest {
+        val repo = DefaultSplitwiseRepository()
+        assertTrue(repo.inviteToGroup("group_tokyo", "alex@example.com").message().contains("yourself"))
+        assertTrue(repo.inviteToGroup("group_tokyo", "sarah.chen@example.com").message().contains("already in"))
+        assertTrue(repo.inviteToGroup("group_ski", "zoe@example.com").message().contains("not a member"))
+
+        val first = repo.inviteToGroup("group_tokyo", "emma.w@example.com").getOrThrow()
+        assertEquals("group_tokyo__emma.w@example.com", first.id)
+        assertEquals(first, repo.inviteToGroup("group_tokyo", "Emma.W@example.com").getOrThrow())
     }
 }

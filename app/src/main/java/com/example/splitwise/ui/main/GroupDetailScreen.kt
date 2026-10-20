@@ -1,6 +1,5 @@
 package com.example.splitwise.ui.main
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +22,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +31,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -41,12 +43,10 @@ import androidx.compose.ui.unit.sp
 import com.example.splitwise.data.model.Debt
 import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.GroupCategory
-import com.example.splitwise.data.model.Member
 import com.example.splitwise.domain.money.Money
 import com.example.splitwise.theme.OwedGreen
 import com.example.splitwise.theme.OwesOrange
 import com.example.splitwise.ui.GroupUiModel
-import com.example.splitwise.ui.components.AvatarBadge
 import com.example.splitwise.ui.components.DebtItemRow
 import com.example.splitwise.ui.components.ExpenseItemRow
 import com.example.splitwise.ui.format.Formatters
@@ -63,9 +63,12 @@ fun GroupDetailScreen(
     onAddExpense: () -> Unit,
     onSettleUp: (Debt?) -> Unit,
     onDeleteExpense: (Expense) -> Unit,
+    memberActions: GroupMemberActions,
     modifier: Modifier = Modifier
 ) {
     val memberMap = groupUi.members.associateBy { it.id }
+    var memberDialog by remember { mutableStateOf<MemberDialog?>(null) }
+    GroupMemberDialogs(dialog = memberDialog, group = groupUi.group, actions = memberActions, onDismiss = { memberDialog = null })
 
     val categoryEmoji = when (groupUi.group.category) {
         GroupCategory.TRIP -> "✈️"
@@ -210,66 +213,16 @@ fun GroupDetailScreen(
                 }
             }
 
-            // Members and their net balances
-            item {
-                Text(
-                    text = "Group Members",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
+            groupMemberItems(
+                group = groupUi.group,
+                members = groupUi.members,
+                pendingInvites = groupUi.pendingInvites,
+                memberBalances = memberBalances,
+                currentUserId = currentUserId,
+                actions = memberActions,
+                openDialog = { memberDialog = it },
+            )
 
-            items(groupUi.members) { member ->
-                val bal = memberBalances[member.id] ?: Money.zero(groupUi.group.currency)
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AvatarBadge(
-                            initials = member.initials,
-                            colorHex = member.avatarColorHex,
-                            size = 38.dp
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (member.id == currentUserId) "${member.name} (You)" else member.name,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-
-                        if (bal.isPositive) {
-                            Text(
-                                text = "+" + Formatters.money(bal),
-                                fontWeight = FontWeight.Bold,
-                                color = OwedGreen
-                            )
-                        } else if (bal.isNegative) {
-                            Text(
-                                text = Formatters.money(bal),
-                                fontWeight = FontWeight.Bold,
-                                color = OwesOrange
-                            )
-                        } else {
-                            Text(
-                                text = "settled",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
 
             // Group Expenses
             item {

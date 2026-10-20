@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import com.example.splitwise.data.DefaultSplitwiseRepository
@@ -227,21 +228,31 @@ class AppShellTest {
   }
 
   @Test
-  fun createGroup_quickAddMember_keepsLocalDraftUntilConfirmed() {
+  fun groupComposer_draftStaysLocal_andCancelCreatesNothing() {
     setShell()
+    val groupsBefore = repository.groups.value
+    val invitationsBefore = repository.invitations.value
     openTab("Groups & People")
     click("New group")
-    composeTestRule.onNodeWithText("Create a New Group").assertExists()
+    composeTestRule.onNodeWithContentDescription("Cancel new group").assertExists()
 
-    composeTestRule.onNodeWithText("Add new person").performTextInput("Maya Draft")
-    composeTestRule.onNodeWithContentDescription("Add Person to Draft").performClick()
+    composeTestRule.onNode(hasText("Group name") and hasSetTextAction()).performTextInput("Draft Trip")
+    composeTestRule.onNode(hasText("Guest name") and hasSetTextAction()).performTextInput("Maya Draft")
+    click("Add guest")
+    composeTestRule.onNode(hasText("Email address") and hasSetTextAction()).performScrollTo().performTextInput("maya@example.com")
+    click("Add invite")
+
+    // The draft only lives on screen until Create.
+    composeTestRule.onNodeWithText("Guests (1): Maya Draft").performScrollTo().assertExists()
+    assertEquals(groupsBefore, repository.groups.value)
+
+    composeTestRule.onNodeWithContentDescription("Cancel new group").performClick()
     composeTestRule.waitForIdle()
 
-    // Draft appears locally only (UX-09)
-    composeTestRule.onNodeWithText("• Maya Draft (new draft)").assertExists()
-
-    click("Cancel")
-    composeTestRule.onNodeWithText("Create a New Group").assertDoesNotExist()
+    composeTestRule.onNodeWithContentDescription("Cancel new group").assertDoesNotExist()
+    composeTestRule.onNodeWithText("New group").assertExists()
+    assertEquals(groupsBefore, repository.groups.value)
+    assertEquals(invitationsBefore, repository.invitations.value)
     assertEquals(0, viewModel.uiState.value.members.count { it.name == "Maya Draft" })
   }
 

@@ -37,6 +37,7 @@ fun OverviewScreen(
     syncState: SyncState,
     onRetry: () -> Unit,
     openDialog: (ShellDialog) -> Unit,
+    onNewGroup: () -> Unit,
     onSeeAllActivity: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -51,11 +52,11 @@ fun OverviewScreen(
                 title = stringResource(R.string.overview_empty_title),
                 body = stringResource(R.string.overview_empty_body),
                 actionLabel = stringResource(R.string.overview_create_group),
-                onAction = { openDialog(ShellDialog.CreateGroup) },
+                onAction = onNewGroup,
             )
         },
     ) {
-        val memberMap = uiState.members.associateBy { it.id }
+        val memberMap = uiState.displayMembers.associateBy { it.id }
         val groupMap = uiState.groups.associate { it.group.id to it.group }
         LazyColumn(
             modifier = Modifier.fillMaxSize(),

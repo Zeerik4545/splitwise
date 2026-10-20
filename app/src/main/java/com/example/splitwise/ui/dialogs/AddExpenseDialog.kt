@@ -1,9 +1,6 @@
 package com.example.splitwise.ui.dialogs
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -19,7 +16,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -28,13 +24,10 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -53,7 +46,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.ExpenseCategory
 import com.example.splitwise.data.model.Group
@@ -66,7 +58,11 @@ import com.example.splitwise.domain.money.MoneyParser
 import com.example.splitwise.domain.split.SplitEngine
 import com.example.splitwise.domain.split.SplitMethod
 import com.example.splitwise.domain.split.SplitResult
+import com.example.splitwise.ui.asMember
 import com.example.splitwise.ui.components.CurrencyPicker
+import com.example.splitwise.ui.components.PickerField
+import com.example.splitwise.ui.components.PickerOption
+import com.example.splitwise.ui.components.SearchablePickerDialog
 import com.example.splitwise.ui.components.messageRes
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -123,14 +119,12 @@ fun AddExpenseDialog(
     var selectedFriendId by remember {
         mutableStateOf(preselectedFriendId ?: friends.firstOrNull()?.id ?: "")
     }
-    var friendDropdownExpanded by remember { mutableStateOf(false) }
     var friendError by remember { mutableStateOf<String?>(null) }
     // 0 = Equal (50/50), 1 = You paid, they owe full, 2 = They paid, you owe full
     var friendSplitOption by remember { mutableIntStateOf(0) }
 
     // Group mode state
     var selectedGroupId by remember { mutableStateOf(preselectedGroupId ?: groups.firstOrNull()?.id) }
-    var groupDropdownExpanded by remember { mutableStateOf(false) }
     var groupError by remember { mutableStateOf<String?>(null) }
 
     val activeGroup = groups.find { it.id == selectedGroupId }
@@ -140,7 +134,7 @@ fun AddExpenseDialog(
     val currency = if (splitModeTab == 1) activeGroup?.currency ?: Currencies.default else directCurrency
     val eligibleMembers = remember(selectedGroupId, groups, members) {
         if (activeGroup != null) {
-            members.filter { activeGroup.memberIds.contains(it.id) }
+            members.filter { activeGroup.memberIds.contains(it.id) } + activeGroup.guests.map { it.asMember() }
         } else {
             emptyList()
         }
@@ -149,7 +143,10 @@ fun AddExpenseDialog(
     var paidByIdGroup by remember(eligibleMembers) {
         mutableStateOf(eligibleMembers.find { it.id == currentUserId }?.id ?: eligibleMembers.firstOrNull()?.id ?: currentUserId)
     }
-    var payerDropdownExpanded by remember { mutableStateOf(false) }
+    // Which searchable picker is open, if any.
+    var picking by remember { mutableStateOf<ExpensePick?>(null) }
+    val guestBadge = stringResource(R.string.badge_guest)
+    val youLabel = stringResource(R.string.name_you)
 
     val includedMemberIds = remember(eligibleMembers) {
         mutableStateMapOf<String, Boolean>().apply {
@@ -330,46 +327,13 @@ fun AddExpenseDialog(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
 
-                        // Scalable friend picker dropdown (UX-06)
+                        // Searchable friend picker (UX-06)
                         val currentSelectedFriend = friends.find { it.id == selectedFriendId } ?: friends.first()
-                        Box(modifier = Modifier.fillMaxWidth()) {
-                            OutlinedCard(
-                                onClick = { friendDropdownExpanded = true },
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = currentSelectedFriend.name,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    Icon(Icons.Default.ArrowDropDown, contentDescription = "Select friend")
-                                }
-                            }
-
-                            DropdownMenu(
-                                expanded = friendDropdownExpanded,
-                                onDismissRequest = { friendDropdownExpanded = false }
-                            ) {
-                                friends.forEach { friend ->
-                                    DropdownMenuItem(
-                                        text = { Text(friend.name) },
-                                        onClick = {
-                                            selectedFriendId = friend.id
-                                            friendDropdownExpanded = false
-                                            friendError = null
-                                        }
-                                    )
-                                }
-                            }
-                        }
+                        PickerField(
+                            value = currentSelectedFriend.name,
+                            actionDescription = stringResource(R.string.expense_select_friend),
+                            onClick = { picking = ExpensePick.FRIEND },
+                        )
 
                         if (friendError != null) {
                             Spacer(modifier = Modifier.height(4.dp))
@@ -462,44 +426,11 @@ fun AddExpenseDialog(
                         Spacer(modifier = Modifier.height(4.dp))
 
                         val currentGroupName = activeGroup?.name ?: "Select a group"
-                        Box(modifier = Modifier.fillMaxWidth()) {
-                            OutlinedCard(
-                                onClick = { groupDropdownExpanded = true },
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = currentGroupName,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    Icon(Icons.Default.ArrowDropDown, contentDescription = "Select group")
-                                }
-                            }
-
-                            DropdownMenu(
-                                expanded = groupDropdownExpanded,
-                                onDismissRequest = { groupDropdownExpanded = false }
-                            ) {
-                                groups.forEach { group ->
-                                    DropdownMenuItem(
-                                        text = { Text(group.name) },
-                                        onClick = {
-                                            selectedGroupId = group.id
-                                            groupDropdownExpanded = false
-                                            groupError = null
-                                        }
-                                    )
-                                }
-                            }
-                        }
+                        PickerField(
+                            value = currentGroupName,
+                            actionDescription = stringResource(R.string.expense_select_group),
+                            onClick = { picking = ExpensePick.GROUP },
+                        )
 
                         if (groupError != null) {
                             Spacer(modifier = Modifier.height(4.dp))
@@ -522,45 +453,11 @@ fun AddExpenseDialog(
 
                         val payerMember = eligibleMembers.find { it.id == paidByIdGroup }
                         val payerLabel = if (payerMember?.id == currentUserId) "You" else payerMember?.name ?: "Select payer"
-
-                        Box(modifier = Modifier.fillMaxWidth()) {
-                            OutlinedCard(
-                                onClick = { payerDropdownExpanded = true },
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = payerLabel,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    Icon(Icons.Default.ArrowDropDown, contentDescription = "Select payer")
-                                }
-                            }
-
-                            DropdownMenu(
-                                expanded = payerDropdownExpanded,
-                                onDismissRequest = { payerDropdownExpanded = false }
-                            ) {
-                                eligibleMembers.forEach { member ->
-                                    val label = if (member.id == currentUserId) "${member.name} (You)" else member.name
-                                    DropdownMenuItem(
-                                        text = { Text(label) },
-                                        onClick = {
-                                            paidByIdGroup = member.id
-                                            payerDropdownExpanded = false
-                                        }
-                                    )
-                                }
-                            }
-                        }
+                        PickerField(
+                            value = payerLabel,
+                            actionDescription = stringResource(R.string.settle_select_payer),
+                            onClick = { picking = ExpensePick.PAYER },
+                        )
 
                         Spacer(modifier = Modifier.height(14.dp))
 
@@ -589,7 +486,11 @@ fun AddExpenseDialog(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = if (member.id == currentUserId) "${member.name} (You)" else member.name,
+                                    text = when {
+                                        member.id == currentUserId -> "${member.name} (You)"
+                                        member.isGuest -> stringResource(R.string.member_name_guest, member.name)
+                                        else -> member.name
+                                    },
                                     style = MaterialTheme.typography.bodyMedium
                                 )
                             }
@@ -604,6 +505,52 @@ fun AddExpenseDialog(
                             )
                         }
                     }
+                }
+
+                when (picking) {
+                    null -> Unit
+                    ExpensePick.FRIEND -> SearchablePickerDialog(
+                        title = stringResource(R.string.expense_select_friend),
+                        options = friends.map { PickerOption(it.id, it.name, it.email) },
+                        selectedIds = setOf(selectedFriendId),
+                        multiSelect = false,
+                        onDismiss = { picking = null },
+                        onConfirm = { ids ->
+                            selectedFriendId = ids.first()
+                            friendError = null
+                            picking = null
+                        },
+                    )
+                    ExpensePick.GROUP -> SearchablePickerDialog(
+                        title = stringResource(R.string.expense_select_group),
+                        options = groups.map { PickerOption(it.id, it.name, it.currency.code) },
+                        selectedIds = setOfNotNull(selectedGroupId),
+                        multiSelect = false,
+                        onDismiss = { picking = null },
+                        onConfirm = { ids ->
+                            selectedGroupId = ids.first()
+                            groupError = null
+                            picking = null
+                        },
+                    )
+                    ExpensePick.PAYER -> SearchablePickerDialog(
+                        title = stringResource(R.string.settle_select_payer),
+                        options = eligibleMembers.map {
+                            PickerOption(
+                                id = it.id,
+                                label = if (it.id == currentUserId) youLabel else it.name,
+                                supportingText = it.email,
+                                badge = if (it.isGuest) guestBadge else null,
+                            )
+                        },
+                        selectedIds = setOf(paidByIdGroup),
+                        multiSelect = false,
+                        onDismiss = { picking = null },
+                        onConfirm = { ids ->
+                            paidByIdGroup = ids.first()
+                            picking = null
+                        },
+                    )
                 }
 
                 generalError?.let { error ->
@@ -734,3 +681,5 @@ fun AddExpenseDialog(
         }
     )
 }
+
+private enum class ExpensePick { FRIEND, GROUP, PAYER }

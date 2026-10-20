@@ -65,6 +65,12 @@ class ShellNavState(
         stacks[selectedIndex].add(key)
     }
 
+    /** Swaps the top entry (e.g. the group composer for the group it created) so back skips it. */
+    fun replaceTop(key: NavKey) {
+        val stack = stacks[selectedIndex]
+        if (stack.size > 1) stack[stack.lastIndex] = key else stack.add(key)
+    }
+
     fun goBack() {
         val stack = stacks[selectedIndex]
         when {

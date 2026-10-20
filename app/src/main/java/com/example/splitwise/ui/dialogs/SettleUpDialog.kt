@@ -1,6 +1,5 @@
 package com.example.splitwise.ui.dialogs
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -19,7 +17,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -31,7 +28,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,6 +48,10 @@ import com.example.splitwise.domain.money.Currencies
 import com.example.splitwise.domain.money.Money
 import com.example.splitwise.domain.money.MoneyParseResult
 import com.example.splitwise.domain.money.MoneyParser
+import com.example.splitwise.domain.money.CurrencyCode
+import com.example.splitwise.ui.components.PickerField
+import com.example.splitwise.ui.components.PickerOption
+import com.example.splitwise.ui.components.SearchablePickerDialog
 import com.example.splitwise.ui.components.messageRes
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -116,11 +116,11 @@ fun SettleUpDialog(
 
     var toMemberId by remember { mutableStateOf(defaultToId) }
 
-    // Find the outstanding debt between the selected payer and recipient
-    val currentDebt = remember(fromMemberId, toMemberId, debts, currency) {
-        debts.find { it.fromMemberId == fromMemberId && it.toMemberId == toMemberId && it.amount.currency == currency }?.amount
-            ?: Money.zero(currency)
-    }
+    var picking by remember { mutableStateOf<SettlePick?>(null) }
+
+    // The outstanding debt between the selected payer and recipient; its groupId is where the payment is recorded.
+    val debtBeingSettled = debtToSettle(debts, prefilledDebt, fromMemberId, toMemberId, currency)
+    val currentDebt = debtBeingSettled?.amount ?: Money.zero(currency)
 
     // Amount text state
     var amountText by remember {
@@ -168,61 +168,69 @@ fun SettleUpDialog(
         },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
-                // Payer selection
+                // Payer and recipient: searchable pickers, since member lists can grow.
+                val options = members.map { member ->
+                    PickerOption(
+                        id = member.id,
+                        label = if (member.id == currentUserId) stringResource(R.string.name_you) else member.name,
+                        supportingText = member.email,
+                        badge = if (member.isGuest) stringResource(R.string.badge_guest) else null,
+                    )
+                }
+                val optionLabel = { id: String -> options.firstOrNull { it.id == id }?.label ?: "" }
                 Text(
                     text = "Payer (Who sent money?)",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold
                 )
                 Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    members.forEach { member ->
-                        val label = if (member.id == currentUserId) "You" else member.name
-                        FilterChip(
-                            selected = fromMemberId == member.id,
-                            onClick = {
-                                fromMemberId = member.id
-                                if (toMemberId == member.id) {
-                                    toMemberId = members.firstOrNull { it.id != member.id }?.id ?: member.id
-                                }
-                                errorMessage = null
-                            },
-                            label = { Text(label) }
-                        )
-                    }
-                }
+                PickerField(
+                    value = optionLabel(fromMemberId),
+                    actionDescription = stringResource(R.string.settle_select_payer),
+                    onClick = { picking = SettlePick.PAYER },
+                )
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Recipient selection
                 Text(
                     text = "Recipient (Who received money?)",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold
                 )
                 Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    members.filter { it.id != fromMemberId }.forEach { member ->
-                        val label = if (member.id == currentUserId) "You" else member.name
-                        FilterChip(
-                            selected = toMemberId == member.id,
-                            onClick = {
-                                toMemberId = member.id
-                                errorMessage = null
-                            },
-                            label = { Text(label) }
-                        )
-                    }
+                PickerField(
+                    value = optionLabel(toMemberId),
+                    actionDescription = stringResource(R.string.settle_select_recipient),
+                    onClick = { picking = SettlePick.RECIPIENT },
+                )
+                when (picking) {
+                    null -> Unit
+                    SettlePick.PAYER -> SearchablePickerDialog(
+                        title = stringResource(R.string.settle_select_payer),
+                        options = options,
+                        selectedIds = setOf(fromMemberId),
+                        multiSelect = false,
+                        onDismiss = { picking = null },
+                        onConfirm = { ids ->
+                            val id = ids.first()
+                            fromMemberId = id
+                            if (toMemberId == id) toMemberId = members.firstOrNull { it.id != id }?.id ?: id
+                            errorMessage = null
+                            picking = null
+                        },
+                    )
+                    SettlePick.RECIPIENT -> SearchablePickerDialog(
+                        title = stringResource(R.string.settle_select_recipient),
+                        options = options.filter { it.id != fromMemberId },
+                        selectedIds = setOf(toMemberId),
+                        multiSelect = false,
+                        onDismiss = { picking = null },
+                        onConfirm = { ids ->
+                            toMemberId = ids.first()
+                            errorMessage = null
+                            picking = null
+                        },
+                    )
                 }
 
                 if (currencies.size > 1) {
@@ -405,7 +413,7 @@ fun SettleUpDialog(
                     scope.launch {
                         isSubmitting = true
                         val result = onConfirm(
-                            Settlement(id = settlementId, groupId = null, fromMemberId = fromMemberId, toMemberId = toMemberId, amount = amount)
+                            Settlement(id = settlementId, groupId = debtBeingSettled?.groupId, fromMemberId = fromMemberId, toMemberId = toMemberId, amount = amount)
                         )
                         isSubmitting = false
                         if (result.isSuccess) {
@@ -438,4 +446,15 @@ fun SettleUpDialog(
             }
         }
     )
+}
+
+private enum class SettlePick { PAYER, RECIPIENT }
+
+/**
+ * The debt a payment from [fromId] to [toId] in [currency] settles: the one the dialog was opened
+ * from when it matches, else the first match. Null when they don't owe each other anything.
+ */
+internal fun debtToSettle(debts: List<Debt>, prefilled: Debt?, fromId: String, toId: String, currency: CurrencyCode): Debt? {
+    fun Debt.matches() = fromMemberId == fromId && toMemberId == toId && amount.currency == currency
+    return prefilled?.takeIf { it.matches() } ?: debts.firstOrNull { it.matches() }
 }
