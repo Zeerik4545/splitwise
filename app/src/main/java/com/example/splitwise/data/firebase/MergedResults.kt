@@ -8,7 +8,12 @@ import kotlinx.coroutines.flow.asStateFlow
  * The results of several listeners on one collection (e.g. "expenses I'm part of" plus one
  * "expenses of group G" per group), merged and deduplicated by id. No Firebase types: unit-testable.
  */
-internal class MergedResults<T>(private val idOf: (T) -> String, private val order: Comparator<T>? = null) {
+internal class MergedResults<T>(
+    private val idOf: (T) -> String,
+    private val order: Comparator<T>? = null,
+    /** Applied after merging, e.g. to hide soft-deleted expenses. */
+    private val keep: (T) -> Boolean = { true }
+) {
     private val byListener = mutableMapOf<String, List<T>>()
 
     private val _items = MutableStateFlow<List<T>>(emptyList())
@@ -29,7 +34,7 @@ internal class MergedResults<T>(private val idOf: (T) -> String, private val ord
     }
 
     private fun publish() {
-        val merged = byListener.values.flatten().distinctBy(idOf)
+        val merged = byListener.values.flatten().distinctBy(idOf).filter(keep)
         _items.value = if (order == null) merged else merged.sortedWith(order)
     }
 }

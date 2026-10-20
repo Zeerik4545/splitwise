@@ -29,6 +29,18 @@ class ListenerHelpersTest {
     }
 
     @Test
+    fun mergedResults_dropsItemsTheFilterRejects() {
+        // Soft-deleted expenses: hidden after merging, back when the listener reports them restored.
+        val merged = MergedResults(Item::id, compareBy { it.rank }, keep = { it.rank >= 0 })
+        merged.put("mine", listOf(Item("e1", 1), Item("e2", -1)))
+        merged.put("group/g1", listOf(Item("e2", -1)))
+        assertEquals(listOf("e1"), merged.items.value.map { it.id })
+        merged.put("mine", listOf(Item("e1", 1), Item("e2", 0)))
+        merged.put("group/g1", listOf(Item("e2", 0)))
+        assertEquals(listOf("e2", "e1"), merged.items.value.map { it.id })
+    }
+
+    @Test
     fun inviteEmails_areNormalizedDedupedAndExcludeMembers() {
         assertEquals(
             listOf("bea@x.io", "cy@x.io"),

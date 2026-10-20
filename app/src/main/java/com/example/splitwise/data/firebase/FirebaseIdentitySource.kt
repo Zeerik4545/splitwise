@@ -31,6 +31,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
+internal const val OFFLINE_MESSAGE = "You're offline. Check your connection and try again."
+
 /**
  * Firebase Auth session plus the signed-in user's profile (users/{uid}): sign-in/up/out, password
  * reset, email verification, and the [currentUser] / [sessionState] pair. Reacting to auth-state
@@ -41,7 +43,6 @@ internal class FirebaseIdentitySource(
     private val firestore: FirebaseFirestore
 ) : AuthenticationRepository {
 
-    private val offlineMessage = "You're offline. Check your connection and try again."
     private val profileColors = listOf(0xFF009688, 0xFF4CAF50, 0xFF00BCD4, 0xFF673AB7, 0xFFE91E63, 0xFFFF5722, 0xFF155EEF)
 
     private val _currentUser = MutableStateFlow<Member?>(null)
@@ -198,7 +199,7 @@ internal class FirebaseIdentitySource(
         } catch (e: FirebaseAuthInvalidCredentialsException) {
             AuthResult.Error("The email address is improperly formatted.")
         } catch (e: FirebaseNetworkException) {
-            AuthResult.Error(offlineMessage)
+            AuthResult.Error(OFFLINE_MESSAGE)
         } catch (e: Exception) {
             Log.e(LOG_TAG, "Signup failed", e)
             AuthResult.Error(e.localizedMessage ?: "Failed to create account. Please try again.")
@@ -226,7 +227,7 @@ internal class FirebaseIdentitySource(
         } catch (e: FirebaseAuthInvalidUserException) {
             AuthResult.Error("No account found with this email. Please sign up.")
         } catch (e: FirebaseNetworkException) {
-            AuthResult.Error(offlineMessage)
+            AuthResult.Error(OFFLINE_MESSAGE)
         } catch (e: Exception) {
             Log.e(LOG_TAG, "Sign-in failed", e)
             AuthResult.Error(e.localizedMessage ?: "Failed to log in. Please check your credentials.")
@@ -257,7 +258,7 @@ internal class FirebaseIdentitySource(
         } catch (e: FirebaseAuthInvalidCredentialsException) {
             AuthResult.Error(failed)
         } catch (e: FirebaseNetworkException) {
-            AuthResult.Error(offlineMessage)
+            AuthResult.Error(OFFLINE_MESSAGE)
         } catch (e: Exception) {
             Log.e(LOG_TAG, "Google sign-in failed", e)
             AuthResult.Error(failed)
@@ -330,5 +331,5 @@ internal class FirebaseIdentitySource(
         _sessionState.value = SessionState.SignedOut
     }
 
-    private fun <T> offline(cause: Exception): Result<T> = Result.failure(Exception(offlineMessage, cause))
+    private fun <T> offline(cause: Exception): Result<T> = Result.failure(Exception(OFFLINE_MESSAGE, cause))
 }

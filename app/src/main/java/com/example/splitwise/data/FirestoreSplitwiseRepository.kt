@@ -1,6 +1,5 @@
 package com.example.splitwise.data
 
-import com.example.splitwise.data.model.ExpenseRevision
 import android.os.Handler
 import android.os.Looper
 import com.example.splitwise.data.firebase.ExpensesSource
@@ -14,6 +13,7 @@ import com.example.splitwise.data.firebase.UsersSource
 import com.example.splitwise.data.firebase.groupInvitation
 import com.example.splitwise.data.firebase.normalizeInviteEmails
 import com.example.splitwise.data.model.Expense
+import com.example.splitwise.data.model.ExpenseRevision
 import com.example.splitwise.data.model.Group
 import com.example.splitwise.data.model.GroupCategory
 import com.example.splitwise.data.model.Guest
@@ -141,7 +141,16 @@ class FirestoreSplitwiseRepository(
     override suspend fun addExpense(expense: Expense): Result<Expense> =
         expensesSource.add(expense, currentUserId(), groupsSource::find)
 
-    override suspend fun deleteExpense(expenseId: String): Result<Unit> = expensesSource.delete(expenseId)
+    override suspend fun updateExpense(updated: Expense, expectedVersion: Int, reason: String): Result<Expense> =
+        expensesSource.update(updated, expectedVersion, reason, currentUserId(), groupsSource::find)
+
+    override suspend fun deleteExpense(expenseId: String): Result<Unit> =
+        expensesSource.delete(expenseId, currentUserId(), groupsSource::find)
+
+    override suspend fun restoreExpense(expenseId: String): Result<Unit> =
+        expensesSource.restore(expenseId, currentUserId(), groupsSource::find)
+
+    override suspend fun loadRevisions(expenseId: String): Result<List<ExpenseRevision>> = expensesSource.revisions(expenseId)
 
     override suspend fun addSettlement(settlement: Settlement): Result<Settlement> =
         settlementsSource.add(settlement, currentUserId())
@@ -209,9 +218,4 @@ class FirestoreSplitwiseRepository(
         val currentUserId = currentUser.value?.id ?: return emptyList()
         return settlements.value.sharedWith(currentUserId, friendId)
     }
-
-    // M5 scaffold: implemented by the data agent (versioned transactional edits, soft delete, revisions).
-    override suspend fun updateExpense(updated: Expense, expectedVersion: Int, reason: String): Result<Expense> = TODO("M5 data")
-    override suspend fun restoreExpense(expenseId: String): Result<Unit> = TODO("M5 data")
-    override suspend fun loadRevisions(expenseId: String): Result<List<ExpenseRevision>> = TODO("M5 data")
 }

@@ -2,6 +2,9 @@ package com.example.splitwise.data.firebase.dto
 
 import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.ExpenseCategory
+import com.example.splitwise.data.model.ExpenseRevision
+import com.example.splitwise.data.model.RevisionKind
+import com.example.splitwise.data.model.SplitMethodKind
 import com.example.splitwise.data.model.Group
 import com.example.splitwise.data.model.GroupCategory
 import com.example.splitwise.data.model.Guest
@@ -12,6 +15,7 @@ import com.example.splitwise.data.model.Settlement
 import com.example.splitwise.data.model.Split
 import com.example.splitwise.domain.money.Currencies
 import com.example.splitwise.domain.money.Money
+import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FieldValue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -77,7 +81,8 @@ class DtoMappersTest {
         assertEquals(
             setOf(
                 "id", "groupId", "title", "currency", "totalMinor", "paidById", "splits", "participantIds",
-                "category", "timestamp", "notes", "createdBy", "createdAt", "schemaVersion"
+                "category", "timestamp", "notes", "createdBy", "createdAt", "schemaVersion",
+                "splitMethod", "splitInputs", "version", "deleted"
             ),
             e.keys
         )
@@ -195,9 +200,104 @@ class DtoMappersTest {
             ExpenseDto.fromMap("e1", valid + ("splits" to listOf(mapOf("memberId" to "u1", "amountMinor" to 3_000L))))
         )
         assertNull("split not a map", ExpenseDto.fromMap("e1", valid + ("splits" to listOf("not a map"))))
-        assertNull("creator not a participant", ExpenseDto.fromMap("e1", valid + ("createdBy" to "u9")))
         assertNull(ExpenseDto.fromMap("e1", valid - "createdBy"))
         assertNull(ExpenseDto.fromMap("other", valid))
+        assertNull("float split input", ExpenseDto.fromMap("e1", valid + ("splitInputs" to mapOf("u1" to 1.5))))
+        assertNull("deleted not a bool", ExpenseDto.fromMap("e1", valid + ("deleted" to "yes")))
+    }
+
+    @Test
+    fun editedExpenseWithoutCreatorInSplitIsStillReadable() {
+        // M5: the group owner may edit the creator out of the split; the expense must not vanish.
+        val edited = expense.copy(createdBy = "u9")
+        assertEquals(edited, ExpenseDto.fromMap("e1", ExpenseDto.toMap(edited)))
+    }
+
+    @Test
+    fun expenseCreateWritesM5FieldsAtVersionOne() {
+        val e = ExpenseDto.toMap(expense.copy(splitMethod = SplitMethodKind.SHARES, splitInputs = mapOf("u1" to 2L, "u2" to 1L), version = 7))
+        assertEquals("SHARES", e["splitMethod"])
+        assertEquals(mapOf("u1" to 2L, "u2" to 1L), e["splitInputs"])
+        assertEquals(1L, e["version"])
+        assertEquals(false, e["deleted"])
+    }
+
+    @Test
+    fun preM5ExpenseReadsWithDefaults() {
+        val preM5 = ExpenseDto.toMap(expense) - setOf("splitMethod", "splitInputs", "version", "deleted")
+        val read = ExpenseDto.fromMap("e1", preM5)!!
+        assertEquals(expense, read)
+        assertEquals(1, read.version)
+        assertEquals(false, read.deleted)
+        assertEquals(SplitMethodKind.EQUAL, read.splitMethod)
+        assertEquals(emptyMap<String, Long>(), read.splitInputs)
+        assertEquals("", read.updatedBy)
+        assertNull(read.updatedAt)
+    }
+
+    @Test
+    fun editedExpenseReadsVersionDeletedAndUpdater() {
+        val stored = ExpenseDto.toMap(expense) + mapOf(
+            "version" to 3L, "deleted" to true, "updatedBy" to "u2", "updatedAt" to Timestamp(1_700_000_000, 0),
+            "splitMethod" to "EXACT", "splitInputs" to mapOf("u1" to 1_501L, "u2" to 1_500L)
+        )
+        assertEquals(
+            expense.copy(
+                version = 3, deleted = true, updatedBy = "u2", updatedAt = 1_700_000_000_000L,
+                splitMethod = SplitMethodKind.EXACT, splitInputs = mapOf("u1" to 1_501L, "u2" to 1_500L)
+            ),
+            ExpenseDto.fromMap("e1", stored)
+        )
+    }
+
+    @Test
+    fun editAndDeleteMapsStampVersionAndEditor() {
+        val after = expense.copy(title = "Lunch", version = 2)
+        val edit = ExpenseDto.editMap(after, "u2")
+        assertEquals(
+            setOf(
+                "title", "totalMinor", "paidById", "splits", "participantIds", "category", "timestamp", "notes",
+                "splitMethod", "splitInputs", "version", "updatedBy", "updatedAt"
+            ),
+            edit.keys
+        )
+        assertEquals(2L, edit["version"])
+        assertEquals("u2", edit["updatedBy"])
+        assertEquals(FieldValue.serverTimestamp(), edit["updatedAt"])
+        assertEquals(
+            mapOf("deleted" to true, "version" to 4L, "updatedBy" to "u1", "updatedAt" to FieldValue.serverTimestamp()),
+            ExpenseDto.deletedMap(true, 4, "u1")
+        )
+    }
+
+    @Test
+    fun revisionRoundTripKeepsBeforeWithParentIdentity() {
+        val before = expense.copy(splitMethod = SplitMethodKind.EXACT, splitInputs = mapOf("u1" to 1_501L, "u2" to 1_500L))
+        val map = ExpenseRevisionDto.toMap(before, 2, RevisionKind.EDITED, "u2", "Wrong total")
+        assertEquals(
+            setOf("expenseId", "version", "kind", "editedBy", "editedAt", "reason", "before", "schemaVersion"),
+            map.keys
+        )
+        assertEquals(2L, map["version"])
+        assertEquals(FieldValue.serverTimestamp(), map["editedAt"])
+        @Suppress("UNCHECKED_CAST")
+        assertEquals(
+            setOf(
+                "title", "totalMinor", "currency", "paidById", "splits", "category", "timestamp", "notes",
+                "splitMethod", "splitInputs", "deleted"
+            ),
+            (map["before"] as Map<String, Any?>).keys
+        )
+
+        val parent = expense.copy(title = "Lunch", version = 2)
+        val stored = map + ("editedAt" to Timestamp(1_700_000_000, 0))
+        assertEquals(
+            ExpenseRevision("e1", 2, RevisionKind.EDITED, "u2", 1_700_000_000_000L, "Wrong total", before),
+            ExpenseRevisionDto.fromMap(stored, parent)
+        )
+        assertNull("other expense", ExpenseRevisionDto.fromMap(map, parent.copy(id = "e2")))
+        assertNull("unknown kind", ExpenseRevisionDto.fromMap(map + ("kind" to "PURGED"), parent))
+        assertNull("no before", ExpenseRevisionDto.fromMap(map - "before", parent))
     }
 
     // --- settlements ---

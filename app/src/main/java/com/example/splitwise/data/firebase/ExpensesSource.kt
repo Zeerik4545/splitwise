@@ -1,22 +1,31 @@
 package com.example.splitwise.data.firebase
 
 import com.example.splitwise.data.firebase.dto.ExpenseDto
+import com.example.splitwise.data.firebase.dto.ExpenseRevisionDto
 import com.example.splitwise.data.model.Expense
+import com.example.splitwise.data.model.ExpenseConflictException
+import com.example.splitwise.data.model.ExpenseRevision
 import com.example.splitwise.data.model.Group
+import com.example.splitwise.data.model.RevisionKind
 import com.example.splitwise.data.prepareExpense
+import com.example.splitwise.domain.ledger.ExpensePolicy
 import com.example.splitwise.domain.ledger.MembershipPolicy
+import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.Transaction
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.tasks.await
 
 /**
  * Expenses the signed-in user participates in, plus every expense of each group they belong to
- * (group ledger visibility), merged by id, newest first. Also expense writes.
+ * (group ledger visibility), merged by id, newest first, soft-deleted ones hidden. Also expense
+ * writes: create, versioned edit, soft delete / restore (docs/FIRESTORE_SCHEMA.md "M5 additions").
  */
 internal class ExpensesSource(private val firestore: FirebaseFirestore) {
 
-    private val results = MergedResults(Expense::id, compareByDescending { it.timestamp })
+    private val results = MergedResults(Expense::id, compareByDescending { it.timestamp }, keep = { !it.deleted })
     val expenses: StateFlow<List<Expense>> = results.items
 
     private val collection get() = firestore.collection(ExpenseDto.COLLECTION)
@@ -43,7 +52,92 @@ internal class ExpensesSource(private val firestore: FirebaseFirestore) {
         stamped
     }
 
-    suspend fun delete(expenseId: String): Result<Unit> = runCatching {
-        collection.document(expenseId).delete().await()
+    /**
+     * Applies [updated] if the stored version is still [expectedVersion], else fails with
+     * [ExpenseConflictException] carrying the stored expense. Writes the EDITED revision in the same transaction.
+     */
+    suspend fun update(
+        updated: Expense, expectedVersion: Int, reason: String, userId: String?, findGroup: suspend (String) -> Group
+    ): Result<Expense> = change(updated.id, userId, findGroup) { tx, ref, before, group, uid ->
+        if (before.version != expectedVersion) throw ExpenseConflictException(before)
+        val cleanReason = reason.trim()
+        val after = updated.copy(
+            title = updated.title.trim(),
+            createdBy = before.createdBy,
+            version = before.version + 1,
+            deleted = false,
+            updatedBy = uid,
+            updatedAt = System.currentTimeMillis() // the listener delivers the server time
+        )
+        ExpensePolicy.requireValidEdit(before, after, group, uid, cleanReason)
+        tx.update(ref, ExpenseDto.editMap(after, uid))
+        tx.set(revisionRef(ref, after.version), ExpenseRevisionDto.toMap(before, after.version, RevisionKind.EDITED, uid, cleanReason))
+        after
+    }
+
+    /** Soft delete; already deleted is a no-op. */
+    suspend fun delete(expenseId: String, userId: String?, findGroup: suspend (String) -> Group): Result<Unit> =
+        setDeleted(expenseId, true, userId, findGroup)
+
+    /** Undoes [delete]; not deleted is a no-op. */
+    suspend fun restore(expenseId: String, userId: String?, findGroup: suspend (String) -> Group): Result<Unit> =
+        setDeleted(expenseId, false, userId, findGroup)
+
+    private suspend fun setDeleted(expenseId: String, deleted: Boolean, userId: String?, findGroup: suspend (String) -> Group) =
+        change(expenseId, userId, findGroup) { tx, ref, current, group, uid ->
+            if (current.deleted == deleted) return@change
+            require(ExpensePolicy.canModify(current, group, uid)) {
+                "Only the person who added this expense or the group owner can ${if (deleted) "delete" else "restore"} it"
+            }
+            val newVersion = current.version + 1
+            tx.update(ref, ExpenseDto.deletedMap(deleted, newVersion, uid))
+            val kind = if (deleted) RevisionKind.DELETED else RevisionKind.RESTORED
+            tx.set(revisionRef(ref, newVersion), ExpenseRevisionDto.toMap(current, newVersion, kind, uid, ""))
+        }
+
+    /** One-shot read of the expense's revisions, newest first. */
+    suspend fun revisions(expenseId: String): Result<List<ExpenseRevision>> = runCatching {
+        val ref = collection.document(expenseId)
+        val parent = read(ref)
+        ref.collection(ExpenseRevisionDto.COLLECTION).orderBy(ExpenseRevisionDto.VERSION, Query.Direction.DESCENDING)
+            .get().await().documents.mapNotNull { ExpenseRevisionDto.fromSnapshot(it, parent) }
+    }.readable(denied = "You can't see this expense's history")
+
+    /**
+     * Runs [block] in a transaction on the freshly read expense. [block] checks before it writes; its
+     * exceptions (policy, conflict) leave the transaction as a value, so they reach the caller unwrapped.
+     */
+    private suspend fun <T> change(
+        expenseId: String,
+        userId: String?,
+        findGroup: suspend (String) -> Group,
+        block: (Transaction, DocumentReference, Expense, Group?, String) -> T
+    ): Result<T> = runCatching {
+        val uid = requireNotNull(userId) { "No user logged in" }
+        val ref = collection.document(expenseId)
+        // groupId never changes, so the group is resolved up front (the transaction body can't suspend).
+        val groupId = (expenses.value.find { it.id == expenseId } ?: read(ref)).groupId
+        val group = groupId?.let { findGroup(it) }
+        firestore.runTransaction { tx ->
+            val snapshot = tx.get(ref)
+            runCatching { block(tx, ref, ExpenseDto.fromSnapshot(snapshot) ?: throw unavailable(), group, uid) }
+        }.await().getOrThrow()
+    }.readable(denied = "You can't change this expense")
+
+    /** Reads the expense directly: the listeners hide deleted ones. */
+    private suspend fun read(ref: DocumentReference): Expense = ExpenseDto.fromSnapshot(ref.get().await()) ?: throw unavailable()
+
+    private fun unavailable() = IllegalArgumentException("This expense isn't available")
+
+    private fun revisionRef(expense: DocumentReference, version: Int) =
+        expense.collection(ExpenseRevisionDto.COLLECTION).document(version.toString())
+}
+
+/** Readable messages for permission and connectivity failures; anything else (e.g. a conflict) passes through. */
+private fun <T> Result<T>.readable(denied: String): Result<T> = recoverCatching { e ->
+    throw when ((e as? FirebaseFirestoreException)?.code) {
+        FirebaseFirestoreException.Code.PERMISSION_DENIED -> Exception(denied, e)
+        FirebaseFirestoreException.Code.UNAVAILABLE -> Exception(OFFLINE_MESSAGE, e)
+        else -> e
     }
 }
