@@ -60,6 +60,9 @@ class MainScreenViewModelTest {
 
         // Creators record their own expenses, so the unrelated one is recorded by Sarah.
         repo.signIn("sarah.chen@example.com", "password123")
+        // The view model derives state on its own dispatcher: wait for each switch to be observed,
+        // otherwise an unchanged final state is never re-emitted and the test can hang.
+        viewModel.uiState.first { it.currentUser?.id == "user_sarah" }
         val usd = { minor: Long -> Money(minor, Currencies.USD) }
         repo.addExpense(
             Expense(
@@ -72,7 +75,7 @@ class MainScreenViewModelTest {
             )
         ).getOrThrow()
         repo.signIn("alex@example.com", "password123")
-        val after = viewModel.uiState.filter { it.isLoaded && it.currentUser?.id == "user_me" && it !== initial }.first()
+        val after = viewModel.uiState.filter { it.isLoaded && it.currentUser?.id == "user_me" }.first()
 
         assertEquals(initial.summaries, after.summaries)
         assertTrue(after.allExpenses.none { it.title == "Unrelated expense" })
