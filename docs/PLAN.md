@@ -192,10 +192,10 @@ Status (2026-10-21, on `main`): **done.**
 
 ### M6: Settlements
 
-Status (2026-10-21, branch `worktree-agent-a171d34ce127a5ad8`): **code complete, awaiting integration.**
+Status (2026-10-21, on `main`): **done.** Integrated with M7 (payments open SettlementDetail; Reversed / Reversal labels) and M8 (payments and reversals queue offline).
 - Full-screen Record payment composer (replaces SettleUpDialog): starts from a debt, defaults to it, blocks overpayment with the maximum shown, date + note, review sentence with what remains, save-time re-check, draft survives process death.
 - Settlement detail with status/links; Reverse payment (payer or recipient, reason required) creates `reversal__{id}`; rows label "Reversed" / "Reversal". Overview direct debts are now pairwise (match what a payment may settle).
-- Rules: settlements create-only (no update/delete), `note` required on create, reversal invariants checked against the original. Not yet deployed to production.
+- Rules: settlements create-only (no update/delete), `note` required on create, reversal invariants checked against the original. Deployed to production 2026-10-21.
 - Tests: unit (SettlementPolicy, PaymentDraft, fake repo, DTOs); emulator SettlementRulesTest 7, FirestoreSettlementsTest 3; Compose SettlementFlowTest 6.
 
 - Starts from a specific debt. Amount defaults to the outstanding debt and can't exceed it. Review before save. "Record payment" wording.
@@ -203,14 +203,14 @@ Status (2026-10-21, branch `worktree-agent-a171d34ce127a5ad8`): **code complete,
 
 ### M7: Activity & search
 
-Status (2026-10-21, branch `worktree-agent-a2a0c52e3efa2e963`): **code complete; device tests not yet run.** `ActivityEvent` model in `domain/activity`, Activity screen in `ui/activity`, global search in `ui/search`, `LedgerRepository.deletedExpenses`. Paging windows the in-memory list (backend cursors deferred). Reversal status plugs in once M6's `reversalOf` lands (see `ActivityEvent.SettlementRecorded`).
+Status (2026-10-21, on `main`): **done; device tests pass.** `ActivityEvent` model in `domain/activity`, Activity screen in `ui/activity`, global search in `ui/search`, `LedgerRepository.deletedExpenses`. Paging windows the in-memory list (backend cursors deferred). Reversed payments show "Reversed" and reversal records show "Reversal" (M6 integrated).
 
 - Date-grouped timeline over all event types, with filters (type, group/person, currency, date range), text search over authorized metadata, and cursor pagination.
 - Reversed and deleted records show their status instead of disappearing.
 
 ### M8: Offline & sync
 
-Status (2026-10-21, branch `worktree-agent-aeb217b75b83f2a10`): **code complete; device tests written, not yet run on the shared emulator.**
+Status (2026-10-21, on `main`): **done; device tests pass** (including `FirestoreOfflineTest` and `OfflineUiTest`).
 - **Connectivity:** `data/sync/ConnectivityMonitor` (default-network callback) → `LedgerRepository.isOnline`, created in `DefaultAppContainer`.
 - **Last sync:** persisted per user in SharedPreferences (`SyncStore`), restored into `SyncTracker` at sign-in, cleared on sign-out. The offline banner shows "Last synced …" or "Waiting for first sync".
 - **Queued creates** (expense, settlement, group + invites, invitation, friend link) go through `PendingWrites`: the write is applied to Firestore's local cache at once; the caller waits for the server ack up to 3 s (not at all while offline), then gets `WriteOutcome.Pending` and the ack is awaited app-scoped. The id stays the idempotency key. Firestore persists its mutation queue on disk (Android default; this app doesn't change the cache settings) and resends it after a restart, so a queued create survives process death. Not covered by an automated test: instrumentation can't restart the process mid-test.
@@ -227,7 +227,7 @@ Status (2026-10-21, branch `worktree-agent-aeb217b75b83f2a10`): **code complete;
 
 ### M9: Account & privacy
 
-**Status: implemented** (branch work; see `ui/account/**`, `data/settings/**`). Language: no AppCompat dependency, so the setting shows "Follows your device language" with a link to the system per-app language screen (API 33+).
+Status (2026-10-21, on `main`): **done; device tests pass; `defaultCurrency` users rule deployed to production.** See `ui/account/**` and `data/settings/**`. Language: no AppCompat dependency, so the setting shows "Follows your device language" with a link to the system per-app language screen (API 33+).
 
 - Profile edit, default currency, theme, language, active sessions, password change / re-auth.
 - Privacy copy that matches actual rules and storage.
