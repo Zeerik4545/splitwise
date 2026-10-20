@@ -47,8 +47,9 @@ class CredentialManagerGoogleIdTokenProvider : GoogleIdTokenProvider {
             Log.e(TAG, "Unable to parse Google ID token", e)
             GoogleTokenResult.Error("Couldn't read the Google sign-in response.")
         } catch (e: GetCredentialException) {
+            // Play services errors are opaque ("[8] UNKNOWN EXCEPTION ..."); log them, never show them.
             Log.e(TAG, "Google sign-in failed", e)
-            GoogleTokenResult.Error(e.message ?: "Google sign-in failed.")
+            GoogleTokenResult.Error("Google sign-in didn't finish. Check your connection and try again.")
         }
     }
 
