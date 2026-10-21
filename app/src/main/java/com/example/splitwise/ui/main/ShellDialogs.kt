@@ -4,9 +4,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PersonAdd
+import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -32,6 +34,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.example.splitwise.R
+import com.example.splitwise.ui.contacts.ContactPickerDialog
 import com.example.splitwise.data.AddFriendResult
 import com.example.splitwise.data.model.Debt
 import com.example.splitwise.data.model.Expense
@@ -144,6 +147,7 @@ private fun AddFriendDialog(
     var error by remember { mutableStateOf<String?>(null) }
     var invitedEmail by remember { mutableStateOf<String?>(null) }
     var isAdding by remember { mutableStateOf(false) }
+    var showContacts by remember { mutableStateOf(false) }
     val emailIssue = rememberEmailIssue(email)
 
     AlertDialog(
@@ -180,6 +184,10 @@ private fun AddFriendDialog(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     if (error == null) EmailWarning(emailIssue, onUseSuggestion = { email = it })
+                    TextButton(onClick = { showContacts = true }) {
+                        Icon(Icons.Outlined.Contacts, contentDescription = null, modifier = Modifier.padding(end = 8.dp).size(18.dp))
+                        Text(stringResource(R.string.contacts_from_contacts))
+                    }
                 }
             }
         },
@@ -230,4 +238,16 @@ private fun AddFriendDialog(
             }
         },
     )
+    if (showContacts) {
+        ContactPickerDialog(
+            title = stringResource(R.string.contacts_title_friend),
+            includePhoneOnly = false,
+            single = true,
+            onDismiss = { showContacts = false },
+            onPicked = { picked ->
+                picked.firstOrNull()?.email?.let { email = it; error = null }
+                showContacts = false
+            },
+        )
+    }
 }

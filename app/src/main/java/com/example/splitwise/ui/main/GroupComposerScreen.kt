@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material.icons.outlined.Celebration
 import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material.icons.outlined.FamilyRestroom
@@ -86,6 +87,7 @@ import com.example.splitwise.domain.email.checkEmail
 import com.example.splitwise.domain.money.Currencies
 import com.example.splitwise.domain.money.CurrencyCode
 import com.example.splitwise.ui.components.CurrencyPicker
+import com.example.splitwise.ui.contacts.ContactPickerDialog
 import com.example.splitwise.ui.components.EmailWarning
 import com.example.splitwise.ui.components.PickerOption
 import com.example.splitwise.ui.components.SearchablePickerDialog
@@ -180,6 +182,7 @@ fun GroupComposerScreen(
     var nameError by rememberSaveable { mutableStateOf(false) }
     var formError by rememberSaveable { mutableStateOf<String?>(null) }
     var showPeoplePicker by rememberSaveable { mutableStateOf(false) }
+    var showContacts by rememberSaveable { mutableStateOf(false) }
     var isSubmitting by rememberSaveable { mutableStateOf(false) }
 
     val candidates = people.filter { it.id != currentUser.id && !it.isGuest }
@@ -341,6 +344,25 @@ fun GroupComposerScreen(
                     onRemove = { index -> update { copy(inviteEmails = inviteEmails - inviteEmails[index]) } },
                     warnings = draft.inviteEmails.map { email -> checkEmail(email)?.let { emailIssueText(it) } },
                 )
+                OutlinedButton(onClick = { showContacts = true }, shape = MaterialTheme.shapes.small) {
+                    Icon(Icons.Outlined.Contacts, contentDescription = null, modifier = Modifier.padding(end = 8.dp).size(18.dp))
+                    Text(stringResource(R.string.contacts_from_contacts))
+                }
+                if (showContacts) {
+                    ContactPickerDialog(
+                        title = stringResource(R.string.contacts_title_invite),
+                        includePhoneOnly = false,
+                        onDismiss = { showContacts = false },
+                        onPicked = { picked ->
+                            // Same rules as a typed email; self and duplicates are skipped quietly.
+                            val added = picked.mapNotNull { it.email }.fold(draft.inviteEmails) { list, email ->
+                                if (validateInviteEmail(email, currentUser.email, list) == null) list + email else list
+                            }
+                            update { copy(inviteEmails = added) }
+                            showContacts = false
+                        },
+                    )
+                }
             }
 
             ComposerSummary(

@@ -10,6 +10,7 @@ import android.text.BidiFormatter
 import android.text.TextDirectionHeuristics
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -87,7 +88,7 @@ private enum class Access { Ask, Granted, Denied }
  * Full-screen, searchable multi-select over the phone's contacts. It asks for READ_CONTACTS itself, after a short
  * disclosure. With [includePhoneOnly] false only email rows are offered (each one an email invitation); true adds a
  * phone row for each contact without an email, for sending a join link instead. [onPicked] gets the selection in
- * list order; the caller closes the dialog.
+ * list order; the caller closes the dialog. With [single], tapping a row picks just that one (no checkboxes).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -96,6 +97,7 @@ fun ContactPickerDialog(
     includePhoneOnly: Boolean,
     onDismiss: () -> Unit,
     onPicked: (List<DeviceContact>) -> Unit,
+    single: Boolean = false,
 ) {
     val context = LocalContext.current
     fun granted() = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
@@ -125,7 +127,7 @@ fun ContactPickerDialog(
                             IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, contentDescription = stringResource(R.string.contacts_close)) }
                         },
                         actions = {
-                            if (access == Access.Granted) {
+                            if (access == Access.Granted && !single) {
                                 val n = selected.size
                                 val description = if (n > 0) pluralStringResource(R.plurals.contacts_add_description, n, n) else stringResource(R.string.contacts_add)
                                 TextButton(
@@ -201,8 +203,12 @@ fun ContactPickerDialog(
                                     }
                                     itemsIndexed(visible, key = { _, it -> it.key }) { index, contact ->
                                         if (index > 0) RowDivider()
-                                        ContactRow(contact, contact.key in selected) {
-                                            selected = if (it) selected + contact.key else selected - contact.key
+                                        if (single) {
+                                            ContactRow(contact, selected = null) { onPicked(listOf(contact)) }
+                                        } else {
+                                            ContactRow(contact, contact.key in selected) {
+                                                selected = if (it) selected + contact.key else selected - contact.key
+                                            }
                                         }
                                     }
                                 }
@@ -256,13 +262,16 @@ private fun PermissionMessage(
     }
 }
 
-/** One address; the whole row toggles it. */
+/** One address; the whole row toggles it. [selected] null: a single pick, the row is a button without a checkbox. */
 @Composable
-private fun ContactRow(contact: DeviceContact, selected: Boolean, onToggle: (Boolean) -> Unit) {
+private fun ContactRow(contact: DeviceContact, selected: Boolean?, onToggle: (Boolean) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .toggleable(value = selected, role = Role.Checkbox, onValueChange = onToggle)
+            .then(
+                if (selected == null) Modifier.clickable(role = Role.Button) { onToggle(true) }
+                else Modifier.toggleable(value = selected, role = Role.Checkbox, onValueChange = onToggle),
+            )
             .heightIn(min = 56.dp)
             .padding(vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -278,7 +287,7 @@ private fun ContactRow(contact: DeviceContact, selected: Boolean, onToggle: (Boo
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Checkbox(checked = selected, onCheckedChange = null)
+        if (selected != null) Checkbox(checked = selected, onCheckedChange = null)
     }
 }
 

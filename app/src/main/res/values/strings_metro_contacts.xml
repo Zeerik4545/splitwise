@@ -2,6 +2,10 @@
 <resources>
     <!-- Contact picker: pick people from the phone's contacts. -->
     <string name="contacts_close">Close</string>
+    <!-- Entry points next to email fields, and the picker titles they open -->
+    <string name="contacts_from_contacts">From contacts</string>
+    <string name="contacts_title_invite">Invite from contacts</string>
+    <string name="contacts_title_friend">Choose a friend</string>
     <string name="contacts_add">Add</string>
     <!-- %1$d is how many contacts are selected -->
     <string name="contacts_add_count">Add (%1$d)</string>
