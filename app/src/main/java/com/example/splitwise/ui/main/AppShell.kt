@@ -251,7 +251,8 @@ private fun ShellNavDisplay(
         }
         entry<GroupsAndPeople> {
             val list = rememberLazyListState()
-            TopLevelScaffold(R.string.nav_groups_people, onSearch = openSearch, scrollState = list) { top ->
+            // No global search here: the screen has its own search field.
+            TopLevelScaffold(R.string.nav_groups_people, scrollState = list) { top ->
                 GroupsAndPeopleScreen(
                     listState = list,
                     topPadding = top,
