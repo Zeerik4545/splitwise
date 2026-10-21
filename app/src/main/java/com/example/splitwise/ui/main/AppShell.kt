@@ -92,6 +92,7 @@ import com.example.splitwise.ui.SplitwiseViewModel
 import com.example.splitwise.ui.common.LoadingState
 import com.example.splitwise.ui.expense.ExpenseComposerScreen
 import com.example.splitwise.ui.expense.ExpenseDetailScreen
+import com.example.splitwise.ui.join.JoinGroupPrompt
 import com.example.splitwise.ui.common.PermissionLostState
 import com.example.splitwise.ui.common.SyncStateContainer
 import com.example.splitwise.ui.sync.LocalPendingIds
@@ -107,9 +108,15 @@ import kotlinx.coroutines.launch
 /**
  * Signed-in app shell: bottom navigation over four top-level destinations, each with its own
  * back stack, plus one shell-level snackbar host and dialog host shared by every destination.
+ * [joinToken]: a group join link waiting to be answered (MainActivity keeps it until [onJoinHandled]).
  */
 @Composable
-fun AppShell(viewModel: SplitwiseViewModel, modifier: Modifier = Modifier) {
+fun AppShell(
+    viewModel: SplitwiseViewModel,
+    modifier: Modifier = Modifier,
+    joinToken: String? = null,
+    onJoinHandled: () -> Unit = {},
+) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val repoSyncState by viewModel.syncState.collectAsStateWithLifecycle()
     val nav = rememberShellNavState()
@@ -230,6 +237,20 @@ fun AppShell(viewModel: SplitwiseViewModel, modifier: Modifier = Modifier) {
             viewModel = viewModel,
             snackbarHostState = snackbarHostState,
         )
+        if (joinToken != null) {
+            JoinGroupPrompt(
+                token = joinToken,
+                preview = viewModel::previewJoinLink,
+                join = viewModel::joinByLink,
+                // Group detail lives on the Groups & People tab.
+                onOpenGroup = { groupId ->
+                    if (nav.selectedTab != TopLevelTab.GROUPS_AND_PEOPLE) nav.selectTab(TopLevelTab.GROUPS_AND_PEOPLE)
+                    if (nav.currentStack.lastOrNull() != GroupDetail(groupId)) nav.push(GroupDetail(groupId))
+                },
+                showMessage = showMessage,
+                onDone = onJoinHandled,
+            )
+        }
     }
 }
 
@@ -386,6 +407,8 @@ private fun ShellNavDisplay(
                                 }.await()
                             },
                             cancelInvite = { viewModel.cancelInvitation(it) },
+                            joinLink = { viewModel.joinLink(key.groupId) },
+                            resetJoinLink = { viewModel.resetJoinLink(key.groupId) },
                             hasOpenBalance = { viewModel.hasOpenBalance(key.groupId, it) },
                             leaveBlockedReason = { viewModel.leaveBlockedReason(key.groupId) },
                             onLeft = {}, // navigation + message happen in the shell-scoped leave above

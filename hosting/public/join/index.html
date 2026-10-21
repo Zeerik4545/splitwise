@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#101820">
+  <title>Join a group on Splitwise</title>
+  <style>
+    :root { --ink: #101820; --muted: #A9B4C0; --orange: #C8480F; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; justify-content: center; padding: 24px 16px;
+      background: var(--ink); color: #fff; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    main { width: 100%; max-width: 420px; margin: 0 auto; }
+    svg { display: block; width: 100%; height: auto; margin-bottom: 24px; }
+    h1 { font-size: 1.75rem; line-height: 1.25; margin: 0 0 8px; }
+    p { color: var(--muted); margin: 0 0 24px; }
+    .button { display: flex; align-items: center; justify-content: center; min-height: 48px; padding: 12px 24px; margin-bottom: 12px;
+      border-radius: 12px; font-weight: 600; text-decoration: none; color: #fff; }
+    .primary { background: var(--orange); }
+    .secondary { border: 1px solid #fff; }
+    .button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+    .hint { margin-top: 12px; text-align: center; }
+    [hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <!-- Three metro lines meeting at one station: the app's brand, purely decorative. -->
+    <svg viewBox="0 0 320 96" aria-hidden="true" focusable="false">
+      <g fill="none" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M8 24 H120 L160 48 H312" stroke="#1F5FBF"/>
+        <path d="M8 72 H120 L160 48" stroke="#C2185B"/>
+        <path d="M160 48 L200 80 H312" stroke="#00843D"/>
+      </g>
+      <g fill="#101820" stroke="#fff" stroke-width="4">
+        <circle cx="60" cy="24" r="7"/><circle cx="60" cy="72" r="7"/><circle cx="260" cy="48" r="7"/><circle cx="260" cy="80" r="7"/>
+      </g>
+      <circle cx="160" cy="48" r="12" fill="#fff"/>
+    </svg>
+
+    <h1>You're invited to a group on Splitwise</h1>
+    <p id="body">Open the link in the app to join the group and split expenses together.</p>
+
+    <a id="open" class="button primary" href="#">Open in Splitwise</a>
+    <a id="get" class="button secondary" href="https://play.google.com/store/apps/details?id=com.example.splitwise">Get the app</a>
+    <p id="hint" class="hint">Already installed it? Tap Open in Splitwise.</p>
+  </main>
+  <script>
+    (function () {
+      var PLAY = "https://play.google.com/store/apps/details?id=com.example.splitwise";
+      var match = location.pathname.match(/^\/join\/([A-Za-z0-9]{20,64})\/?$/);
+      var open = document.getElementById("open");
+      if (!match) {
+        document.getElementById("body").textContent =
+          "This link is incomplete. Ask a group member to share it again.";
+        open.hidden = true;
+        document.getElementById("hint").hidden = true;
+        return;
+      }
+      var path = "/join/" + match[1];
+      // Android: an intent URL opens the app even when the browser keeps https links in the tab,
+      // and falls back to the Play Store when the app isn't installed.
+      open.href = /Android/i.test(navigator.userAgent)
+        ? "intent://splitwise-9d8c08.web.app" + path +
+          "#Intent;scheme=https;package=com.example.splitwise;S.browser_fallback_url=" + encodeURIComponent(PLAY) + ";end"
+        : "https://splitwise-9d8c08.web.app" + path;
+    })();
+  </script>
+</body>
+</html>

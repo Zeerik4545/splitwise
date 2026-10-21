@@ -37,6 +37,11 @@ rules_version = '2';
 //     always together with expenses/{id}/revisions/{newVersion} in one transaction.
 //   - expenses are never hard-deleted; revisions are immutable.
 //
+// Join links (still schemaVersion 2; see "Join links" in docs/FIRESTORE_SCHEMA.md):
+//   - groups.joinToken: optional; any member sets the first one, only the owner replaces it (reset).
+//   - groupLinks/{token}: get by any signed-in user (the token is the capability), never listed.
+//   - joining: a non-member adds only their own UID together with groups/{id}/joins/{uid} = { token }.
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -170,7 +175,7 @@ service cloud.firestore {
 
     function isValidGroupV2(data, groupId) {
       return hasRequiredFields(data, ['id', 'name', 'category', 'currency', 'memberIds', 'createdBy', 'createdAt', 'schemaVersion']) &&
-        hasOnlyAllowedFields(data, ['id', 'name', 'category', 'currency', 'memberIds', 'guests', 'createdBy', 'createdAt', 'schemaVersion']) &&
+        hasOnlyAllowedFields(data, ['id', 'name', 'category', 'currency', 'memberIds', 'guests', 'joinToken', 'createdBy', 'createdAt', 'schemaVersion']) &&
         isId(data.id) && data.id == groupId &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
         data.category is string && data.category in ['TRIP', 'HOME', 'COUPLE', 'OTHER'] &&
@@ -179,7 +184,13 @@ service cloud.firestore {
         isId(data.createdBy) && data.createdBy in data.memberIds &&
         data.createdAt is timestamp &&
         hasValidGuests(data) &&
+        (!('joinToken' in data) || isJoinToken(data.joinToken)) &&
         isSchemaV2(data);
+    }
+
+    // A join link token (the groupLinks doc ID): a Firestore auto-ID or longer, unguessable.
+    function isJoinToken(val) {
+      return val is string && val.matches('[A-Za-z0-9]{20,64}');
     }
 
     function changedKeys() {
@@ -188,6 +199,14 @@ service cloud.firestore {
 
     function groupPath(groupId) {
       return /databases/$(database)/documents/groups/$(groupId);
+    }
+
+    function groupLinkPath(token) {
+      return /databases/$(database)/documents/groupLinks/$(token);
+    }
+
+    function joinPath(groupId, uid) {
+      return /databases/$(database)/documents/groups/$(groupId)/joins/$(uid);
     }
 
     function invitationPath(invitationId) {
@@ -226,6 +245,27 @@ service cloud.firestore {
           resource.data.memberIds.toSet().union([request.auth.uid].toSet()) &&
         get(invitationPath(invitationId)).data.status == 'PENDING' &&
         getAfter(invitationPath(invitationId)).data.status == 'ACCEPTED';
+    }
+
+    // Member: the group's first join link. Only joinToken changes, and groupLinks/{token} is
+    // created in the same batch. Replacing an existing token (reset) is owner-only.
+    function isGroupMemberLinkCreate() {
+      return request.auth.uid in resource.data.memberIds &&
+        !('joinToken' in resource.data) &&
+        changedKeys().hasOnly(['joinToken']) &&
+        existsAfter(groupLinkPath(request.resource.data.joinToken));
+    }
+
+    // Link join: a non-member adds exactly their own UID, in the same batch that writes
+    // joins/{uid} with the group's current joinToken.
+    function isGroupLinkJoin(groupId) {
+      return !(request.auth.uid in resource.data.memberIds) &&
+        resource.data.get('joinToken', '') != '' &&
+        changedKeys().hasOnly(['memberIds']) &&
+        request.resource.data.memberIds.size() == resource.data.memberIds.size() + 1 &&
+        request.resource.data.memberIds.toSet() ==
+          resource.data.memberIds.toSet().union([request.auth.uid].toSet()) &&
+        getAfter(joinPath(groupId, request.auth.uid)).data.token == resource.data.joinToken;
     }
 
     // ---------------------------------------------------------------
@@ -475,19 +515,63 @@ service cloud.firestore {
         isValidGroupV2(request.resource.data, groupId) &&
         isCreatedByCaller(request.resource.data);
 
-      // Owner: anything mutable. Member: rename/recategorize/add guests, or leave.
-      // Invitee: join with an accepted invitation. See the group helpers above.
+      // Owner: anything mutable (incl. resetting joinToken). Member: rename/recategorize/add guests,
+      // leave, or create the first join link. Invitee: join with an accepted invitation.
+      // Anyone with the link: join. See the group helpers above.
       allow update: if isAuthenticated() &&
         isValidGroupV2(request.resource.data, groupId) &&
         v2ImmutablesUnchanged() &&
         (isGroupOwnerUpdate() ||
           isGroupMemberEdit() ||
           isGroupMemberLeave() ||
-          isGroupInviteeJoin(groupId));
+          isGroupMemberLinkCreate() ||
+          isGroupInviteeJoin(groupId) ||
+          isGroupLinkJoin(groupId));
 
       // Creator only. Legacy v1 groups have no createdBy, so nobody can delete them (data is reset).
       allow delete: if isAuthenticated() &&
         resource.data.get('createdBy', null) == request.auth.uid;
+
+      // groups/{groupId}/joins/{uid}: who joined with which link. Written only in the batch that adds
+      // a non-member (get = before, getAfter = after); update covers rejoining after leaving.
+      // Members can read it.
+      match /joins/{uid} {
+        allow read: if isAuthenticated() &&
+          request.auth.uid in get(groupPath(groupId)).data.memberIds;
+
+        allow create, update: if isAuthenticated() &&
+          request.auth.uid == uid &&
+          !(uid in get(groupPath(groupId)).data.memberIds) &&
+          request.resource.data.keys().hasOnly(['token', 'joinedAt']) &&
+          request.resource.data.joinedAt == request.time &&
+          isJoinToken(request.resource.data.get('token', null)) &&
+          request.resource.data.token == get(groupPath(groupId)).data.get('joinToken', '') &&
+          uid in getAfter(groupPath(groupId)).data.memberIds;
+      }
+    }
+
+    // -------------------------------------------------------------
+    // 2b. Group join links
+    // -------------------------------------------------------------
+    // groupLinks/{token}: the join preview. Knowing the token is the capability, so any signed-in
+    // user may get it; nobody may list. Created by a member in the batch that sets the group's
+    // joinToken to this token; deleted by the group owner when resetting the link.
+    match /groupLinks/{token} {
+      allow get: if isAuthenticated();
+
+      allow create: if isAuthenticated() &&
+        isJoinToken(token) &&
+        hasRequiredFields(request.resource.data, ['groupId', 'groupName', 'createdBy', 'createdAt', 'schemaVersion']) &&
+        hasOnlyAllowedFields(request.resource.data, ['groupId', 'groupName', 'createdBy', 'createdAt', 'schemaVersion']) &&
+        isId(request.resource.data.groupId) &&
+        isCreatedByCaller(request.resource.data) &&
+        isSchemaV2(request.resource.data) &&
+        request.auth.uid in getAfter(groupPath(request.resource.data.groupId)).data.memberIds &&
+        getAfter(groupPath(request.resource.data.groupId)).data.get('joinToken', '') == token &&
+        request.resource.data.groupName == getAfter(groupPath(request.resource.data.groupId)).data.name;
+
+      allow delete: if isAuthenticated() &&
+        get(groupPath(resource.data.groupId)).data.get('createdBy', null) == request.auth.uid;
     }
 
     // -------------------------------------------------------------

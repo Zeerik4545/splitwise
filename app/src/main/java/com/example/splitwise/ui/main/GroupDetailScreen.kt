@@ -142,6 +142,7 @@ fun GroupDetailScreen(
                         Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
                     }
                 },
+                actions = { GroupActionsMenu(group, isOwner = group.createdBy == currentUserId, openDialog = { memberDialog = it }) },
             )
         }
     ) { innerPadding ->

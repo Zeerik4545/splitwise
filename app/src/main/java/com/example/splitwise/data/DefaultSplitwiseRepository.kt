@@ -775,4 +775,46 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         require(invitation.status == InvitationStatus.PENDING) { "This invitation is no longer pending" }
         saveInvitation(invitation.copy(status = InvitationStatus.CANCELLED))
     }
+
+    // ---- Join links (mirrors docs/FIRESTORE_SCHEMA.md "Join links") ----
+
+    /** token -> groupId. A reset removes the old token, so its links stop working. */
+    private val joinLinks = mutableMapOf<String, String>()
+
+    override suspend fun joinLink(groupId: String): Result<String> =
+        getGroup(groupId)?.takeIf { _currentUser.value?.id in it.memberIds }?.joinToken?.let { Result.success(JoinLinks.url(it)) }
+            ?: online(OnlineOnly.GROUP) { JoinLinks.url(newJoinToken(requireMemberOf(groupId, me()))) }
+
+    override suspend fun resetJoinLink(groupId: String): Result<String> = online(OnlineOnly.GROUP) {
+        val group = requireMemberOf(groupId, me())
+        require(group.createdBy == me().id) { "Only the owner of ${group.name} can reset its link" }
+        JoinLinks.url(newJoinToken(group))
+    }
+
+    override suspend fun previewJoinLink(token: String): Result<JoinPreview> = online(OnlineOnly.GROUP) {
+        val group = linkedGroup(token)
+        JoinPreview(group.id, group.name, alreadyMember = me().id in group.memberIds)
+    }
+
+    override suspend fun joinByLink(token: String): Result<String> = online(OnlineOnly.GROUP) {
+        val user = me()
+        val group = linkedGroup(token)
+        if (user.id !in group.memberIds) {
+            require(group.memberIds.size < LedgerValidation.MAX_GROUP_MEMBERS) {
+                "Couldn't join. The group is full (${LedgerValidation.MAX_GROUP_MEMBERS} people)."
+            }
+            saveGroup(group.copy(memberIds = group.memberIds + user.id))
+        }
+        group.id
+    }
+
+    private fun newJoinToken(group: Group): String {
+        val token = UUID.randomUUID().toString().replace("-", "")
+        group.joinToken?.let(joinLinks::remove)
+        joinLinks[token] = group.id
+        saveGroup(group.copy(joinToken = token))
+        return token
+    }
+
+    private fun linkedGroup(token: String): Group = joinLinks[token]?.let(::getGroup) ?: throw InvalidJoinLinkException()
 }

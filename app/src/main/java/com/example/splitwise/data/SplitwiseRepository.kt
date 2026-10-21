@@ -157,6 +157,17 @@ interface LedgerRepository {
     /** Inviter only. */
     suspend fun cancelInvitation(invitationId: String): Result<Unit>
 
+    // ---- Join links (docs/FIRESTORE_SCHEMA.md "Join links"; build and parse URLs with [JoinLinks]) ----
+
+    /** The group's shareable join URL; creates its token (any member) when it has none yet. */
+    suspend fun joinLink(groupId: String): Result<String>
+    /** Owner only: a new token, so every earlier link stops working. Returns the new URL. */
+    suspend fun resetJoinLink(groupId: String): Result<String>
+    /** What [token] points to. Fails with [InvalidJoinLinkException] when it doesn't exist (malformed or reset). */
+    suspend fun previewJoinLink(token: String): Result<JoinPreview>
+    /** Joins the group behind [token] (a no-op when already a member). Returns the group id. Needs a connection. */
+    suspend fun joinByLink(token: String): Result<String>
+
     // ---- M7 ----
 
     /** Soft-deleted expenses the user can still read (kept for Activity history); never part of [expenses] or balances. */
@@ -181,6 +192,35 @@ interface LedgerRepository {
     fun getGroup(id: String): Group?
     fun getSharedExpensesWithFriend(friendId: String): List<Expense>
     fun getSharedSettlementsWithFriend(friendId: String): List<Settlement>
+}
+
+/** A join link's target, for the "Join <group>?" prompt. [groupName] is a snapshot from when the link was made. */
+data class JoinPreview(val groupId: String, val groupName: String, val alreadyMember: Boolean)
+
+/** The join link doesn't exist: it's malformed, or the group owner reset it. */
+class InvalidJoinLinkException : Exception("This link doesn't work anymore. Ask a group member for a new one.")
+
+/**
+ * Shareable group links on Firebase Hosting: `https://splitwise-9d8c08.web.app/join/<token>`. The
+ * web page sends people without the app to the Play Store; App Links open the app directly.
+ */
+object JoinLinks {
+    private val HOSTS = listOf("splitwise-9d8c08.web.app", "splitwise-9d8c08.firebaseapp.com")
+    private val TOKEN = Regex("[A-Za-z0-9]{20,64}")
+
+    fun url(token: String): String = "https://${HOSTS.first()}/join/$token"
+
+    /** Same shape the rules accept: a Firestore auto-ID (20 chars) or longer, letters and digits only. */
+    fun isToken(token: String): Boolean = TOKEN.matches(token)
+
+    /** The token in [link] (either host; trailing slash, query and fragment ignored), or null when it isn't a join link. */
+    fun tokenFrom(link: String?): String? {
+        val uri = runCatching { java.net.URI(link?.trim().orEmpty()) }.getOrNull() ?: return null
+        val path = uri.path.orEmpty()
+        if (!"https".equals(uri.scheme, ignoreCase = true) || HOSTS.none { it.equals(uri.host, ignoreCase = true) }) return null
+        if (!path.startsWith("/join/")) return null
+        return path.removePrefix("/join/").removeSuffix("/").takeIf(::isToken)
+    }
 }
 
 private val ALWAYS_ONLINE: StateFlow<Boolean> = MutableStateFlow(true)

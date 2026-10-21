@@ -252,3 +252,52 @@ Rules check the invariants with `get(/settlements/$(reversalOf))`.
 - **Create:** a plain payment or a valid reversal (above), `note` present.
 - **No update, no delete** for anyone: settlements are immutable. An idempotent retry of a create is therefore always a denied update; `DocumentReference.createOnce` reads the doc back and treats "it exists" as success.
 - Overpayment (amount ≤ what the payer owes the recipient in that group, or directly) is enforced in the domain layer (`SettlementPolicy.requireWithinDebt`) before any write; rules can't compute balances.
+
+---
+
+# Join links (still `schemaVersion: 2`)
+
+Decided 2026-10-21. A member shares a link; **anyone with the link can join** (like WhatsApp group links). The group owner can **reset** the link so earlier links stop working. Links are `https://splitwise-9d8c08.web.app/join/<token>` (also `splitwise-9d8c08.firebaseapp.com`) on Firebase Hosting: the app opens them as App Links; without the app the page offers the Play Store.
+
+**Token:** the `groupLinks` document ID. A Firestore auto-ID (20 chars, `SecureRandom`) or longer: `[A-Za-z0-9]{20,64}`. Knowing it is the capability, so it's never listable.
+
+## groups/{groupId}: new field
+
+| Field | Type | Notes |
+|---|---|---|
+| joinToken | string | Optional; the current link's token. Absent until a member creates the first link. Members can read it (they can read the group). |
+
+- **Any member** may set it when the group has none yet: only `joinToken` changes, and `groupLinks/{token}` is created in the same batch (`existsAfter`).
+- **Only the owner** may replace (reset) or remove it. Reset = one batch: new `joinToken`, create the new `groupLinks` doc, delete the old one.
+
+## groupLinks/{token}
+
+| Field | Type | Notes |
+|---|---|---|
+| groupId | string | the group |
+| groupName | string | snapshot for the join preview; must equal the group's name when created |
+| createdBy | string | == auth UID |
+| createdAt | timestamp | == `request.time` |
+| schemaVersion | int | 2 |
+
+Access:
+- **get:** any signed-in user. **list:** never.
+- **create:** a member of the group (`getAfter`), in the batch that sets the group's `joinToken` to this token (`getAfter(group).joinToken == token`).
+- **delete:** the group owner (on reset). No updates.
+
+## groups/{groupId}/joins/{uid}
+
+Who joined with which link: `{ token: string, joinedAt: timestamp (request.time) }`, nothing else.
+
+**Joining** (signed-in non-member) is one batch:
+1. update the group, adding **exactly their own UID** to `memberIds` and changing nothing else (list grows by exactly one, so no duplicate padding);
+2. set `joins/{uid}` with the token.
+
+Rules:
+- The group update requires a non-empty `joinToken` and `getAfter(joins/{uid}).token == resource.data.joinToken`. The usual group invariants still hold (`isValidGroupV2`: 50-member cap, owner stays a member).
+- The `joins` write (create, or update when rejoining after leaving) requires `uid == auth UID`, that the caller **wasn't** a member before the batch, `token == get(group).joinToken`, and `uid in getAfter(group).memberIds`. So an already-member can't "join", and an old (reset) token fails.
+- Members can read `joins`; no deletes.
+
+Removed members can rejoin with a link they still have, until the owner resets it.
+
+The app reads `groupLinks/{token}` from the server for the "Join <group>?" preview. Creating, resetting, previewing and joining need a connection; sharing an existing link works offline.

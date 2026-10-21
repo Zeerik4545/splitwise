@@ -280,14 +280,12 @@ class GroupsAndPeopleM4Test {
     setShell()
     openGroupsAndPeople()
     click("Lahore Visit 🇵🇰")
-    scrollTo(hasText("Add guest"))
+    composeTestRule.onNodeWithContentDescription("More options for Lahore Visit 🇵🇰").performClick()
     click("Add guest")
 
     composeTestRule.onNodeWithText("Add a guest to Lahore Visit 🇵🇰").assertExists()
     field("Guest name").performTextInput("Bilal")
-    // Two "Add guest" buttons now: the screen's and the dialog's confirm button (composed last).
-    val addButtons = composeTestRule.onAllNodes(hasText("Add guest") and hasClickAction())
-    addButtons[addButtons.fetchSemanticsNodes().lastIndex].performClick()
+    click("Add guest") // the dialog's confirm button; the menu has closed
 
     composeTestRule.waitUntil(5_000) { group("group_lahore").guests.any { it.name == "Bilal" } }
     composeTestRule.waitForIdle()
