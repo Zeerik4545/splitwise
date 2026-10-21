@@ -1,5 +1,29 @@
 package com.example.splitwise.ui.expense.composer
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.TextSelectionColors
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.text.style.TextOverflow
+import com.example.splitwise.theme.Ink
+import com.example.splitwise.theme.InkSoft
+import com.example.splitwise.theme.OwesOrangeOnDark
+import com.example.splitwise.ui.expense.PanelMuted
+import com.example.splitwise.ui.main.GlassSegmentedRow
+import com.kyant.backdrop.backdrops.emptyBackdrop
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -134,54 +158,7 @@ internal fun ComposerFormSections(
     val guestBadge = stringResource(R.string.badge_guest)
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // Context, marked with its line badge (or the person's avatar).
-        SectionLabel(stringResource(R.string.ecomp_context), top = 0.dp)
-        val contextName = people.contextName(form)
-        if (draft.editing) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ContextBadge(form, people)
-                Text(contextName.orEmpty(), style = MaterialTheme.typography.titleMedium)
-            }
-            Hint(stringResource(R.string.ecomp_context_fixed))
-        } else {
-            val contextError = if (errors.context) stringResource(R.string.ecomp_context_error) else null
-            PickerField(
-                value = contextName ?: stringResource(R.string.ecomp_context_choose),
-                actionDescription = stringResource(R.string.ecomp_context_choose),
-                onClick = { picking = Pick.CONTEXT },
-                modifier = Modifier.semantics { contextError?.let { error(it) } },
-                leading = if (form.hasContext) { { ContextBadge(form, people) } } else null,
-            )
-            FieldError(contextError)
-        }
-
-        // Amount: the hero, large tabular figures in the context's currency.
-        val amountError = errors.amount?.let { stringResource(it.messageRes()) }
-        TextField(
-            value = form.amountText,
-            onValueChange = { onChange(form.copy(amountText = it)) },
-            label = { Text(stringResource(R.string.ecomp_amount, form.currency)) },
-            prefix = {
-                Text(
-                    form.currency,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(end = 8.dp),
-                )
-            },
-            textStyle = MaterialTheme.typography.displaySmall.money(),
-            isError = amountError != null,
-            supportingText = amountError?.let { { SupportingText(it, null) } },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            singleLine = true,
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = Color.Transparent,
-                unfocusedContainerColor = Color.Transparent,
-                errorContainerColor = Color.Transparent,
-                disabledContainerColor = Color.Transparent,
-            ),
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).semantics { amountError?.let { error(it) } },
-        )
+        HeroPanel(draft, people, errors, onChange, onPickContext = { picking = Pick.CONTEXT })
         if (form.groupId == null && form.personId != null) {
             if (draft.editing) {
                 Hint(stringResource(R.string.ecomp_currency_fixed))
@@ -190,45 +167,30 @@ internal fun ComposerFormSections(
             }
         }
 
-        // Description
-        val titleError = if (errors.title) stringResource(R.string.ecomp_description_error) else null
-        OutlinedTextField(
-            value = form.title,
-            onValueChange = { if (it.length <= LedgerValidation.MAX_TITLE_LENGTH) onChange(form.copy(title = it)) },
-            label = { Text(stringResource(R.string.ecomp_description)) },
-            isError = titleError != null,
-            supportingText = {
-                SupportingText(titleError, stringResource(R.string.ecomp_char_count, form.title.length, LedgerValidation.MAX_TITLE_LENGTH))
-            },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().semantics { titleError?.let { error(it) } },
-        )
-
         // Paid by: one chip per person; a searchable picker for big groups.
         if (form.hasContext) {
             SectionLabel(stringResource(R.string.ecomp_paid_by))
             val payerError = if (errors.payer) stringResource(R.string.ecomp_paid_by_choose) else null
             val candidates = people.candidates(form)
             if (candidates.size <= MAX_PAYER_CHIPS) {
-                FlowRow(
+                Row(
+                    Modifier
+                        .bleed(16.dp)
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp)
+                        .selectableGroup()
+                        .semantics { payerError?.let { error(it) } },
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.semantics { payerError?.let { error(it) } },
                 ) {
                     candidates.forEach { id ->
                         val name = people.name(id)
-                        val selected = form.payerId == id
-                        val label = stringResource(R.string.metro_exp_paid_by_option, name)
-                        FilterChip(
-                            selected = selected,
+                        val member = people.member(id)
+                        Capsule(
+                            label = name,
+                            selected = form.payerId == id,
+                            description = stringResource(R.string.metro_exp_paid_by_option, name),
+                            leading = { AvatarBadge(member?.initials ?: name.take(1), member?.avatarColorHex ?: id.hashCode().toLong(), size = 32.dp) },
                             onClick = { onChange(form.copy(payerId = id)) },
-                            label = { Text(name) },
-                            leadingIcon = if (selected) {
-                                { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
-                            } else {
-                                null
-                            },
-                            shape = MaterialTheme.shapes.small,
-                            modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = label },
                         )
                     }
                 }
@@ -247,12 +209,24 @@ internal fun ComposerFormSections(
 
         // Date
         SectionLabel(stringResource(R.string.ecomp_date))
-        PickerField(
-            value = Formatters.shortDate(form.dateMillis, locale),
-            actionDescription = stringResource(R.string.ecomp_date_choose),
-            onClick = { pickingDate = true },
-            leading = { Icon(Icons.Outlined.Event, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-        )
+        val yesterday = remember { Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }.timeInMillis }
+        val isToday = sameDay(form.dateMillis, System.currentTimeMillis())
+        val isYesterday = sameDay(form.dateMillis, yesterday)
+        Row(
+            Modifier.bleed(16.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Capsule(stringResource(R.string.activity_day_today), isToday, onClick = { onChange(form.copy(dateMillis = System.currentTimeMillis())) })
+            Capsule(stringResource(R.string.activity_day_yesterday), isYesterday, onClick = { onChange(form.copy(dateMillis = yesterday)) })
+            val other = !isToday && !isYesterday
+            Capsule(
+                label = if (other) Formatters.shortDate(form.dateMillis, locale) else stringResource(R.string.ecomp_date_choose),
+                selected = other,
+                description = stringResource(R.string.ecomp_date_choose),
+                leading = { Icon(Icons.Outlined.Event, contentDescription = null, modifier = Modifier.padding(start = 8.dp).size(20.dp)) },
+                onClick = { pickingDate = true },
+            )
+        }
 
         // Category
         SectionLabel(stringResource(R.string.ecomp_category))
@@ -358,21 +332,22 @@ private fun SplitSection(
         SplitMethodKind.PERCENTAGE to R.string.ecomp_method_percent,
         SplitMethodKind.SHARES to R.string.ecomp_method_shares,
     )
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        methods.forEachIndexed { index, (kind, label) ->
-            SegmentedButton(
-                selected = form.method == kind,
-                onClick = { onMethod(kind) },
-                shape = SegmentedButtonDefaults.itemShape(index, methods.size),
-                // No check mark: the filled segment already says which, and four labels need the width.
-                icon = {},
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) { Text(stringResource(label)) }
-        }
-    }
+    // The app's glass segmented control; nothing floats behind it here, so it's glass without a backdrop.
+    GlassSegmentedRow(
+        backdrop = emptyBackdrop(),
+        options = methods.map { stringResource(it.second) },
+        selected = methods.indexOfFirst { it.first == form.method }.coerceAtLeast(0),
+        onSelect = { onMethod(methods[it].first) },
+    )
 
     SectionLabel(stringResource(R.string.ecomp_split_between))
-    Column {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+    ) {
         people.candidates(form).forEachIndexed { index, id ->
             if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             val included = id in form.participantIds
@@ -496,6 +471,180 @@ internal fun utcDateAsLocal(utcMillis: Long, keepTimeOf: Long): Long {
         set(utc.get(Calendar.YEAR), utc.get(Calendar.MONTH), utc.get(Calendar.DAY_OF_MONTH))
     }.timeInMillis
     return minOf(result, System.currentTimeMillis())
+}
+
+/**
+ * The signage panel: what the expense belongs to (a glass capsule), its amount as the screen's headline figure, and
+ * what it was for. Ink like the balance panels (InkSoft in dark theme), white text, muted captions.
+ */
+@Composable
+private fun HeroPanel(draft: ComposerDraft, people: ComposerPeople, errors: FormErrors, onChange: (ExpenseForm) -> Unit, onPickContext: () -> Unit) {
+    val form = draft.form
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(if (dark) InkSoft else Ink)
+            .padding(horizontal = 8.dp, vertical = 16.dp),
+    ) {
+        Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val contextName = people.contextName(form)
+            if (draft.editing) {
+                ContextCapsule(form, people, contextName.orEmpty(), onClick = null)
+                PanelText(stringResource(R.string.ecomp_context_fixed), PanelMuted)
+            } else {
+                val contextError = if (errors.context) stringResource(R.string.ecomp_context_error) else null
+                val choose = stringResource(R.string.ecomp_context_choose)
+                ContextCapsule(
+                    form, people, contextName ?: choose,
+                    onClick = onPickContext,
+                    actionDescription = choose,
+                    modifier = Modifier.semantics { contextError?.let { error(it) } },
+                )
+                contextError?.let { PanelText(it, OwesOrangeOnDark, announce = true) }
+            }
+        }
+
+        val amountError = errors.amount?.let { stringResource(it.messageRes()) }
+        TextField(
+            value = form.amountText,
+            onValueChange = { onChange(form.copy(amountText = it)) },
+            label = { Text(stringResource(R.string.ecomp_amount, form.currency)) },
+            prefix = { Text(form.currency, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(end = 8.dp)) },
+            textStyle = MaterialTheme.typography.displayMedium.money(),
+            isError = amountError != null,
+            supportingText = amountError?.let { { SupportingText(it, null) } },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            singleLine = true,
+            colors = panelFieldColors(),
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp).semantics { amountError?.let { error(it) } },
+        )
+        HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = Color.White.copy(alpha = 0.12f))
+        val titleError = if (errors.title) stringResource(R.string.ecomp_description_error) else null
+        TextField(
+            value = form.title,
+            onValueChange = { if (it.length <= LedgerValidation.MAX_TITLE_LENGTH) onChange(form.copy(title = it)) },
+            label = { Text(stringResource(R.string.ecomp_description)) },
+            isError = titleError != null,
+            supportingText = {
+                SupportingText(titleError, stringResource(R.string.ecomp_char_count, form.title.length, LedgerValidation.MAX_TITLE_LENGTH))
+            },
+            textStyle = MaterialTheme.typography.titleMedium,
+            singleLine = true,
+            colors = panelFieldColors(),
+            modifier = Modifier.fillMaxWidth().semantics { titleError?.let { error(it) } },
+        )
+    }
+}
+
+/** Light text on the ink panel: white, muted captions, the dark-theme error tone (all >= 4.5:1 on Ink and InkSoft). */
+@Composable
+private fun panelFieldColors() = TextFieldDefaults.colors(
+    focusedTextColor = Color.White, unfocusedTextColor = Color.White, errorTextColor = Color.White,
+    focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+    errorContainerColor = Color.Transparent, disabledContainerColor = Color.Transparent,
+    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, errorIndicatorColor = Color.Transparent,
+    focusedLabelColor = PanelMuted, unfocusedLabelColor = PanelMuted, errorLabelColor = OwesOrangeOnDark,
+    focusedPrefixColor = PanelMuted, unfocusedPrefixColor = PanelMuted, errorPrefixColor = PanelMuted,
+    focusedSupportingTextColor = PanelMuted, unfocusedSupportingTextColor = PanelMuted, errorSupportingTextColor = OwesOrangeOnDark,
+    cursorColor = PanelAccent, errorCursorColor = OwesOrangeOnDark,
+    selectionColors = TextSelectionColors(handleColor = PanelAccent, backgroundColor = PanelAccent.copy(alpha = 0.4f)),
+)
+
+/** The orange line as it reads on ink: cursor and selection on the panel. */
+private val PanelAccent = Color(0xFFFF9A5C)
+
+/** The group or person on a glass capsule over the ink: its badge, its name, and a chevron when it can change. */
+@Composable
+private fun ContextCapsule(
+    form: ExpenseForm,
+    people: ComposerPeople,
+    label: String,
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    actionDescription: String? = null,
+) {
+    Row(
+        modifier
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.10f))
+            .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .heightIn(min = 48.dp)
+            .padding(start = if (form.hasContext) 8.dp else 16.dp, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (form.hasContext) ContextBadge(form, people, size = 28)
+        Text(
+            label,
+            style = MaterialTheme.typography.titleSmall,
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (onClick != null) {
+            // No description when it would only repeat the label.
+            Icon(Icons.Default.ArrowDropDown, contentDescription = actionDescription.takeIf { it != label }, tint = PanelMuted)
+        }
+    }
+}
+
+@Composable
+private fun PanelText(text: String, color: Color, announce: Boolean = false) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = color,
+        modifier = Modifier.padding(horizontal = 8.dp).then(if (announce) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier),
+    )
+}
+
+/**
+ * A choice capsule (payer, date): 48dp, filled in the primary container when chosen, outlined when not. One of a
+ * selectable group; [description] replaces the label for TalkBack when the label alone is ambiguous.
+ */
+@Composable
+private fun Capsule(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    description: String? = null,
+    leading: (@Composable () -> Unit)? = null,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .heightIn(min = 48.dp)
+            .clip(CircleShape)
+            .background(if (selected) scheme.primaryContainer else scheme.surface)
+            .border(1.dp, if (selected) scheme.primaryContainer else scheme.outlineVariant, CircleShape)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
+            .padding(start = if (leading != null) 6.dp else 18.dp, end = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        CompositionLocalProvider(LocalContentColor provides if (selected) scheme.onPrimaryContainer else scheme.onSurface) {
+            leading?.invoke()
+            Text(label, style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+/** Lets a horizontally scrolling row run to the screen edges, past the form's [by] side padding. */
+private fun Modifier.bleed(by: Dp) = layout { measurable, constraints ->
+    val extra = (by * 2).roundToPx()
+    val placeable = measurable.measure(constraints.copy(minWidth = constraints.minWidth + extra, maxWidth = constraints.maxWidth + extra))
+    layout(placeable.width - extra, placeable.height) { placeable.place(-by.roundToPx(), 0) }
+}
+
+private fun sameDay(a: Long, b: Long): Boolean {
+    val ca = Calendar.getInstance().apply { timeInMillis = a }
+    val cb = Calendar.getInstance().apply { timeInMillis = b }
+    return ca.get(Calendar.YEAR) == cb.get(Calendar.YEAR) && ca.get(Calendar.DAY_OF_YEAR) == cb.get(Calendar.DAY_OF_YEAR)
 }
 
 /** Section header in Overview's SectionHeader style: titleMedium, a heading, more space above than below. */

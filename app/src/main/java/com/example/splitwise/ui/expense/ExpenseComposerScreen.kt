@@ -1,5 +1,21 @@
 package com.example.splitwise.ui.expense
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import com.example.splitwise.ui.main.GlassButton
+import com.example.splitwise.ui.main.liquidGlass
+import com.example.splitwise.ui.main.rememberGlassBackdrop
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.example.splitwise.ui.main.GlassIconButton
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -229,69 +245,74 @@ private fun ComposerContent(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = ::close, enabled = !saving) {
-                        if (draft.reviewing) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.ecomp_back_to_form))
-                        } else {
-                            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.ecomp_cancel))
-                        }
-                    }
+                    GlassIconButton(
+                        onClick = ::close,
+                        icon = if (draft.reviewing) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.Close,
+                        contentDescription = stringResource(if (draft.reviewing) R.string.ecomp_back_to_form else R.string.ecomp_cancel),
+                        enabled = !saving,
+                    )
                 },
             )
         },
-        bottomBar = {
-            // Flat footer: a hairline, the running allocation, one full-width primary action.
-            Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.imePadding()) {
-                Column {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (!draft.reviewing) AllocationFooter(allocation, locale)
-                        val buttonModifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        if (draft.reviewing) {
-                            val unchanged = draft.editing && reviewExpense != null &&
-                                draft.before(locale)?.let { !editDiff(it, reviewExpense).hasChanges } == true
-                            Button(onClick = ::save, enabled = !saving && !unchanged, shape = MaterialTheme.shapes.small, modifier = buttonModifier) {
-                                if (saving) {
-                                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(stringResource(R.string.ecomp_saving))
-                                } else {
-                                    Text(stringResource(if (draft.editing) R.string.ecomp_save_changes else R.string.ecomp_save))
-                                }
-                            }
+        // No inset padding from the Scaffold: the form runs to the bottom edge under the floating dock.
+        contentWindowInsets = WindowInsets(0),
+    ) { padding ->
+        val backdrop = rememberGlassBackdrop()
+        val density = LocalDensity.current
+        var dockHeight by remember { mutableStateOf(0.dp) }
+        Box(Modifier.fillMaxSize()) {
+            // Scrolls under the glass top bar and the floating dock; its last field still clears the dock.
+            val content = Modifier
+                .fillMaxSize()
+                .hazeSource(topBarHaze)
+                .layerBackdrop(backdrop)
+                .verticalScroll(scroll)
+                .padding(top = padding.calculateTopPadding(), bottom = dockHeight)
+                .padding(16.dp)
+            if (reviewExpense != null) {
+                ComposerReview(draft, reviewExpense, people, locale, onReason = { draft = draft.copy(reason = it) }, modifier = content)
+            } else {
+                ComposerFormSections(
+                    draft = draft,
+                    people = people,
+                    allocation = allocation,
+                    locale = locale,
+                    onChange = ::edit,
+                    onMethod = { method ->
+                        if (draft.form.switchNeedsConfirm(method)) pendingMethod = method else edit(draft.form.withMethod(method))
+                    },
+                    modifier = content,
+                )
+            }
+
+            // Floating dock: how much is still to split, on a glass pill, and the primary action as orange glass.
+            Column(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .onSizeChanged { dockHeight = with(density) { it.height.toDp() } }
+                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (!draft.reviewing) AllocationPill(allocation, locale, backdrop)
+                if (draft.reviewing) {
+                    val unchanged = draft.editing && reviewExpense != null &&
+                        draft.before(locale)?.let { !editDiff(it, reviewExpense).hasChanges } == true
+                    GlassButton(onClick = ::save, backdrop = backdrop, enabled = !saving && !unchanged) {
+                        if (saving) {
+                            CircularProgressIndicator(Modifier.size(18.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.ecomp_saving))
                         } else {
-                            Button(onClick = ::review, shape = MaterialTheme.shapes.small, modifier = buttonModifier) {
-                                Text(stringResource(R.string.ecomp_review))
-                            }
+                            Text(stringResource(if (draft.editing) R.string.ecomp_save_changes else R.string.ecomp_save))
                         }
                     }
+                } else {
+                    GlassButton(onClick = ::review, backdrop = backdrop) { Text(stringResource(R.string.ecomp_review)) }
                 }
             }
-        },
-    ) { padding ->
-        // Scrolls under the glass top bar; stops at the pinned action footer.
-        val content = Modifier
-            .fillMaxSize()
-            .padding(bottom = padding.calculateBottomPadding())
-            .consumeWindowInsets(padding)
-            .hazeSource(topBarHaze)
-            .verticalScroll(scroll)
-            .padding(top = padding.calculateTopPadding())
-            .padding(16.dp)
-        if (reviewExpense != null) {
-            ComposerReview(draft, reviewExpense, people, locale, onReason = { draft = draft.copy(reason = it) }, modifier = content)
-        } else {
-            ComposerFormSections(
-                draft = draft,
-                people = people,
-                allocation = allocation,
-                locale = locale,
-                onChange = ::edit,
-                onMethod = { method ->
-                    if (draft.form.switchNeedsConfirm(method)) pendingMethod = method else edit(draft.form.withMethod(method))
-                },
-                modifier = content,
-            )
         }
     }
 
@@ -330,10 +351,17 @@ private fun ComposerContent(
 
 /** "Allocated X of Y" and what's left; a polite live region so TalkBack hears the remainder change. */
 @Composable
-private fun AllocationFooter(allocation: Allocation, locale: Locale) {
+private fun AllocationPill(allocation: Allocation, locale: Locale, backdrop: Backdrop) {
     val money = { m: Money -> Formatters.money(m, locale) }
     val percent = { bp: Int -> NumberFormat.getNumberInstance(locale).format(BigDecimal.valueOf(bp.toLong(), 2).stripTrailingZeros()) }
-    Column(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+    // Denser glass than the bars (0.9): the status can be error red, which needs 4.5:1 over whatever scrolls by.
+    Column(
+        Modifier
+            .liquidGlass(backdrop, RoundedCornerShape(24.dp), surfaceAlpha = 0.9f)
+            .padding(horizontal = 20.dp, vertical = 10.dp)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         if (allocation.total != null && allocation.allocated != null) {
             Text(
                 stringResource(R.string.ecomp_allocated, money(allocation.allocated), money(allocation.total)),

@@ -1,5 +1,6 @@
 package com.example.splitwise.ui.settlement
 
+import com.example.splitwise.ui.main.GlassIconButton
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -161,13 +162,12 @@ fun RecordPaymentScreen(
                 scrolled = scroll.canScrollBackward,
                 title = { Text(stringResource(if (draft.reviewing) R.string.pay_title_review else R.string.pay_title), Modifier.semantics { heading() }) },
                 navigationIcon = {
-                    IconButton(onClick = ::close, enabled = !saving) {
-                        if (draft.reviewing) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.pay_back_to_form))
-                        } else {
-                            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.pay_cancel))
-                        }
-                    }
+                    GlassIconButton(
+                        onClick = ::close,
+                        icon = if (draft.reviewing) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.Close,
+                        contentDescription = stringResource(if (draft.reviewing) R.string.pay_back_to_form else R.string.pay_cancel),
+                        enabled = !saving,
+                    )
                 },
             )
         },

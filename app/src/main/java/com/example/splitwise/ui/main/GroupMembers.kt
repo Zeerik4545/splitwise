@@ -102,10 +102,8 @@ sealed interface MemberDialog {
 fun GroupActionsMenu(group: Group, isOwner: Boolean, openDialog: (MemberDialog) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { open = true }) {
-            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.group_more_options, group.name))
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        GlassIconButton(onClick = { open = true }, icon = Icons.Default.MoreVert, contentDescription = stringResource(R.string.group_more_options, group.name))
+        GlassMenu(expanded = open, onDismissRequest = { open = false }) {
             listOfNotNull(
                 Triple(R.string.join_share_link, Icons.Outlined.Share, MemberDialog.ShareLink),
                 Triple(R.string.group_add_guest, Icons.Outlined.PersonAdd, MemberDialog.AddGuest),

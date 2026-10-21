@@ -1,5 +1,6 @@
 package com.example.splitwise.ui.settlement
 
+import com.example.splitwise.ui.main.GlassIconButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -84,9 +85,7 @@ fun SettlementDetailScreen(
                 scrolled = scroll.canScrollBackward,
                 title = { Text(stringResource(R.string.sdetail_title), Modifier.semantics { heading() }) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.sdetail_back))
-                    }
+                    GlassIconButton(onClick = onBack, icon = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.sdetail_back))
                 },
             )
         },

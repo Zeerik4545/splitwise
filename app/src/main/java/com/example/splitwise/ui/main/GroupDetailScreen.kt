@@ -138,9 +138,7 @@ fun GroupDetailScreen(
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
-                    }
+                    GlassIconButton(onClick = onBack, icon = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
                 },
                 actions = { GroupActionsMenu(group, isOwner = group.createdBy == currentUserId, openDialog = { memberDialog = it }) },
             )

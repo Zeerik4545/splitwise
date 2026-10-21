@@ -79,7 +79,7 @@ private val LightColorScheme = lightColorScheme(
 
 /** Signage corners: badges 10dp, panels 16dp; nothing pill-soft except Material's own buttons and FAB. */
 val MetroShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
+    extraSmall = RoundedCornerShape(16.dp), // text fields, menus, snackbars: matched to the glass and the panels
     small = RoundedCornerShape(10.dp),
     medium = RoundedCornerShape(12.dp),
     large = RoundedCornerShape(16.dp),

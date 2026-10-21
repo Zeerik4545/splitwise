@@ -236,9 +236,7 @@ fun GroupComposerScreen(
                 scrolled = scroll.canScrollBackward,
                 title = { Text(stringResource(R.string.composer_title), Modifier.semantics { heading() }) },
                 navigationIcon = {
-                    IconButton(onClick = onCancel, enabled = !isSubmitting) {
-                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.composer_cancel))
-                    }
+                    GlassIconButton(onClick = onCancel, icon = Icons.Default.Close, contentDescription = stringResource(R.string.composer_cancel), enabled = !isSubmitting)
                 },
             )
         },

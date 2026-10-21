@@ -1,5 +1,6 @@
 package com.example.splitwise.ui.account
 
+import com.example.splitwise.ui.main.GlassIconButton
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -89,9 +90,7 @@ private fun SubScreen(@StringRes title: Int, onBack: () -> Unit, content: @Compo
                 scrolled = scroll.canScrollBackward,
                 title = { Text(stringResource(title), Modifier.semantics { heading() }) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.acct_back))
-                    }
+                    GlassIconButton(onClick = onBack, icon = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.acct_back))
                 },
             )
         },

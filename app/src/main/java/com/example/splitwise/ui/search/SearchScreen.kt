@@ -1,5 +1,6 @@
 package com.example.splitwise.ui.search
 
+import com.example.splitwise.ui.main.GlassIconButton
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -77,9 +78,7 @@ fun SearchScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.search_title), Modifier.semantics { heading() }) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.search_back))
-                    }
+                    GlassIconButton(onClick = onBack, icon = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.search_back))
                 },
             )
         },

@@ -3,14 +3,17 @@ package com.example.splitwise.ui.main
 import android.os.Build
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -25,12 +28,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,6 +47,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -54,6 +62,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -64,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import com.example.splitwise.R
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.backdrops.emptyBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
@@ -133,22 +143,23 @@ internal fun rememberGlassBackdrop(): LayerBackdrop {
  *
  * Neutral glass (no [tint]) carries onSurface text and icons: its surface (light 0.6, dark 0.7) keeps that >= 4.5:1
  * even over solid ink (light) or white (dark). A [tint] makes prominent glass for the primary action; at 0.75 its
- * on-colour icon keeps >= 3:1 over any backdrop.
+ * on-colour icon keeps >= 3:1 over any backdrop. [surfaceAlpha] overrides either default when the content needs more.
  */
 @Composable
 internal fun Modifier.liquidGlass(
     backdrop: Backdrop,
     shape: Shape,
     tint: Color? = null,
+    surfaceAlpha: Float? = null,
     pressScale: () -> Float = { 1f },
 ): Modifier {
     val scheme = MaterialTheme.colorScheme
     val dark = scheme.surface.luminance() < 0.5f
     val opaque = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
     val surface = when {
-        tint != null -> tint.copy(alpha = if (opaque) 1f else 0.75f)
-        dark -> scheme.surfaceContainerHigh.copy(alpha = if (opaque) 1f else 0.7f)
-        else -> scheme.surface.copy(alpha = if (opaque) 1f else 0.6f)
+        tint != null -> tint.copy(alpha = if (opaque) 1f else surfaceAlpha ?: 0.75f)
+        dark -> scheme.surfaceContainerHigh.copy(alpha = if (opaque) 1f else surfaceAlpha ?: 0.7f)
+        else -> scheme.surface.copy(alpha = if (opaque) 1f else surfaceAlpha ?: 0.6f)
     }
     val glass = drawBackdrop(
         backdrop = backdrop,
@@ -328,6 +339,100 @@ internal fun GlassFab(backdrop: Backdrop, label: String, onClick: () -> Unit, mo
     ) {
         Icon(Icons.Default.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
     }
+}
+
+/**
+ * A screen's primary action as prominent (orange-tinted) Liquid Glass: a 56dp capsule floating over the scrolling
+ * content. Its label needs 4.5:1, so the tint is nearly opaque (light 0.96, dark 0.75) and the glass shows at the rim
+ * and in the press. Disabled, it's neutral glass with a dimmed label.
+ */
+@Composable
+internal fun GlassButton(
+    onClick: () -> Unit,
+    backdrop: Backdrop,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.96f else 1f, label = "glassButtonPress")
+    val scheme = MaterialTheme.colorScheme
+    val dark = scheme.surface.luminance() < 0.5f
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .liquidGlass(
+                backdrop,
+                CircleShape,
+                tint = if (enabled) scheme.primary else null,
+                surfaceAlpha = if (!enabled) 0.9f else if (dark) 0.75f else 0.96f,
+                pressScale = { scale },
+            )
+            .clip(CircleShape)
+            .clickable(enabled = enabled, interactionSource = interaction, indication = ripple(), role = Role.Button, onClick = onClick)
+            .padding(horizontal = 24.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CompositionLocalProvider(LocalContentColor provides if (enabled) scheme.onPrimary else scheme.onSurface.copy(alpha = 0.38f)) {
+            ProvideTextStyle(MaterialTheme.typography.titleSmall, content = { content() })
+        }
+    }
+}
+
+/**
+ * Round glass button for top bars (close, back, more), like Liquid Glass toolbar buttons: a 40dp lens with a rim
+ * and soft shadow in a 48dp target, dipping when pressed. No backdrop to bend up there, so it samples nothing.
+ */
+@Composable
+internal fun GlassIconButton(
+    onClick: () -> Unit,
+    icon: ImageVector,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.88f else 1f, label = "glassButtonPress")
+    Box(modifier.size(48.dp), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier
+                .size(40.dp)
+                .liquidGlass(emptyBackdrop(), CircleShape, pressScale = { scale })
+                .clip(CircleShape)
+                .clickable(enabled = enabled, interactionSource = interaction, indication = ripple(), role = Role.Button, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                icon,
+                contentDescription = contentDescription,
+                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.38f),
+                modifier = Modifier.size(22.dp),
+            )
+        }
+    }
+}
+
+/**
+ * Dropdown for a [GlassIconButton]: a rounded panel with the glass rim and a deep soft shadow. Popups live in their own
+ * window, so there's nothing to blur; the panel stays opaque enough for its text.
+ */
+@Composable
+internal fun GlassMenu(expanded: Boolean, onDismissRequest: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        shape = RoundedCornerShape(20.dp),
+        containerColor = if (scheme.surface.luminance() < 0.5f) scheme.surfaceContainerHigh else scheme.surface,
+        tonalElevation = 0.dp,
+        shadowElevation = 16.dp,
+        border = BorderStroke(1.dp, glassRim()),
+        content = content,
+    )
 }
 
 /**

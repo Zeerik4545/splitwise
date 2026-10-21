@@ -1,5 +1,7 @@
 package com.example.splitwise.ui.expense
 
+import com.example.splitwise.ui.main.GlassIconButton
+import com.example.splitwise.ui.main.GlassMenu
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -115,22 +117,19 @@ fun ExpenseDetailScreen(
                 scrolled = scroll.canScrollBackward,
                 title = { Text(expense?.title ?: stringResource(R.string.expense_detail_title), maxLines = 1) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.expense_detail_back))
-                    }
+                    GlassIconButton(onClick = onBack, icon = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.expense_detail_back))
                 },
                 actions = {
                     if (live != null && canModify) {
                         val editLabel = stringResource(R.string.expense_detail_edit_label, live.title)
                         val deleteLabel = stringResource(R.string.expense_detail_delete_label, live.title)
                         Box {
-                            IconButton(onClick = { menuOpen = true }) {
-                                Icon(
-                                    Icons.Default.MoreVert,
-                                    contentDescription = stringResource(R.string.expense_detail_more_options, live.title),
-                                )
-                            }
-                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            GlassIconButton(
+                                onClick = { menuOpen = true },
+                                icon = Icons.Default.MoreVert,
+                                contentDescription = stringResource(R.string.expense_detail_more_options, live.title),
+                            )
+                            GlassMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.expense_detail_edit)) },
                                     onClick = { menuOpen = false; onEdit() },

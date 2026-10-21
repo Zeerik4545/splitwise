@@ -1,5 +1,6 @@
 package com.example.splitwise.ui.contacts
 
+import com.example.splitwise.ui.main.GlassIconButton
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -145,7 +146,7 @@ fun ContactPickerDialog(
                     TopAppBar(
                         title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }) },
                         navigationIcon = {
-                            IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, contentDescription = stringResource(R.string.contacts_close)) }
+                            GlassIconButton(onClick = onDismiss, icon = Icons.Default.Close, contentDescription = stringResource(R.string.contacts_close))
                         },
                         actions = {
                             if (access == Access.Granted && !single) {
