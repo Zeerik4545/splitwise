@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Metro Line redesign: expense composer and detail (ui/expense/**) -->
+    <string name="metro_exp_total">Total</string>
+    <string name="metro_exp_how_it_splits">How this splits</string>
+    <!-- %1$s a small amount, e.g. "$0.01"; %2$s one or more names -->
+    <string name="metro_exp_rounding">%1$s left over from rounding goes to %2$s</string>
+    <!-- TalkBack label for a payer chip; %1$s is a name or "You" -->
+    <string name="metro_exp_paid_by_option">Paid by %1$s</string>
+</resources>

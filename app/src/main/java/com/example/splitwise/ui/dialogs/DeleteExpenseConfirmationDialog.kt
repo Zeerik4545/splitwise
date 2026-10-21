@@ -1,7 +1,6 @@
 package com.example.splitwise.ui.dialogs
 
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,13 +29,11 @@ fun DeleteExpenseConfirmationDialog(
         title = { Text(stringResource(R.string.expense_delete_title, expense.title, Formatters.money(expense.total))) },
         text = { Text(pluralStringResource(R.plurals.expense_delete_impact, people, people)) },
         confirmButton = {
-            Button(
+            // Standard Material dialog actions: text buttons, the destructive one in the error colour.
+            TextButton(
                 onClick = onConfirm,
                 enabled = !isDeleting,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError,
-                ),
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
             ) {
                 Text(stringResource(if (isDeleting) R.string.expense_delete_deleting else R.string.expense_delete_confirm))
             }
