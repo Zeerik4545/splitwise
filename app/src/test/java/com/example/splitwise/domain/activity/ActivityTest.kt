@@ -3,6 +3,8 @@ package com.example.splitwise.domain.activity
 import com.example.splitwise.data.DefaultSplitwiseRepository
 import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.Group
+import com.example.splitwise.data.model.GroupEvent
+import com.example.splitwise.data.model.GroupEventType
 import com.example.splitwise.data.model.Guest
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.model.Settlement
@@ -96,6 +98,67 @@ class ActivityTest {
         val s = Settlement("s", null, "me", "sarah", usd(1), createdBy = "me")
         val reversed = buildActivityEvents(emptyList(), emptyList(), listOf(s), people, emptyList(), reversedSettlementIds = setOf("s")).single()
         assertEquals(ActivityStatus.REVERSED, reversed.status)
+    }
+
+    // ---- group activity ----
+
+    private fun groupEvent(
+        id: String, type: GroupEventType, at: Long, actor: String = "me", actorName: String = "Alex",
+        subjectId: String? = null, subjectName: String? = null, details: Map<String, String> = emptyMap(), groupId: String = "g1",
+    ) = GroupEvent(id, groupId, type, actor, actorName, subjectId, subjectName, details, at)
+
+    @Test
+    fun build_mergesGroupEventsByTime_asMembersEventsWithoutMoney() {
+        val list = buildActivityEvents(
+            listOf(expense("dinner", timestamp = 3_000)), emptyList(), emptyList(), people, listOf(tokyo),
+            groupEvents = listOf(
+                groupEvent("joined", GroupEventType.MEMBER_JOINED, 4_000, actor = "sarah", actorName = "Sarah", subjectId = "sarah"),
+                groupEvent("g1", GroupEventType.GROUP_CREATED, 1_000),
+            ),
+        )
+        assertEquals(listOf("joined", "dinner", "g1"), list.map { it.id })
+        val joined = list[0] as ActivityEvent.GroupChanged
+        assertEquals(ActivityType.MEMBERS, joined.type)
+        assertEquals(null, joined.info.amount)
+        assertEquals("Sarah Chen", joined.info.actorName) // the current name wins over the snapshot
+        assertEquals("Tokyo Trip", joined.info.groupName)
+        assertEquals(listOf("joined", "g1"), list.filtered(ActivityFilter(types = setOf(ActivityType.MEMBERS)), "").map { it.id })
+        assertEquals(listOf("dinner"), list.filtered(ActivityFilter(currency = "USD"), "").map { it.id })
+    }
+
+    @Test
+    fun build_groupEvents_fallBackToSnapshotNames_andRenamesAreSearchable() {
+        val list = buildActivityEvents(
+            emptyList(), emptyList(), emptyList(), people, listOf(tokyo),
+            groupEvents = listOf(
+                groupEvent("removed", GroupEventType.MEMBER_REMOVED, 2_000, subjectId = "ali", subjectName = "Ali"),
+                groupEvent(
+                    "renamed", GroupEventType.GROUP_UPDATED, 3_000,
+                    details = mapOf(GroupEvent.OLD_NAME to "Team Office", GroupEvent.NEW_NAME to "Tokyo Trip"),
+                ),
+            ),
+        )
+        assertEquals("Ali", list.single { it.id == "removed" }.info.participantNames["ali"]) // no longer a member: snapshot
+        assertEquals(listOf("removed"), list.filtered(ActivityFilter(personId = "ali"), "").map { it.id })
+        assertEquals(listOf("removed"), list.filtered(ActivityFilter(), "ali").map { it.id })
+        assertEquals(listOf("renamed"), list.filtered(ActivityFilter(), "team office").map { it.id })
+    }
+
+    @Test
+    fun build_synthesizesGroupCreated_onlyForGroupsWithoutOne() {
+        val old = tokyo.copy(createdBy = "sarah", createdAt = 500)
+        val logged = lahore.copy(createdBy = "me", createdAt = 600)
+        val unstamped = Group("g3", "New", memberIds = listOf("me"), createdBy = "me") // server time not back yet
+        val list = buildActivityEvents(
+            emptyList(), emptyList(), emptyList(), people, listOf(old, logged, unstamped),
+            groupEvents = listOf(groupEvent("g2", GroupEventType.GROUP_CREATED, 700, groupId = "g2")),
+        )
+        assertEquals(listOf("g2", "g1"), list.map { it.id })
+        val synthesized = (list[1] as ActivityEvent.GroupChanged).event
+        assertEquals(GroupEventType.GROUP_CREATED, synthesized.type)
+        assertEquals("g1", synthesized.groupId)
+        assertEquals("sarah" to 500L, synthesized.actorId to synthesized.createdAt)
+        assertEquals("Sarah Chen", list[1].info.actorName)
     }
 
     // ---- filters and search ----

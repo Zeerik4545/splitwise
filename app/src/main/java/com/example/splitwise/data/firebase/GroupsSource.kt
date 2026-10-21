@@ -1,12 +1,17 @@
 package com.example.splitwise.data.firebase
 
 import com.example.splitwise.data.firebase.dto.GroupDto
+import com.example.splitwise.data.firebase.dto.GroupEventDto
 import com.example.splitwise.data.firebase.dto.InvitationDto
+import com.example.splitwise.data.firebase.dto.logGroupEvent
 import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.Group
 import com.example.splitwise.data.model.GroupCategory
+import com.example.splitwise.data.model.GroupEvent
+import com.example.splitwise.data.model.GroupEventType
 import com.example.splitwise.data.model.Guest
 import com.example.splitwise.data.model.Settlement
+import com.example.splitwise.data.model.groupEvent
 import com.example.splitwise.data.newId
 import com.example.splitwise.data.prepareGroup
 import com.example.splitwise.data.sync.PendingWrites
@@ -15,12 +20,16 @@ import com.example.splitwise.domain.ledger.LedgerValidation
 import com.example.splitwise.domain.ledger.MembershipPolicy
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.tasks.await
 
-/** Groups the signed-in user is a member of, plus group and membership writes. */
+/**
+ * Groups the signed-in user is a member of and each one's activity log, plus group and membership
+ * writes. Every write also logs its [GroupEvent] in the same batch.
+ */
 internal class GroupsSource(private val firestore: FirebaseFirestore, private val writes: PendingWrites) {
 
     private val _groups = MutableStateFlow<List<Group>>(emptyList())
@@ -50,9 +59,24 @@ internal class GroupsSource(private val firestore: FirebaseFirestore, private va
         onChanged()
     }
 
+    private val eventResults = MergedResults(GroupEvent::id, compareByDescending { it.createdAt })
+    /** The activity logs of the user's (confirmed) groups, newest first. */
+    val events: StateFlow<List<GroupEvent>> = eventResults.items
+
+    /** One listener per group on its newest [EVENT_LIMIT] events; dropped when access ends (left or removed). */
+    fun eventQueries(groupIds: Collection<String>): List<LiveQuery> = groupIds.map { groupId ->
+        val key = "${GroupEventDto.COLLECTION}/group/$groupId"
+        val query = ref(groupId).collection(GroupEventDto.COLLECTION)
+            .orderBy(GroupEventDto.CREATED_AT, Query.Direction.DESCENDING).limit(EVENT_LIMIT)
+        LiveQuery(key, query, dropOnDenied = true, onRemoved = { eventResults.remove(key) }) { snapshot ->
+            eventResults.put(key, snapshot.documents.mapNotNull { GroupEventDto.fromSnapshot(groupId, it) })
+        }
+    }
+
     fun clear() {
         _groups.value = emptyList()
         confirmedGroupIds = emptySet()
+        eventResults.clear()
     }
 
     /** The loaded group, else a one-off read (e.g. right after creating it, before the listener caught up). */
@@ -69,6 +93,7 @@ internal class GroupsSource(private val firestore: FirebaseFirestore, private va
         val stamped = prepareGroup(group.copy(guests = group.guests.map { it.copy(name = it.name.trim()) }), creatorId)
         requireValidGuests(stamped.guests)
         val batch = firestore.batch().set(ref(stamped.id), GroupDto.toMap(stamped))
+            .logGroupEvent(firestore, groupEvent(stamped.id, GroupEventType.GROUP_CREATED, stamped.createdBy, inviterName))
         for (email in inviteEmails) {
             val invitation = groupInvitation(stamped, email, stamped.createdBy, inviterName)
             batch.set(firestore.collection(InvitationDto.COLLECTION).document(invitation.id), InvitationDto.toMap(invitation))
@@ -77,26 +102,41 @@ internal class GroupsSource(private val firestore: FirebaseFirestore, private va
         stamped
     }
 
-    suspend fun updateDetails(groupId: String, name: String, category: GroupCategory): Result<Unit> = runCatching {
-        val updated = find(groupId).copy(name = name.trim(), category = category)
+    /** Nothing changed: nothing is written (and nothing logged). */
+    suspend fun updateDetails(groupId: String, name: String, category: GroupCategory, userId: String?, userName: String): Result<Unit> = runCatching {
+        requireNotNull(userId) { "No user logged in" }
+        val before = find(groupId)
+        val updated = before.copy(name = name.trim(), category = category)
         LedgerValidation.requireValid(updated, updated.createdBy)
-        ref(groupId).update(GroupDto.detailsUpdate(updated.name, category)).await()
+        val changes = GroupEvent.changes(before, updated)
+        if (changes.isEmpty()) return@runCatching
+        firestore.batch().update(ref(groupId), GroupDto.detailsUpdate(updated.name, category))
+            .logGroupEvent(firestore, groupEvent(groupId, GroupEventType.GROUP_UPDATED, userId, userName, details = changes))
+            .commit().await()
     }
 
-    suspend fun addGuest(groupId: String, name: String): Result<Guest> = runCatching {
+    suspend fun addGuest(groupId: String, name: String, userId: String?, userName: String): Result<Guest> = runCatching {
+        requireNotNull(userId) { "No user logged in" }
         val group = find(groupId)
         require(group.guests.size < MembershipPolicy.MAX_GUESTS) { "A group can have at most ${MembershipPolicy.MAX_GUESTS} guests" }
         val guest = Guest(Guest.ID_PREFIX + newId(), name.trim())
         requireValidGuests(group.guests + guest)
-        ref(groupId).update(GroupDto.GUESTS, FieldValue.arrayUnion(GroupDto.guestToMap(guest))).await()
+        firestore.batch().update(ref(groupId), GroupDto.GUESTS, FieldValue.arrayUnion(GroupDto.guestToMap(guest)))
+            .logGroupEvent(firestore, groupEvent(groupId, GroupEventType.GUEST_ADDED, userId, userName, guest.id, guest.name))
+            .commit().await()
         guest
     }
 
-    /** Owner only; blocked while [memberOrGuestId] has an open balance in the loaded [expenses] / [settlements]. */
+    /**
+     * Owner only; blocked while [memberOrGuestId] has an open balance in the loaded [expenses] / [settlements].
+     * [memberName]: the removed member's name for the log, when known (a guest's comes from the group).
+     */
     suspend fun remove(
         groupId: String,
         memberOrGuestId: String,
         userId: String?,
+        userName: String,
+        memberName: String?,
         expenses: List<Expense>,
         settlements: List<Settlement>
     ): Result<Unit> = runCatching {
@@ -105,19 +145,25 @@ internal class GroupsSource(private val firestore: FirebaseFirestore, private va
         require(memberOrGuestId in MembershipPolicy.participantIds(group)) { "This person isn't in ${group.name}" }
         MembershipPolicy.requireCanLeave(memberOrGuestId, group, expenses, settlements)
         val guest = group.guests.find { it.id == memberOrGuestId }
-        if (guest != null) {
-            ref(groupId).update(GroupDto.GUESTS, FieldValue.arrayRemove(GroupDto.guestToMap(guest))).await()
+        val batch = if (guest != null) {
+            firestore.batch().update(ref(groupId), GroupDto.GUESTS, FieldValue.arrayRemove(GroupDto.guestToMap(guest)))
         } else {
-            ref(groupId).update(GroupDto.MEMBER_IDS, FieldValue.arrayRemove(memberOrGuestId)).await()
+            firestore.batch().update(ref(groupId), GroupDto.MEMBER_IDS, FieldValue.arrayRemove(memberOrGuestId))
         }
+        val event = groupEvent(groupId, GroupEventType.MEMBER_REMOVED, userId, userName, memberOrGuestId, guest?.name ?: memberName)
+        batch.logGroupEvent(firestore, event).commit().await()
     }
 
     /** Removes [userId] from the group; blocked for the owner and while they have an open balance. */
-    suspend fun leave(groupId: String, userId: String?, expenses: List<Expense>, settlements: List<Settlement>): Result<Unit> = runCatching {
+    suspend fun leave(
+        groupId: String, userId: String?, userName: String, expenses: List<Expense>, settlements: List<Settlement>
+    ): Result<Unit> = runCatching {
         requireNotNull(userId) { "No user logged in" }
         val group = find(groupId)
         MembershipPolicy.requireCanLeave(userId, group, expenses, settlements)
-        ref(groupId).update(GroupDto.MEMBER_IDS, FieldValue.arrayRemove(userId)).await()
+        firestore.batch().update(ref(groupId), GroupDto.MEMBER_IDS, FieldValue.arrayRemove(userId))
+            .logGroupEvent(firestore, groupEvent(groupId, GroupEventType.MEMBER_LEFT, userId, userName))
+            .commit().await()
     }
 
     private fun requireValidGuests(guests: List<Guest>) {
@@ -128,5 +174,10 @@ internal class GroupsSource(private val firestore: FirebaseFirestore, private va
             require(guest.name.isNotBlank()) { "Guest name cannot be blank" }
             require(guest.name.length <= LedgerValidation.MAX_NAME_LENGTH) { "Guest name must be at most ${LedgerValidation.MAX_NAME_LENGTH} characters" }
         }
+    }
+
+    private companion object {
+        /** Per group; older events stay in Firestore. ponytail: no paging, add a cursor if a group's log outgrows it. */
+        const val EVENT_LIMIT = 100L
     }
 }

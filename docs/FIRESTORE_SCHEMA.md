@@ -301,3 +301,37 @@ Rules:
 Removed members can rejoin with a link they still have, until the owner resets it.
 
 The app reads `groupLinks/{token}` from the server for the "Join <group>?" preview. Creating, resetting, previewing and joining need a connection; sharing an existing link works offline.
+
+---
+
+# Group activity (still `schemaVersion: 2`)
+
+Decided 2026-10-21. Every member sees the group's own history, not just its expenses: who created it, who joined (link or invitation), who left or was removed, guests added, renames. Invitations sent are not logged (emails are private), nor are link resets.
+
+## groups/{groupId}/activity/{eventId}
+
+Immutable. Written **in the same batch** as the change it records, on every path: create group, add guest, rename/recategorize, leave, remove (member or guest), accept a group invitation, join by link. Event ids are client UUIDs, except GROUP_CREATED, whose id is the group id (one per group).
+
+| Field | Type | Notes |
+|---|---|---|
+| type | string | `GROUP_CREATED`, `MEMBER_JOINED`, `MEMBER_LEFT`, `MEMBER_REMOVED`, `GUEST_ADDED`, `GROUP_UPDATED` |
+| actorId | string | == auth UID |
+| actorName | string | snapshot of the actor's name, 1–100 |
+| subjectId | string | optional: the person joined (== actorId) or removed (member UID or guest id), the guest added |
+| subjectName | string | optional snapshot, 1–100; for a guest it equals the guest's name |
+| details | map<string, string> | `{}` or only these keys (values 1–100 chars): `oldName`/`newName`, `oldCategory`/`newCategory` (GROUP_UPDATED, only what changed), `via`: `LINK` \| `INVITE` (MEMBER_JOINED) |
+| createdAt | timestamp | == `request.time` |
+| schemaVersion | int | 2 |
+
+Access:
+- **Read (get, list):** current members of the group. The app listens to the newest 100 per group, ordered by `createdAt` desc.
+- **Create:** by the actor, consistent with the batch (`get` = before, `getAfter` = after):
+  - GROUP_CREATED: the group didn't exist and the caller is its `createdBy`.
+  - MEMBER_JOINED: `subjectId` is the caller, who wasn't a member before and is after.
+  - MEMBER_LEFT: the caller was a member before and isn't after.
+  - MEMBER_REMOVED: the caller is the owner; the subject member left `memberIds`, or the guest `{subjectId, subjectName}` left `guests`.
+  - GUEST_ADDED: the caller is a member after, and the guest `{subjectId, subjectName}` is new in `guests`.
+  - GROUP_UPDATED: the caller is a member after, the name and/or category changed, and `newName`/`newCategory` (at least one present) equal the new values.
+- **No update, no delete.** The group rules don't require an event, so older clients keep working.
+
+Groups created before the log have no GROUP_CREATED entry: the app shows one built from the group's `createdAt` / `createdBy` (same id as a real one).

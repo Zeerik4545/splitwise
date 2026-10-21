@@ -12,6 +12,7 @@ import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.ExpenseRevision
 import com.example.splitwise.data.model.Group
 import com.example.splitwise.data.model.GroupCategory
+import com.example.splitwise.data.model.GroupEvent
 import com.example.splitwise.data.model.Guest
 import com.example.splitwise.data.model.Invitation
 import com.example.splitwise.data.model.InvitationStatus
@@ -37,13 +38,15 @@ import kotlinx.coroutines.withTimeoutOrNull
  * [userBalance] and [totalSpend] are in the group's currency. [members] are the registered members
  * followed by the group's guests as `Member(isGuest = true)`, so both can be shown, paid by and split with.
  * [pendingInvites] are the group's pending invitations the user can see (the ones they sent).
+ * [events]: the group's activity log (created, joined, left, ...), newest first.
  */
 data class GroupUiModel(
     val group: Group,
     val members: List<Member>,
     val userBalance: Money,
     val totalSpend: Money,
-    val pendingInvites: List<Invitation> = emptyList()
+    val pendingInvites: List<Invitation> = emptyList(),
+    val events: List<GroupEvent> = emptyList()
 )
 
 /** A guest shown and split like a member; never a user account. */
@@ -95,7 +98,8 @@ private data class RepoState(
     val expenses: List<Expense>,
     val settlements: List<Settlement>,
     val invitations: List<Invitation> = emptyList(),
-    val deletedExpenses: List<Expense> = emptyList() // M7
+    val deletedExpenses: List<Expense> = emptyList(), // M7
+    val groupEvents: List<GroupEvent> = emptyList()
 )
 
 class SplitwiseViewModel(
@@ -138,6 +142,7 @@ class SplitwiseViewModel(
         RepoState(currentUser, members, groups, expenses, settlements)
     }.combine(ledgerRepository.invitations) { repo, invitations -> repo.copy(invitations = invitations) }
         .combine(ledgerRepository.deletedExpenses) { repo, deleted -> repo.copy(deletedExpenses = deleted) } // M7
+        .combine(ledgerRepository.groupEvents) { repo, events -> repo.copy(groupEvents = events) }
 
     val uiState: StateFlow<SplitwiseUiState> = repoState.map { repo ->
         val currentUser = repo.currentUser
@@ -154,6 +159,7 @@ class SplitwiseViewModel(
             // Multi-tenant: Only include groups where currentUser is a member
             val userGroups = repo.groups.filter { it.memberIds.contains(currentUserId) }
             val userGroupIds = userGroups.map { it.id }.toSet()
+            val eventsByGroup = repo.groupEvents.groupBy { it.groupId }
 
             val groupUiModels = userGroups.map { group ->
                 // A group's ledger is in its own currency; anything else is invalid data and left out.
@@ -165,7 +171,8 @@ class SplitwiseViewModel(
                     members = group.memberIds.mapNotNull { memberMap[it] } + group.guests.map { it.asMember() },
                     userBalance = ledgerCalculator.balances(groupExpenses, groupSettlements)[group.currency]?.get(currentUserId) ?: zero,
                     totalSpend = groupExpenses.fold(zero) { sum, e -> sum + e.total },
-                    pendingInvites = repo.invitations.filter { it.groupId == group.id && it.status == InvitationStatus.PENDING }
+                    pendingInvites = repo.invitations.filter { it.groupId == group.id && it.status == InvitationStatus.PENDING },
+                    events = eventsByGroup[group.id].orEmpty()
                 )
             }
 

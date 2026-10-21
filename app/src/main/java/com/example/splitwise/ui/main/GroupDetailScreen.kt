@@ -75,6 +75,8 @@ import com.example.splitwise.theme.OwesOrange
 import com.example.splitwise.theme.TabularFigures
 import com.example.splitwise.theme.lineColorFor
 import com.example.splitwise.ui.GroupUiModel
+import com.example.splitwise.ui.activity.ActivityEventRow
+import com.example.splitwise.ui.activity.activityEvents
 import com.example.splitwise.ui.components.DebtItemRow
 import com.example.splitwise.ui.components.ExpenseItemRow
 import com.example.splitwise.ui.components.LineBadge
@@ -117,6 +119,7 @@ fun GroupDetailScreen(
     val expenseById = expenses.associateBy { it.id }
     val reversedIds = settlements.mapNotNull { it.reversalOf }.toSet()
     val line = lineColorFor(group.id).fill
+    val groupActivity = remember(groupUi) { groupUi.activityEvents().take(GROUP_ACTIVITY_LIMIT) }
 
     val listState = rememberLazyListState()
     val topBarHaze = remember { HazeState() }
@@ -253,6 +256,15 @@ fun GroupDetailScreen(
                 openDialog = { memberDialog = it },
             )
 
+            // The group's own history: who created it, joined, left, was added or removed; the latest few.
+            if (groupActivity.isNotEmpty()) {
+                item(key = "activity_header") { SectionHeader(stringResource(R.string.group_activity_title)) }
+                itemsIndexed(groupActivity, key = { _, it -> "activity_" + it.id }) { index, event ->
+                    if (index > 0) RowDivider()
+                    ActivityEventRow(event = event, currentUserId = currentUserId, showDate = true)
+                }
+            }
+
             // Expenses that didn't move the user's balance (not part of their route) stay listed and reachable.
             if (expenses.isEmpty()) {
                 item(key = "no_expenses") {
@@ -279,6 +291,8 @@ fun GroupDetailScreen(
         }
     }
 }
+
+private const val GROUP_ACTIVITY_LIMIT = 5
 
 private val PanelText = Color.White
 private val PanelMuted = Color(0xFFA9B4C0) // 8.8:1 on Ink, same as the Overview panel

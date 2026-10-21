@@ -42,6 +42,10 @@ rules_version = '2';
 //   - groupLinks/{token}: get by any signed-in user (the token is the capability), never listed.
 //   - joining: a non-member adds only their own UID together with groups/{id}/joins/{uid} = { token }.
 //
+// Group activity (still schemaVersion 2; see "Group activity" in docs/FIRESTORE_SCHEMA.md):
+//   - groups/{id}/activity/{eventId}: immutable log entries, read by members, created by the actor
+//     only in the batch whose change they describe (get = before, getAfter = after).
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -267,6 +271,79 @@ service cloud.firestore {
         request.resource.data.memberIds.toSet() ==
           resource.data.memberIds.toSet().union([request.auth.uid].toSet()) &&
         getAfter(joinPath(groupId, request.auth.uid)).data.token == resource.data.joinToken;
+    }
+
+    // ---------------------------------------------------------------
+    // Group activity (groups/{groupId}/activity/{eventId})
+    // ---------------------------------------------------------------
+    function isShortText(val) {
+      return val is string && val.size() >= 1 && val.size() <= 100;
+    }
+
+    // Exact shape. details holds only what the row needs: oldName/newName, oldCategory/newCategory,
+    // via (LINK | INVITE); names are snapshots, so each value is a 1-100 char string.
+    function isValidGroupEvent(data) {
+      return hasRequiredFields(data, ['type', 'actorId', 'actorName', 'details', 'createdAt', 'schemaVersion']) &&
+        hasOnlyAllowedFields(data, ['type', 'actorId', 'actorName', 'subjectId', 'subjectName', 'details', 'createdAt', 'schemaVersion']) &&
+        data.type is string &&
+        data.type in ['GROUP_CREATED', 'MEMBER_JOINED', 'MEMBER_LEFT', 'MEMBER_REMOVED', 'GUEST_ADDED', 'GROUP_UPDATED'] &&
+        data.actorId == request.auth.uid &&
+        isShortText(data.actorName) &&
+        (!('subjectId' in data) || isId(data.subjectId)) &&
+        (!('subjectName' in data) || isShortText(data.subjectName)) &&
+        data.details is map &&
+        data.details.keys().hasOnly(['oldName', 'newName', 'oldCategory', 'newCategory', 'via']) &&
+        (!('oldName' in data.details) || isShortText(data.details.oldName)) &&
+        (!('newName' in data.details) || isShortText(data.details.newName)) &&
+        (!('oldCategory' in data.details) || isShortText(data.details.oldCategory)) &&
+        (!('newCategory' in data.details) || isShortText(data.details.newCategory)) &&
+        (!('via' in data.details) || data.details.via in ['LINK', 'INVITE']) &&
+        data.createdAt == request.time &&
+        isSchemaV2(data);
+    }
+
+    // A guest as stored in groups.guests, built from the event's subject.
+    function eventGuest(data) {
+      return {'id': data.get('subjectId', ''), 'name': data.get('subjectName', '')};
+    }
+
+    // The event describes what this batch does to the group (get = before, getAfter = after):
+    //   GROUP_CREATED:  the group is new and the caller created it; one per group (event id == group id).
+    //   MEMBER_JOINED:  the caller (== subject) wasn't a member and is now (invitation or link).
+    //   MEMBER_LEFT:    the caller was a member and isn't now.
+    //   MEMBER_REMOVED: the owner removed the subject: a member, or the guest {subjectId, subjectName}.
+    //   GUEST_ADDED:    a member added the guest {subjectId, subjectName}.
+    //   GROUP_UPDATED:  a member changed the name and/or category; newName/newCategory are the new values.
+    function isGroupEventInBatch(groupId, eventId, data) {
+      let uid = request.auth.uid;
+      let after = getAfter(groupPath(groupId)).data;
+      return (data.type == 'GROUP_CREATED' && eventId == groupId &&
+          !exists(groupPath(groupId)) && after.createdBy == uid) ||
+        (data.type == 'MEMBER_JOINED' && data.get('subjectId', null) == uid &&
+          !(uid in get(groupPath(groupId)).data.memberIds) && uid in after.memberIds) ||
+        (data.type == 'MEMBER_LEFT' &&
+          uid in get(groupPath(groupId)).data.memberIds && !(uid in after.memberIds)) ||
+        (data.type == 'MEMBER_REMOVED' &&
+          get(groupPath(groupId)).data.get('createdBy', null) == uid && isRemovedInBatch(groupId, data, after)) ||
+        (data.type == 'GUEST_ADDED' && uid in after.memberIds &&
+          eventGuest(data) in after.get('guests', []) &&
+          !(eventGuest(data) in get(groupPath(groupId)).data.get('guests', []))) ||
+        (data.type == 'GROUP_UPDATED' && uid in after.memberIds && isDetailsChangeInBatch(groupId, data.details, after));
+    }
+
+    function isRemovedInBatch(groupId, data, after) {
+      let before = get(groupPath(groupId)).data;
+      let subject = data.get('subjectId', '');
+      return (subject in before.memberIds && !(subject in after.memberIds)) ||
+        (eventGuest(data) in before.get('guests', []) && !(eventGuest(data) in after.get('guests', [])));
+    }
+
+    function isDetailsChangeInBatch(groupId, details, after) {
+      let before = get(groupPath(groupId)).data;
+      return (before.name != after.name || before.category != after.category) &&
+        (('newName' in details) || ('newCategory' in details)) &&
+        details.get('newName', after.name) == after.name &&
+        details.get('newCategory', after.category) == after.category;
     }
 
     // ---------------------------------------------------------------
@@ -549,6 +626,18 @@ service cloud.firestore {
           isJoinToken(request.resource.data.get('token', null)) &&
           request.resource.data.token == get(groupPath(groupId)).data.get('joinToken', '') &&
           uid in getAfter(groupPath(groupId)).data.memberIds;
+      }
+
+      // groups/{groupId}/activity/{eventId}: the group's log (created, joined, left, removed, guest
+      // added, renamed). Members read it (list ordered by createdAt). Created by the actor, together
+      // with the change it describes; never updated or deleted.
+      match /activity/{eventId} {
+        allow read: if isAuthenticated() &&
+          request.auth.uid in get(groupPath(groupId)).data.memberIds;
+
+        allow create: if isAuthenticated() &&
+          isValidGroupEvent(request.resource.data) &&
+          isGroupEventInBatch(groupId, eventId, request.resource.data);
       }
     }
 

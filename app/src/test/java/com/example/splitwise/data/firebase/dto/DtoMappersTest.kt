@@ -7,6 +7,8 @@ import com.example.splitwise.data.model.RevisionKind
 import com.example.splitwise.data.model.SplitMethodKind
 import com.example.splitwise.data.model.Group
 import com.example.splitwise.data.model.GroupCategory
+import com.example.splitwise.data.model.GroupEvent
+import com.example.splitwise.data.model.GroupEventType
 import com.example.splitwise.data.model.Guest
 import com.example.splitwise.data.model.Invitation
 import com.example.splitwise.data.model.InvitationStatus
@@ -110,6 +112,30 @@ class DtoMappersTest {
         assertEquals(group, GroupDto.fromMap("g1", GroupDto.toMap(group)))
         // joinToken is never written on create; read when a link exists.
         assertEquals(group.copy(joinToken = "tok"), GroupDto.fromMap("g1", GroupDto.toMap(group) + ("joinToken" to "tok")))
+        // createdAt: the server time once stamped (a pending server timestamp reads as null).
+        assertEquals(group.copy(createdAt = 1_700_000_000_000), GroupDto.fromMap("g1", GroupDto.toMap(group) + ("createdAt" to Timestamp(1_700_000_000, 0))))
+    }
+
+    // --- group activity ---
+
+    @Test
+    fun groupEventRoundTrip_writesOptionalFieldsOnlyWhenSet_andSkipsUnknownTypes() {
+        val event = GroupEvent(
+            "e1", "g1", GroupEventType.MEMBER_REMOVED, "u1", "Ada", subjectId = "guest_1", subjectName = "Sam", createdAt = 1_700_000_000_000,
+        )
+        val written = GroupEventDto.toMap(event)
+        assertEquals(FieldValue.serverTimestamp(), written["createdAt"])
+        val stored = written + ("createdAt" to Timestamp(1_700_000_000, 0))
+        assertEquals(event, GroupEventDto.fromMap("g1", "e1", stored))
+
+        val left = event.copy(type = GroupEventType.MEMBER_LEFT, subjectId = null, subjectName = null, details = mapOf(GroupEvent.VIA to "LINK"))
+        assertEquals(
+            setOf("type", "actorId", "actorName", "details", "createdAt", "schemaVersion"),
+            GroupEventDto.toMap(left).keys,
+        )
+        assertNull(GroupEventDto.fromMap("g1", "e1", stored + ("type" to "GROUP_ARCHIVED")))
+        assertNull(GroupEventDto.fromMap("g1", "e1", stored - "schemaVersion"))
+        assertNull(GroupEventDto.fromMap("g1", "e1", stored - "createdAt"))
     }
 
     @Test

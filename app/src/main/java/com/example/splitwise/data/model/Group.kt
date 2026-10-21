@@ -44,6 +44,7 @@ data class Guest(val id: String, val name: String) {
 /**
  * [id] is client-generated (idempotency key). [currency] is fixed at creation; [createdBy] is set by the repository.
  * [joinToken]: the current shareable join link's token (`groupLinks/{token}`), null until a member creates one.
+ * [createdAt]: server creation time (epoch millis); null until the server has stamped it.
  */
 data class Group(
     val id: String,
@@ -53,5 +54,6 @@ data class Group(
     val memberIds: List<String>,
     val createdBy: String = "",
     val guests: List<Guest> = emptyList(),
-    val joinToken: String? = null
+    val joinToken: String? = null,
+    val createdAt: Long? = null
 )

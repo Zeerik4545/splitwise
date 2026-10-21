@@ -4,6 +4,7 @@ import android.util.Log
 import com.example.splitwise.data.firebase.LOG_TAG
 import com.example.splitwise.domain.money.Currencies
 import com.example.splitwise.domain.money.CurrencyCode
+import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentSnapshot
 
 // Typed reads over a document's field map, matching DocumentSnapshot.getString/getLong:
@@ -18,6 +19,9 @@ internal inline fun <reified T : Any> Map<String, Any?>.field(key: String): T? {
 internal fun Map<String, Any?>.string(key: String): String? = field<String>(key)
 
 internal fun Map<String, Any?>.long(key: String): Long? = field<Number>(key)?.toLong()
+
+/** A Firestore timestamp as epoch millis; null when absent or still a pending server timestamp. */
+internal fun Map<String, Any?>.millis(key: String): Long? = (this[key] as? Timestamp)?.toDate()?.time
 
 @Suppress("UNCHECKED_CAST")
 internal fun Map<String, Any?>.stringList(key: String): List<String> = (this[key] as? List<String>) ?: emptyList()

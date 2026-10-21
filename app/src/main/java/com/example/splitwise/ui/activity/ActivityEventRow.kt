@@ -3,13 +3,24 @@ package com.example.splitwise.ui.activity
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.GroupAdd
+import androidx.compose.material.icons.outlined.PersonAdd
+import androidx.compose.material.icons.outlined.PersonAddAlt
+import androidx.compose.material.icons.outlined.PersonRemove
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -19,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDecoration
@@ -26,6 +38,9 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.splitwise.R
+import com.example.splitwise.data.model.GroupCategory
+import com.example.splitwise.data.model.GroupEvent
+import com.example.splitwise.data.model.GroupEventType
 import com.example.splitwise.domain.activity.ActivityEvent
 import com.example.splitwise.domain.activity.ActivityStatus
 import com.example.splitwise.domain.activity.EventInfo
@@ -35,6 +50,7 @@ import com.example.splitwise.theme.OwedGreen
 import com.example.splitwise.theme.OwesOrange
 import com.example.splitwise.theme.TabularFigures
 import com.example.splitwise.theme.lineColorFor
+import com.example.splitwise.ui.GroupUiModel
 import com.example.splitwise.ui.SplitwiseUiState
 import com.example.splitwise.ui.format.Formatters
 import com.example.splitwise.ui.sync.LocalPendingIds
@@ -48,7 +64,56 @@ fun SplitwiseUiState.activityEvents(): List<ActivityEvent> = com.example.splitwi
     people = displayMembers,
     groups = groups.map { it.group },
     reversedSettlementIds = allSettlements.mapNotNullTo(mutableSetOf()) { it.reversalOf }, // M6
+    groupEvents = groups.flatMap { it.events },
 )
+
+/** One group's log as timeline events (plus "created" for groups older than the log), newest first. */
+fun GroupUiModel.activityEvents(): List<ActivityEvent> = com.example.splitwise.domain.activity.buildActivityEvents(
+    expenses = emptyList(), deleted = emptyList(), settlements = emptyList(), people = members, groups = listOf(group), groupEvents = events,
+)
+
+/** "Hamza created Team Office", "You joined Team Office with a link", "Hamza removed you", ... */
+@Composable
+private fun groupSentence(e: GroupEvent, info: EventInfo, currentUserId: String): String {
+    val actor = personName(e.actorId, info, currentUserId)
+    val group = info.groupName.orEmpty()
+    val subject = when (e.subjectId) {
+        currentUserId -> stringResource(R.string.name_you_object)
+        null -> stringResource(R.string.name_someone)
+        else -> info.participantNames[e.subjectId] ?: stringResource(R.string.name_someone)
+    }
+    return when (e.type) {
+        GroupEventType.GROUP_CREATED -> stringResource(R.string.group_activity_created, actor, group)
+        GroupEventType.MEMBER_JOINED -> when (e.details[GroupEvent.VIA]) {
+            GroupEvent.VIA_LINK -> stringResource(R.string.group_activity_joined_link, actor, group)
+            GroupEvent.VIA_INVITE -> stringResource(R.string.group_activity_joined_invite, actor, group)
+            else -> stringResource(R.string.group_activity_joined, actor, group)
+        }
+        GroupEventType.MEMBER_LEFT -> stringResource(R.string.group_activity_left, actor, group)
+        GroupEventType.MEMBER_REMOVED -> stringResource(R.string.group_activity_removed, actor, subject)
+        GroupEventType.GUEST_ADDED -> stringResource(R.string.group_activity_guest_added, actor, subject)
+        GroupEventType.GROUP_UPDATED -> {
+            val oldName = e.details[GroupEvent.OLD_NAME] ?: group
+            val newName = e.details[GroupEvent.NEW_NAME]
+            val category = e.details[GroupEvent.NEW_CATEGORY]?.let { GroupCategory.of(it)?.displayName ?: it }
+            when {
+                newName != null && category != null ->
+                    stringResource(R.string.group_activity_renamed_recategorized, actor, oldName, newName, category)
+                newName != null -> stringResource(R.string.group_activity_renamed, actor, oldName, newName)
+                else -> stringResource(R.string.group_activity_recategorized, actor, group, category.orEmpty())
+            }
+        }
+    }
+}
+
+private fun groupEventIcon(type: GroupEventType): ImageVector = when (type) {
+    GroupEventType.GROUP_CREATED -> Icons.Outlined.GroupAdd
+    GroupEventType.MEMBER_JOINED -> Icons.Outlined.PersonAdd
+    GroupEventType.MEMBER_LEFT -> Icons.AutoMirrored.Outlined.Logout
+    GroupEventType.MEMBER_REMOVED -> Icons.Outlined.PersonRemove
+    GroupEventType.GUEST_ADDED -> Icons.Outlined.PersonAddAlt
+    GroupEventType.GROUP_UPDATED -> Icons.Outlined.Edit
+}
 
 /** "You" for the signed-in user, else the resolved name. */
 @Composable
@@ -113,6 +178,7 @@ internal fun TimelineRow(
         is ActivityEvent.ExpenseAdded -> info.title to stringResource(R.string.activity_event_added, actor)
         is ActivityEvent.ExpenseEdited -> info.title to stringResource(R.string.activity_event_edited, actor)
         is ActivityEvent.ExpenseDeleted -> info.title to stringResource(R.string.activity_event_deleted, actor)
+        is ActivityEvent.GroupChanged -> groupSentence(event.event, info, currentUserId) to null
     }
     val subtitle = listOfNotNull(verb, info.groupName, if (showDate) Formatters.shortDate(info.timestamp).replace(' ', ' ') else null) // keep "Oct 21" on one line
         .joinToString(" • ")
@@ -120,6 +186,7 @@ internal fun TimelineRow(
     val inactive = event.status == ActivityStatus.DELETED || event.status == ActivityStatus.REVERSED
     val pending = event.id in LocalPendingIds.current
     val colors = MaterialTheme.colorScheme
+    val icon = (event as? ActivityEvent.GroupChanged)?.let { groupEventIcon(it.event.type) }
 
     val station = when {
         inactive -> colors.onSurfaceVariant.copy(alpha = 0.38f) // greyed, yet distinct from the track in both themes
@@ -153,13 +220,23 @@ internal fun TimelineRow(
                 val r = 7.dp.toPx()
                 val c = Offset(cx, stationY)
                 drawCircle(ground, radius = r + 2.dp.toPx(), center = c) // a little air between station and track
-                if (pending) drawCircle(station, radius = r - 1.5.dp.toPx(), center = c, style = Stroke(3.dp.toPx()))
-                else drawCircle(station, radius = r, center = c)
+                when {
+                    icon != null -> Unit // the icon is the station
+                    pending -> drawCircle(station, radius = r - 1.5.dp.toPx(), center = c, style = Stroke(3.dp.toPx()))
+                    else -> drawCircle(station, radius = r, center = c)
+                }
             }
             .padding(vertical = RowPadding),
         horizontalArrangement = Arrangement.spacedBy(Gap),
     ) {
-        Spacer(Modifier.width(StationColumn))
+        if (icon != null) {
+            // Centred on the title's first line, where the station would be. Decorative: the sentence says it.
+            Box(Modifier.width(StationColumn).height(with(density) { titleStyle.lineHeight.toDp() }), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = station, modifier = Modifier.size(18.dp))
+            }
+        } else {
+            Spacer(Modifier.width(StationColumn))
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 title,
@@ -188,9 +265,10 @@ internal fun TimelineRow(
 @Composable
 private fun Amounts(event: ActivityEvent, currentUserId: String, inactive: Boolean, align: Alignment.Horizontal, modifier: Modifier = Modifier) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val amount = event.info.amount ?: return // group events move no money
     Column(modifier, horizontalAlignment = align) {
         Text(
-            Formatters.money(event.info.amount),
+            Formatters.money(amount),
             style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Ltr, fontFeatureSettings = TabularFigures),
             color = if (inactive) muted else MaterialTheme.colorScheme.onSurface,
         )
@@ -210,12 +288,12 @@ private fun Amounts(event: ActivityEvent, currentUserId: String, inactive: Boole
 
 /** The balance-route rule for one record: paid minus share for an expense, + paid / − received for a payment. Null if it moves nothing. */
 private fun balanceDelta(event: ActivityEvent, userId: String): Money? {
-    val currency = event.info.amount.currency
+    val currency = event.info.amount?.currency ?: return null
     val stops = when (event) {
         is ActivityEvent.SettlementRecorded -> balanceRoute(emptyList(), listOf(event.settlement), userId, currency)
         is ActivityEvent.ExpenseAdded -> balanceRoute(listOf(event.expense), emptyList(), userId, currency)
         is ActivityEvent.ExpenseEdited -> balanceRoute(listOf(event.expense), emptyList(), userId, currency)
-        is ActivityEvent.ExpenseDeleted -> emptyList() // no longer counts toward balances
+        is ActivityEvent.ExpenseDeleted, is ActivityEvent.GroupChanged -> emptyList() // no (longer) part of balances
     }
     return stops.singleOrNull()?.delta
 }
@@ -246,7 +324,7 @@ fun DeletedExpenseDialog(event: ActivityEvent.ExpenseDeleted, currentUserId: Str
             Text(
                 stringResource(
                     R.string.activity_deleted_body,
-                    info.title, Formatters.money(info.amount), personName(info.actorId, info, currentUserId),
+                    info.title, Formatters.money(event.expense.total), personName(info.actorId, info, currentUserId),
                     Formatters.dateTime(info.timestamp),
                 ),
             )

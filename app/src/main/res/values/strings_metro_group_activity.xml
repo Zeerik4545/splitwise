@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Group activity log rows (Activity, Overview, Search, group detail). %1$s is who did it ("You" for the user). -->
+    <string name="activity_filter_members">Members</string>
+    <string name="group_activity_title">Group activity</string>
+    <!-- %2$s group name -->
+    <string name="group_activity_created">%1$s created %2$s</string>
+    <string name="group_activity_joined">%1$s joined %2$s</string>
+    <string name="group_activity_joined_link">%1$s joined %2$s with a link</string>
+    <string name="group_activity_joined_invite">%1$s joined %2$s with an invitation</string>
+    <string name="group_activity_left">%1$s left %2$s</string>
+    <!-- %2$s the person removed ("you" for the user) -->
+    <string name="group_activity_removed">%1$s removed %2$s</string>
+    <!-- %2$s guest name -->
+    <string name="group_activity_guest_added">%1$s added %2$s as a guest</string>
+    <!-- %2$s old group name, %3$s new name -->
+    <string name="group_activity_renamed">%1$s renamed %2$s to %3$s</string>
+    <!-- %2$s group name, %3$s new category -->
+    <string name="group_activity_recategorized">%1$s changed the category of %2$s to %3$s</string>
+    <!-- %2$s old group name, %3$s new name, %4$s new category -->
+    <string name="group_activity_renamed_recategorized">%1$s renamed %2$s to %3$s and changed its category to %4$s</string>
+</resources>

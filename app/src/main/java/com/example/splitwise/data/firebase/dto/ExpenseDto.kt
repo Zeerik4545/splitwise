@@ -8,7 +8,6 @@ import com.example.splitwise.data.model.SplitMethodKind
 import com.example.splitwise.data.model.Split
 import com.example.splitwise.domain.ledger.LedgerValidation
 import com.example.splitwise.domain.money.Money
-import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 
@@ -183,6 +182,3 @@ internal object ExpenseRevisionDto {
         null
     }
 }
-
-/** A Firestore timestamp as epoch millis; null when absent or still a pending server timestamp. */
-private fun Map<String, Any?>.millis(key: String): Long? = (this[key] as? Timestamp)?.toDate()?.time

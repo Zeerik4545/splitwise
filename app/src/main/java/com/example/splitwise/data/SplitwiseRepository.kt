@@ -5,6 +5,7 @@ import com.example.splitwise.data.model.ExpenseRevision
 import com.example.splitwise.data.model.ExpenseCategory
 import com.example.splitwise.data.model.Group
 import com.example.splitwise.data.model.GroupCategory
+import com.example.splitwise.data.model.GroupEvent
 import com.example.splitwise.data.model.Guest
 import com.example.splitwise.data.model.Invitation
 import com.example.splitwise.data.model.Member
@@ -167,6 +168,14 @@ interface LedgerRepository {
     suspend fun previewJoinLink(token: String): Result<JoinPreview>
     /** Joins the group behind [token] (a no-op when already a member). Returns the group id. Needs a connection. */
     suspend fun joinByLink(token: String): Result<String>
+
+    // ---- Group activity (docs/FIRESTORE_SCHEMA.md "Group activity") ----
+
+    /**
+     * The activity logs (created, joined, left, removed, guest added, renamed) of the user's groups,
+     * newest first. Every group and membership write above logs its event atomically.
+     */
+    val groupEvents: StateFlow<List<GroupEvent>>
 
     // ---- M7 ----
 
