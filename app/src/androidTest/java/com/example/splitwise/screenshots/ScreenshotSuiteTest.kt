@@ -107,6 +107,8 @@ class ScreenshotSuiteTest {
         rule.setContent { Wrapped(v) { Content() } }
         rule.waitForIdle()
         standaloneScreens()
+        // screens=auth: stop after the standalone (auth and empty) screens, for quick checks of those.
+        if (InstrumentationRegistry.getArguments().getString("screens") == "auth") return
         mode = Mode.SHELL
         rule.waitForIdle()
         shellScreens()

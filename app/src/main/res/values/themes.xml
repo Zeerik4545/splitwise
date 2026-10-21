@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.Splitwise" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- Ink window ground: the gap between the system splash and the first Compose frame matches both. -->
+    <style name="Theme.Splitwise" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/ink</item>
+    </style>
 </resources>

@@ -1,10 +1,22 @@
 package com.example.splitwise.ui.auth
 
-import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.ui.res.painterResource
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import com.example.splitwise.theme.Ink
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -106,34 +118,55 @@ internal fun rememberBusyState(): BusyState {
     return remember(scope) { BusyState(scope) }
 }
 
+/**
+ * Auth screen frame: the ink ground with the metro map, the lockup, and the form on one glass card.
+ * [hero] (sign in) shows the full lockup with the tagline; it drops to the compact one at 150%+ font or under 340dp.
+ * Everything scrolls, so a large font or the keyboard never clips the form.
+ */
 @Composable
 internal fun AuthScaffold(
     title: String,
     modifier: Modifier = Modifier,
-    @DrawableRes illustration: Int? = null,
+    hero: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .safeDrawingPadding()
-            .padding(horizontal = 16.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        if (illustration != null) {
-            Image(
-                painter = painterResource(illustration),
-                contentDescription = null, // decorative: the headline carries the meaning
-                modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp),
-            )
+    val hazeState = remember { HazeState() }
+    val animate = rememberFirstBackdrop()
+    LightSystemBarIcons()
+    BoxWithConstraints(modifier.fillMaxSize().background(Ink)) {
+        LineMap(animate, Modifier.fillMaxSize().hazeSource(hazeState))
+        val fullLockup = hero && LocalDensity.current.fontScale < 1.5f && maxWidth >= 340.dp
+        val insets = WindowInsets.safeDrawing.asPaddingValues()
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .safeDrawingPadding()
+                .padding(horizontal = 16.dp, vertical = 24.dp)
+                // Fill the viewport so the card sits at the bottom with the map showing above it; taller content scrolls.
+                .heightIn(min = maxHeight - 48.dp - insets.calculateTopPadding() - insets.calculateBottomPadding()),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Lockup(fullLockup, Modifier.padding(start = 4.dp, end = 4.dp, bottom = 24.dp).entrance(animate, rise = 8))
+            GlassCard(hazeState, Modifier.entrance(animate, rise = 16)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineMedium,
+                    modifier = Modifier.semantics { heading() },
+                )
+                content()
+            }
         }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier.semantics { heading() },
-        )
-        content()
+    }
+}
+
+/** "or" between the primary action and Google sign-in. */
+@Composable
+internal fun OrDivider() {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+        Text(stringResource(R.string.auth_or), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
@@ -150,6 +183,7 @@ internal fun EmailField(
         value = value,
         onValueChange = onValueChange,
         label = { Text(stringResource(R.string.auth_email_label)) },
+        leadingIcon = { Icon(Icons.Outlined.Email, contentDescription = null) },
         isError = error != null,
         supportingText = error?.let { { Text(stringResource(it)) } },
         singleLine = true,
@@ -177,6 +211,7 @@ internal fun PasswordField(
         value = value,
         onValueChange = onValueChange,
         label = { Text(stringResource(R.string.auth_password_label)) },
+        leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
         isError = error != null,
         supportingText = when {
             error != null -> { { Text(stringResource(error)) } }
@@ -205,19 +240,25 @@ internal fun PasswordField(
     )
 }
 
-/** Form-level message (server error or status), announced politely by TalkBack. */
+/** Form-level message (server error or status) in a tinted block with an icon, announced politely by TalkBack. */
 @Composable
 internal fun FormMessage(message: String?, isError: Boolean = true) {
     if (message == null) return
-    Text(
-        text = message,
-        color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-        style = MaterialTheme.typography.bodyMedium,
+    val scheme = MaterialTheme.colorScheme
+    Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .background(if (isError) scheme.errorContainer else scheme.secondaryContainer)
+            .padding(12.dp)
             .testTag(AuthTags.FORM_MESSAGE)
-            .semantics { liveRegion = LiveRegionMode.Polite },
-    )
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        val color = if (isError) scheme.onErrorContainer else scheme.onSecondaryContainer
+        Icon(if (isError) Icons.Outlined.ErrorOutline else Icons.Outlined.Info, contentDescription = null, tint = color)
+        Text(text = message, color = color, style = MaterialTheme.typography.bodyMedium)
+    }
 }
 
 /** Primary (filled) or secondary (outlined) button that shows a spinner while its action runs. */

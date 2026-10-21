@@ -7,7 +7,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.Color
+import com.example.splitwise.theme.Ink
+import com.example.splitwise.theme.Signal
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -58,16 +63,22 @@ fun SessionGate(
     }
 }
 
+/** Ink ground with the centred mark, continuing the system splash; a thin orange bar while the session restores. */
 @Composable
 fun LaunchScreen(modifier: Modifier = Modifier) {
     val restoring = stringResource(R.string.auth_restoring_session)
+    LightSystemBarIcons()
     Column(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().background(Ink),
         verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge)
-        CircularProgressIndicator(modifier = Modifier.semantics { contentDescription = restoring })
+        Lockup(hero = false)
+        LinearProgressIndicator(
+            color = Signal,
+            trackColor = Color.White.copy(alpha = 0.12f),
+            modifier = Modifier.width(120.dp).semantics { contentDescription = restoring },
+        )
     }
 }
 
@@ -95,7 +106,7 @@ fun SignInScreen(
         busy.launch(SUBMIT) { formError = onSignIn(email.trim(), password).errorMessage() }
     }
 
-    AuthScaffold(title = stringResource(R.string.auth_sign_in_title), modifier = modifier, illustration = R.drawable.illus_signin) {
+    AuthScaffold(title = stringResource(R.string.auth_sign_in_title), modifier = modifier, hero = true) {
         EmailField(
             value = email,
             onValueChange = { email = it; emailError = null },
@@ -110,7 +121,7 @@ fun SignInScreen(
             isNewPassword = false,
             onDone = ::submit,
         )
-        TextButton(onClick = { onForgotPassword(email.trim()) }, enabled = !busy.isBusy) {
+        TextButton(onClick = { onForgotPassword(email.trim()) }, enabled = !busy.isBusy, modifier = Modifier.align(Alignment.End)) {
             Text(stringResource(R.string.auth_forgot_password))
         }
         FormMessage(formError)
@@ -121,6 +132,7 @@ fun SignInScreen(
             onClick = ::submit,
             modifier = Modifier.testTag(AuthTags.SUBMIT),
         )
+        OrDivider()
         GoogleButton(busy, onGoogleSignIn) { formError = it }
         LinkRow(R.string.auth_no_account, R.string.auth_create_account_link, enabled = !busy.isBusy, onClick = onCreateAccount)
     }
@@ -189,6 +201,7 @@ fun CreateAccountScreen(
             onClick = ::submit,
             modifier = Modifier.testTag(AuthTags.SUBMIT),
         )
+        OrDivider()
         GoogleButton(busy, onGoogleSignIn) { formError = it }
         LinkRow(R.string.auth_have_account, R.string.auth_sign_in_link, enabled = !busy.isBusy, onClick = onSignInInstead)
     }

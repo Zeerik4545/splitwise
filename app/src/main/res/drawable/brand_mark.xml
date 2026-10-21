@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Brand mark A2 (design-assets/incoming/brand_mark/mark_A2_colour.svg): two lines crossing at one interchange.
+     Drawn for the ink ground: the station ring is white. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:pathData="M10,38 L14,38 L18.34,29.66 M29.66,18.34 L34,14 L38,14"
+        android:strokeColor="#1F5FBF"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M10,10 L14,10 L18.34,18.34 M29.66,29.66 L34,34 L38,34"
+        android:strokeColor="#C8480F"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M24,18 A6,6 0 1,1 24,30 A6,6 0 1,1 24,18 Z"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="4" />
+</vector>

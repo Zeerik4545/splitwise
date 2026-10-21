@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ink">#101820</color>
+    <string name="auth_tagline">Who owes whom, and exactly why.</string>
+    <string name="auth_or">or</string>
+</resources>
