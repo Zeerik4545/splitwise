@@ -6,6 +6,7 @@ import com.example.splitwise.data.model.Split
 import com.example.splitwise.data.newId
 import com.example.splitwise.domain.money.Currencies
 import com.example.splitwise.domain.money.Money
+import com.example.splitwise.ui.CurrencySummary
 import com.example.splitwise.ui.SplitwiseViewModel
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -50,6 +51,19 @@ class MainScreenViewModelTest {
         assertTrue("Maya should not see other users as friends", state.friends.isEmpty())
         assertTrue("Maya should not see other users' expenses", state.allExpenses.isEmpty())
         assertTrue("Maya should not have debts from others", state.overallDebts.isEmpty())
+    }
+
+    @Test
+    fun viewModel_noBalancesYet_givesOneZeroSummaryInPreferredCurrency() = runTest {
+        val repo = DefaultSplitwiseRepository()
+        val viewModel = SplitwiseViewModel(repo)
+        viewModel.signUp("Maya", "maya@example.com", "password123")
+        viewModel.uiState.first { it.currentUser?.name == "Maya" }
+        repo.updateDefaultCurrency("GBP").getOrThrow()
+        val state = viewModel.uiState.first { it.currentUser?.defaultCurrency == "GBP" }
+
+        val zero = Money.zero(Currencies.GBP)
+        assertEquals(listOf(CurrencySummary(zero, zero, zero)), state.summaries)
     }
 
     @Test

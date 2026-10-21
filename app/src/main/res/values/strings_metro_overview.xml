@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Overview before the user has balances or activity of their own (ui/main/OverviewScreen.kt). -->
+    <string name="overview_no_balances">No balances yet. Add an expense to get started.</string>
+    <string name="overview_no_activity">No activity yet. Expenses, payments and group changes will show here.</string>
+</resources>
