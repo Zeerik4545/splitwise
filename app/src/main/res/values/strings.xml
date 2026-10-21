@@ -100,7 +100,7 @@
     <!-- Shell dialogs -->
     <string name="error_unknown">Unknown error</string>
     <string name="add_friend_title">Add a Friend</string>
-    <string name="add_friend_body">Enter your friend\'s email address. If they already use Splitwise, you\'re linked right away. If not, we\'ll send them an invitation.</string>
+    <string name="add_friend_body">Enter your friend\'s email address. If they already use Splitwise, you\'re linked right away. If not, you can send them an invite by email, WhatsApp or text.</string>
     <string name="add_friend_email_label">Friend\'s Email *</string>
     <string name="add_friend_email_placeholder">friend@example.com</string>
     <string name="add_friend_error_email_required">Please enter an email address</string>
@@ -202,7 +202,6 @@
     <string name="member_removed">Removed %1$s from %2$s</string>
 
     <!-- Invitations -->
-    <string name="invite_sent">Invitation sent to %1$s</string>
     <string name="invite_pending_by">Invited by %1$s · Pending</string>
     <string name="invite_cancel">Cancel invite</string>
     <string name="invite_cancel_action">Cancel invite for %1$s</string>

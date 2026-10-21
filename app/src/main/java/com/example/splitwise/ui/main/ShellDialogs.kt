@@ -29,13 +29,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.example.splitwise.R
 import com.example.splitwise.ui.contacts.ContactPickerDialog
 import com.example.splitwise.data.AddFriendResult
+import com.example.splitwise.data.JoinLinks
 import com.example.splitwise.data.model.Debt
 import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.Member
@@ -134,7 +132,7 @@ private suspend fun SnackbarHostState.showUndo(message: String, actionLabel: Str
 
 /**
  * Email-based friend discovery. Stays open with an inline error until the add succeeds. An email
- * without an account becomes a friend invitation; the dialog then says so instead of closing.
+ * without an account becomes a friend invitation, and the dialog turns into "Let them know".
  */
 @Composable
 private fun AddFriendDialog(
@@ -150,51 +148,54 @@ private fun AddFriendDialog(
     var showContacts by remember { mutableStateOf(false) }
     val emailIssue = rememberEmailIssue(email)
 
+    invitedEmail?.let { sentTo ->
+        val appName = stringResource(R.string.app_name)
+        val text = stringResource(R.string.invite_send_friend_text, appName, sentTo, JoinLinks.HOME)
+        SendInviteDialog(
+            body = stringResource(R.string.invite_send_friend, sentTo),
+            subject = stringResource(R.string.invite_send_friend_subject, appName),
+            emails = listOf(sentTo),
+            phones = emptyList(),
+            message = { Result.success(text) },
+            onDismiss = onDismiss,
+        )
+        return
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Outlined.PersonAdd, contentDescription = null) },
         title = { Text(stringResource(R.string.add_friend_title)) },
         text = {
-            val sentTo = invitedEmail
-            if (sentTo != null) {
+            Column {
                 Text(
-                    text = stringResource(R.string.invite_sent, sentTo),
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    text = stringResource(R.string.add_friend_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            } else {
-                Column {
-                    Text(
-                        text = stringResource(R.string.add_friend_body),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-                    OutlinedTextField(
-                        value = email,
-                        onValueChange = {
-                            email = it
-                            error = null
-                        },
-                        label = { Text(stringResource(R.string.add_friend_email_label)) },
-                        placeholder = { Text(stringResource(R.string.add_friend_email_placeholder)) },
-                        singleLine = true,
-                        isError = error != null,
-                        supportingText = error?.let { message -> { Text(message) } },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    if (error == null) EmailWarning(emailIssue, onUseSuggestion = { email = it })
-                    TextButton(onClick = { showContacts = true }) {
-                        Icon(Icons.Outlined.Contacts, contentDescription = null, modifier = Modifier.padding(end = 8.dp).size(18.dp))
-                        Text(stringResource(R.string.contacts_from_contacts))
-                    }
+                Spacer(modifier = Modifier.height(14.dp))
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = {
+                        email = it
+                        error = null
+                    },
+                    label = { Text(stringResource(R.string.add_friend_email_label)) },
+                    placeholder = { Text(stringResource(R.string.add_friend_email_placeholder)) },
+                    singleLine = true,
+                    isError = error != null,
+                    supportingText = error?.let { message -> { Text(message) } },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (error == null) EmailWarning(emailIssue, onUseSuggestion = { email = it })
+                TextButton(onClick = { showContacts = true }) {
+                    Icon(Icons.Outlined.Contacts, contentDescription = null, modifier = Modifier.padding(end = 8.dp).size(18.dp))
+                    Text(stringResource(R.string.contacts_from_contacts))
                 }
             }
         },
         confirmButton = {
-            if (invitedEmail != null) {
-                Button(onClick = onDismiss) { Text(stringResource(R.string.picker_done)) }
-            } else Button(
+            Button(
                 enabled = !isAdding,
                 onClick = {
                     val cleanEmail = email.trim()
@@ -232,11 +233,7 @@ private fun AddFriendDialog(
                 }
             }
         },
-        dismissButton = {
-            if (invitedEmail == null) {
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.add_friend_cancel)) }
-            }
-        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.add_friend_cancel)) } },
     )
     if (showContacts) {
         ContactPickerDialog(

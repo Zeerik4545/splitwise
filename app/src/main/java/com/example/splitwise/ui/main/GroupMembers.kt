@@ -271,6 +271,11 @@ fun GroupMemberDialogs(
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
     val failed = { e: Throwable -> e.message ?: resources.getString(R.string.error_unknown) }
+    // The address just invited: "Let them know" follows the invite dialog.
+    var invited by rememberSaveable { mutableStateOf<String?>(null) }
+    invited?.let { email ->
+        SendGroupLinkDialog(groupName = group.name, to = listOf(email), emails = listOf(email), joinLink = actions.joinLink, onDismiss = { invited = null })
+    }
 
     /** Confirmed actions close the dialog first and report the outcome in a snackbar. */
     fun runAndReport(action: suspend () -> Result<*>, success: String?, onSuccess: () -> Unit = {}) {
@@ -305,9 +310,7 @@ fun GroupMemberDialogs(
             keyboardType = KeyboardType.Email,
             onDismiss = onDismiss,
             onSubmit = { email ->
-                actions.invite(email).onSuccess {
-                    actions.showMessage(resources.getString(R.string.invite_sent, Invitation.normalize(email)))
-                }
+                actions.invite(email).onSuccess { invited = Invitation.normalize(email) }
             },
         )
         MemberDialog.Edit -> EditGroupDialog(group = group, onDismiss = onDismiss, onSave = actions.update)

@@ -217,7 +217,10 @@ object JoinLinks {
     private val HOSTS = listOf("splitwise-9d8c08.web.app", "splitwise-9d8c08.firebaseapp.com")
     private val TOKEN = Regex("[A-Za-z0-9]{20,64}")
 
-    fun url(token: String): String = "https://${HOSTS.first()}/join/$token"
+    /** The app's web page: what it does and where to get it. */
+    val HOME = "https://${HOSTS.first()}"
+
+    fun url(token: String): String = "$HOME/join/$token"
 
     /** Same shape the rules accept: a Firestore auto-ID (20 chars) or longer, letters and digits only. */
     fun isToken(token: String): Boolean = TOKEN.matches(token)

@@ -151,7 +151,8 @@ fun validateInviteEmail(raw: String, myEmail: String, alreadyAdded: List<String>
 
 /**
  * Full-screen group composer (route `NewGroup`). [people] are the user's friends and co-members.
- * On success [onCreated] gets the new group's id; on failure the draft stays and the error shows.
+ * On success [onCreated] gets the new group's id, after "Let them know" when there were email invites ([joinLink]
+ * makes the link it sends); on failure the draft stays and the error shows.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -161,6 +162,7 @@ fun GroupComposerScreen(
     onCreate: suspend (Group, List<String>) -> Result<Group>,
     onCreated: (groupId: String) -> Unit,
     onCancel: () -> Unit,
+    joinLink: suspend (groupId: String) -> Result<String>,
     modifier: Modifier = Modifier,
 ) {
     val resources = LocalResources.current
@@ -174,6 +176,7 @@ fun GroupComposerScreen(
     var showPeoplePicker by rememberSaveable { mutableStateOf(false) }
     var showContacts by rememberSaveable { mutableStateOf(false) }
     var isSubmitting by rememberSaveable { mutableStateOf(false) }
+    var created by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) } // id, name; while "Let them know" shows
 
     val candidates = people.filter { it.id != currentUser.id && !it.isGuest }
     val peopleById = candidates.associateBy { it.id }
@@ -210,10 +213,14 @@ fun GroupComposerScreen(
             val result = onCreate(draft.toGroup(), draft.inviteEmails)
             isSubmitting = false
             result.fold(
-                onSuccess = { onCreated(it.id) },
+                onSuccess = { if (draft.inviteEmails.isEmpty()) onCreated(it.id) else created = it.id to it.name },
                 onFailure = { formError = it.message ?: resources.getString(R.string.composer_error_generic) },
             )
         }
+    }
+
+    created?.let { (id, name) ->
+        SendGroupLinkDialog(groupName = name, to = draft.inviteEmails, emails = draft.inviteEmails, joinLink = { joinLink(id) }, onDismiss = { onCreated(id) })
     }
 
     val scroll = rememberScrollState()

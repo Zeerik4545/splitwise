@@ -300,6 +300,7 @@ private fun ShellNavDisplay(
                 onCreate = viewModel::createGroup,
                 onCreated = { nav.replaceTop(GroupDetail(it)) },
                 onCancel = nav::goBack,
+                joinLink = viewModel::joinLink,
             )
         }
         entry<Activity> {

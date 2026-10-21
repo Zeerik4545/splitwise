@@ -95,6 +95,11 @@ class GroupsAndPeopleM4Test {
     val invite = repository.invitations.value.single { it.groupId == created.id }
     assertEquals(Invitation.groupInviteId(created.id, "zoe@example.com"), invite.id)
 
+    // The app can't email by itself: "Let them know" offers the user's own apps, then the group opens.
+    composeTestRule.onNodeWithText("Send zoe@example.com the link to join Beach Trip from your email, WhatsApp or texts.").assertExists()
+    composeTestRule.onNodeWithText("Email").assertExists()
+    click("Not now")
+
     // The composer was replaced by the new group's detail screen.
     composeTestRule.waitUntil(5_000) { composeTestRule.onAllNodes(hasText("Group Members")).fetchSemanticsNodes().isNotEmpty() }
     composeTestRule.onNodeWithContentDescription("Cancel new group").assertDoesNotExist()
@@ -142,6 +147,7 @@ class GroupsAndPeopleM4Test {
         },
         onCreated = {},
         onCancel = {},
+        joinLink = { Result.success("https://splitwise-9d8c08.web.app/join/abcdefghijklmnopqrst") },
       )
     }
     field("Group name").performTextInput("Road Trip")

@@ -13,14 +13,25 @@
         <item quantity="one">Invited %d person</item>
         <item quantity="other">Invited %d people</item>
     </plurals>
-    <string name="contacts_send_link_title">Send the join link</string>
-    <string name="contacts_send_link_one">%1$s has no email. Send them a link to join %2$s.</string>
-    <plurals name="contacts_send_link_many">
-        <item quantity="one">%1$d person has no email. Send them a link to join %2$s.</item>
-        <item quantity="other">%1$d people have no email. Send them a link to join %2$s.</item>
-    </plurals>
     <string name="contacts_send_whatsapp">WhatsApp</string>
     <string name="contacts_send_sms">Text message</string>
+    <!-- "Let them know" after an invite: the app can't email by itself, so the user sends the invite from their own apps -->
+    <string name="invite_send_title">Let them know</string>
+    <string name="invite_send_email">Email</string>
+    <!-- %1$s is a person's name or email, %2$s the group -->
+    <string name="invite_send_group_one">Send %1$s the link to join %2$s from your email, WhatsApp or texts.</string>
+    <plurals name="invite_send_group_many">
+        <item quantity="one">Send %1$d person the link to join %2$s from your email, WhatsApp or texts.</item>
+        <item quantity="other">Send %1$d people the link to join %2$s from your email, WhatsApp or texts.</item>
+    </plurals>
+    <!-- Email subject: %1$s group, %2$s app name -->
+    <string name="invite_send_group_subject">Join %1$s on %2$s</string>
+    <!-- Friend invites have no join link: %1$s the invitee's email -->
+    <string name="invite_send_friend">%1$s isn\'t on Splitwise yet. Send them an invite from your email, WhatsApp or texts.</string>
+    <!-- %1$s app name -->
+    <string name="invite_send_friend_subject">Split expenses with me on %1$s</string>
+    <!-- %1$s app name, %2$s the invitee's email, %3$s the app's web page -->
+    <string name="invite_send_friend_text">I\'m inviting you to split expenses on %1$s. Get the app and sign up with %2$s: %3$s</string>
     <string name="contacts_add">Add</string>
     <!-- %1$d is how many contacts are selected -->
     <string name="contacts_add_count">Add (%1$d)</string>
