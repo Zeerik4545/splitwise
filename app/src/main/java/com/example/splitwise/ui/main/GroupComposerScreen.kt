@@ -35,6 +35,7 @@ import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material.icons.outlined.SportsCricket
 import androidx.compose.material.icons.outlined.Work
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,6 +44,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -80,11 +82,15 @@ import com.example.splitwise.data.model.Invitation
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.newId
 import com.example.splitwise.data.settings.preferredCurrency
+import com.example.splitwise.domain.email.checkEmail
 import com.example.splitwise.domain.money.Currencies
 import com.example.splitwise.domain.money.CurrencyCode
 import com.example.splitwise.ui.components.CurrencyPicker
+import com.example.splitwise.ui.components.EmailWarning
 import com.example.splitwise.ui.components.PickerOption
 import com.example.splitwise.ui.components.SearchablePickerDialog
+import com.example.splitwise.ui.components.emailIssueText
+import com.example.splitwise.ui.components.rememberEmailIssue
 import kotlinx.coroutines.launch
 
 /**
@@ -308,6 +314,7 @@ fun GroupComposerScreen(
             }
 
             ComposerSection(stringResource(R.string.composer_invites_title)) {
+                val emailIssue = rememberEmailIssue(emailInput)
                 InputWithAdd(
                     value = emailInput,
                     onValueChange = {
@@ -327,10 +334,12 @@ fun GroupComposerScreen(
                         )
                     },
                     onAdd = ::addEmail,
+                    warning = { EmailWarning(emailIssue, onUseSuggestion = { emailInput = it }) },
                 )
                 RemovableChips(
                     labels = draft.inviteEmails,
                     onRemove = { index -> update { copy(inviteEmails = inviteEmails - inviteEmails[index]) } },
+                    warnings = draft.inviteEmails.map { email -> checkEmail(email)?.let { emailIssueText(it) } },
                 )
             }
 
@@ -475,19 +484,23 @@ private fun InputWithAdd(
     keyboardType: KeyboardType,
     onAdd: () -> Unit,
     error: String? = null,
+    warning: @Composable () -> Unit = {},
 ) {
     val field = @Composable { fieldModifier: Modifier ->
-        OutlinedTextField(
-            value = value,
-            onValueChange = onValueChange,
-            label = { Text(label) },
-            isError = error != null,
-            supportingText = error?.let { { Text(it) } },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { onAdd() }),
-            modifier = fieldModifier,
-        )
+        Column(fieldModifier) {
+            OutlinedTextField(
+                value = value,
+                onValueChange = onValueChange,
+                label = { Text(label) },
+                isError = error != null,
+                supportingText = error?.let { { Text(it) } },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { onAdd() }),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (error == null) warning() // one message under the field at a time; the error wins
+        }
     }
     val add = @Composable { buttonModifier: Modifier ->
         OutlinedButton(onClick = onAdd, enabled = value.isNotBlank(), shape = MaterialTheme.shapes.small, modifier = buttonModifier) { Text(addLabel) }
@@ -508,7 +521,7 @@ private fun InputWithAdd(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RemovableChips(labels: List<String>, onRemove: (index: Int) -> Unit) {
+private fun RemovableChips(labels: List<String>, onRemove: (index: Int) -> Unit, warnings: List<String?> = emptyList()) {
     if (labels.isEmpty()) return
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         labels.forEachIndexed { index, label ->
@@ -516,6 +529,9 @@ private fun RemovableChips(labels: List<String>, onRemove: (index: Int) -> Unit)
                 selected = false,
                 onClick = { onRemove(index) },
                 label = { Text(label) },
+                leadingIcon = warnings.getOrNull(index)?.let { warning ->
+                    { Icon(Icons.Outlined.WarningAmber, contentDescription = warning, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(InputChipDefaults.IconSize)) }
+                },
                 trailingIcon = {
                     Icon(Icons.Default.Close, contentDescription = stringResource(R.string.composer_remove_item, label), modifier = Modifier.size(18.dp))
                 },

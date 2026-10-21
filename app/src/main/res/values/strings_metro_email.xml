@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Metro Line redesign: warnings under email fields (invite, add friend). Never blocking. -->
+    <string name="email_check_test">This looks like a test address.</string>
+    <string name="email_check_disposable">This is a temporary email service.</string>
+    <!-- %1$s is the corrected email address -->
+    <string name="email_check_typo">Did you mean %1$s?</string>
+    <!-- %1$s is the corrected email address; the button puts it in the field -->
+    <string name="email_check_use">Use %1$s</string>
+    <string name="email_check_no_domain">This domain doesn\'t exist.</string>
+    <string name="email_check_no_mail">This domain can\'t receive email.</string>
+</resources>

@@ -45,7 +45,9 @@ import com.example.splitwise.data.model.Invitation
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.domain.money.Money
 import com.example.splitwise.ui.components.AvatarBadge
+import com.example.splitwise.ui.components.EmailWarning
 import com.example.splitwise.ui.components.RoleBadge
+import com.example.splitwise.ui.components.rememberEmailIssue
 import com.example.splitwise.ui.format.Formatters
 import kotlinx.coroutines.launch
 
@@ -331,23 +333,27 @@ private fun TextEntryDialog(
     var value by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var busy by rememberSaveable { mutableStateOf(false) }
+    val emailIssue = if (keyboardType == KeyboardType.Email) rememberEmailIssue(value) else null
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(title) },
         text = {
-            OutlinedTextField(
-                value = value,
-                onValueChange = {
-                    value = it
-                    error = null
-                },
-                label = { Text(label) },
-                isError = error != null,
-                supportingText = error?.let { { Text(it) } },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Column {
+                OutlinedTextField(
+                    value = value,
+                    onValueChange = {
+                        value = it
+                        error = null
+                    },
+                    label = { Text(label) },
+                    isError = error != null,
+                    supportingText = error?.let { { Text(it) } },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (error == null) EmailWarning(emailIssue, onUseSuggestion = { value = it })
+            }
         },
         confirmButton = {
             Button(
