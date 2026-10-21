@@ -18,11 +18,23 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.Celebration
+import androidx.compose.material.icons.outlined.DirectionsCar
+import androidx.compose.material.icons.outlined.FamilyRestroom
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Flight
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Luggage
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.ShoppingCart
+import androidx.compose.material.icons.outlined.SportsCricket
+import androidx.compose.material.icons.outlined.Work
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -104,7 +116,7 @@ data class GroupDraft(
         val Saver = listSaver<GroupDraft, Any>(
             save = {
                 listOf(
-                    it.groupId, it.name, it.currency.code, it.category.name,
+                    it.groupId, it.name, it.currency.code, it.category.value,
                     ArrayList(it.memberIds), ArrayList(it.guests.map(Guest::id)), ArrayList(it.guests.map(Guest::name)),
                     ArrayList(it.inviteEmails),
                 )
@@ -116,7 +128,7 @@ data class GroupDraft(
                     groupId = it[0] as String,
                     name = it[1] as String,
                     currency = CurrencyCode(it[2] as String),
-                    category = GroupCategory.valueOf(it[3] as String),
+                    category = GroupCategory.of(it[3] as String) ?: GroupCategory.TRIP,
                     memberIds = strings(4),
                     guests = strings(5).zip(strings(6)) { id, name -> Guest(id, name) },
                     inviteEmails = strings(7),
@@ -379,25 +391,74 @@ private fun ComposerSection(title: String, content: @Composable () -> Unit) {
     }
 }
 
-/** Decorative category icon (the chip's text names the category). */
+/** Decorative category icon (the chip's text names the category). Custom names get one picked from their words. */
 internal val GroupCategory.icon: ImageVector
     get() = when (this) {
         GroupCategory.TRIP -> Icons.Outlined.Flight
         GroupCategory.HOME -> Icons.Outlined.Home
         GroupCategory.COUPLE -> Icons.Outlined.FavoriteBorder
         GroupCategory.OTHER -> Icons.Outlined.Groups
+        else -> {
+            val words = value.lowercase().split(' ')
+            CustomCategoryIcons.firstOrNull { (keys, _) -> words.any { word -> keys.any(word::startsWith) } }?.second
+                ?: Icons.Outlined.Category
+        }
     }
 
+// ponytail: keyword match on word starts, English + common Pakistani terms; add rows as users' categories show gaps.
+private val CustomCategoryIcons: List<Pair<List<String>, ImageVector>> = listOf(
+    listOf("work", "office", "team", "job", "colleague") to Icons.Outlined.Work,
+    listOf("family", "parent", "cousin", "kid", "ammi", "abbu") to Icons.Outlined.FamilyRestroom,
+    listOf("food", "dinner", "lunch", "breakfast", "restaurant", "cafe", "chai", "biryani") to Icons.Outlined.Restaurant,
+    listOf("party", "wedding", "shaadi", "birthday", "event", "eid", "celebrat") to Icons.Outlined.Celebration,
+    listOf("cricket", "football", "futsal", "sport", "gym", "padel", "tennis") to Icons.Outlined.SportsCricket,
+    listOf("school", "class", "uni", "college", "study", "course") to Icons.Outlined.School,
+    listOf("car", "ride", "commute", "fuel", "petrol") to Icons.Outlined.DirectionsCar,
+    listOf("shop", "grocer", "mart") to Icons.Outlined.ShoppingCart,
+    listOf("travel", "vacation", "holiday", "tour", "hike", "hiking", "camp") to Icons.Outlined.Luggage,
+    listOf("flat", "house", "hostel", "rent", "roommate") to Icons.Outlined.Home,
+    listOf("movie", "cinema", "game", "gaming", "netflix") to Icons.Outlined.Movie,
+)
+
+/** Preset chips, the chosen custom category's chip, and "New category", which opens a name field. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CategoryChips(selected: GroupCategory, onSelect: (GroupCategory) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        GroupCategory.entries.forEach { category ->
-            FilterChip(
-                selected = selected == category,
-                onClick = { onSelect(category) },
-                label = { Text(category.displayName) },
-                leadingIcon = { Icon(category.icon, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
+    var adding by rememberSaveable { mutableStateOf(false) }
+    var newName by rememberSaveable { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            (GroupCategory.presets + listOfNotNull(selected.takeUnless { it.isPreset })).forEach { category ->
+                FilterChip(
+                    selected = selected == category,
+                    onClick = { onSelect(category) },
+                    label = { Text(category.displayName) },
+                    leadingIcon = { Icon(category.icon, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
+                )
+            }
+            if (!adding) {
+                FilterChip(
+                    selected = false,
+                    onClick = { adding = true },
+                    label = { Text(stringResource(R.string.group_category_new)) },
+                    leadingIcon = { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
+                )
+            }
+        }
+        if (adding) {
+            InputWithAdd(
+                value = newName,
+                onValueChange = { newName = it.take(GroupCategory.MAX_LENGTH) },
+                label = stringResource(R.string.group_category_new_label),
+                addLabel = stringResource(R.string.group_category_add),
+                keyboardType = KeyboardType.Text,
+                onAdd = {
+                    GroupCategory.of(newName)?.let {
+                        onSelect(it)
+                        newName = ""
+                        adding = false
+                    }
+                },
             )
         }
     }

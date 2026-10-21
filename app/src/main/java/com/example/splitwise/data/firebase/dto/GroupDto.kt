@@ -29,7 +29,7 @@ internal object GroupDto {
         if (!data.isSchemaV2()) null else Group(
             id = data.requireString(ID),
             name = data.requireString(NAME),
-            category = enumOr(data.string(CATEGORY), GroupCategory.OTHER),
+            category = data.string(CATEGORY)?.let(GroupCategory::of) ?: GroupCategory.OTHER,
             currency = data.requireCurrency(CURRENCY),
             memberIds = data.stringList(MEMBER_IDS),
             createdBy = data.requireString(CREATED_BY),
@@ -52,7 +52,7 @@ internal object GroupDto {
     fun toMap(group: Group): Map<String, Any?> = mapOf(
         ID to group.id,
         NAME to group.name,
-        CATEGORY to group.category.name,
+        CATEGORY to group.category.value,
         CURRENCY to group.currency.code,
         MEMBER_IDS to group.memberIds,
         GUESTS to group.guests.map(::guestToMap),
@@ -62,7 +62,7 @@ internal object GroupDto {
     )
 
     /** The fields a member may edit (rename / recategorize). */
-    fun detailsUpdate(name: String, category: GroupCategory): Map<String, Any> = mapOf(NAME to name, CATEGORY to category.name)
+    fun detailsUpdate(name: String, category: GroupCategory): Map<String, Any> = mapOf(NAME to name, CATEGORY to category.value)
 
     /** A `guests` list item; also the value for arrayUnion / arrayRemove. */
     fun guestToMap(guest: Guest): Map<String, Any> = mapOf(GUEST_ID to guest.id, GUEST_NAME to guest.name)

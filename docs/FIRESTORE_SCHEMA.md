@@ -32,7 +32,7 @@ Status: target for M3. The app, security rules and tests must all agree with thi
 |---|---|---|
 | id | string | == document ID |
 | name | string | 1–100 chars |
-| category | string | `TRIP`, `HOME`, `COUPLE` or `OTHER` |
+| category | string | a preset code (`TRIP`, `HOME`, `COUPLE`, `OTHER`) or a custom name, 1–30 chars |
 | currency | string | one of the supported codes; fixed after creation |
 | memberIds | list<string> | 1–50, must include `createdBy` |
 | createdBy | string | == auth UID on create; immutable |

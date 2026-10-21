@@ -36,7 +36,9 @@ class GroupRulesTest {
             "creator not a member" to { valid(it) + ("memberIds" to listOf(friend)) },
             "no members" to { valid(it) + ("memberIds" to emptyList<String>()) },
             "51 members" to { valid(it) + ("memberIds" to listOf(me.uid) + List(50) { i -> "m$i" }) },
-            "unknown category" to { valid(it) + ("category" to "BOGUS") },
+            "empty category" to { valid(it) + ("category" to "") },
+            "category 31 chars" to { valid(it) + ("category" to "x".repeat(31)) },
+            "category not a string" to { valid(it) + ("category" to 1) },
             "empty name" to { valid(it) + ("name" to "") },
             "name 101 chars" to { valid(it) + ("name" to "x".repeat(101)) },
             "legacy v1 shape" to {

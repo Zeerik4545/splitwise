@@ -173,7 +173,8 @@ service cloud.firestore {
         hasOnlyAllowedFields(data, ['id', 'name', 'category', 'currency', 'memberIds', 'guests', 'createdBy', 'createdAt', 'schemaVersion']) &&
         isId(data.id) && data.id == groupId &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
-        data.category is string && data.category in ['TRIP', 'HOME', 'COUPLE', 'OTHER'] &&
+        // A preset code (TRIP, HOME, COUPLE, OTHER) or a custom name the user typed.
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 30 &&
         isSupportedCurrency(data.currency) &&
         data.memberIds is list && data.memberIds.size() >= 1 && data.memberIds.size() <= 50 &&
         isId(data.createdBy) && data.createdBy in data.memberIds &&

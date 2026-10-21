@@ -30,4 +30,8 @@
     <!-- Captions next to a signed amount on the person panel; %1$s is a name -->
     <string name="mg_friend_owes_you">%1$s owes you</string>
     <string name="mg_you_owe_friend">you owe %1$s</string>
+    <!-- Group category: a chip that opens a field for a custom category name -->
+    <string name="group_category_new">New category</string>
+    <string name="group_category_new_label">Category name</string>
+    <string name="group_category_add">Add category</string>
 </resources>

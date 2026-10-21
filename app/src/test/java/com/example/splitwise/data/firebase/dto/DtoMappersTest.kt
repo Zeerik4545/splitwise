@@ -129,9 +129,11 @@ class DtoMappersTest {
     }
 
     @Test
-    fun groupUnknownCategoryBecomesOther() {
-        val map = GroupDto.toMap(group) + ("category" to "PARTY")
-        assertEquals(GroupCategory.OTHER, GroupDto.fromMap("g1", map)?.category)
+    fun groupCustomCategoryRoundTrips_blankBecomesOther() {
+        val party = GroupDto.fromMap("g1", GroupDto.toMap(group) + ("category" to "Office Party"))?.category
+        assertEquals("Office Party", party?.displayName)
+        assertEquals("Office Party", GroupDto.toMap(group.copy(category = party!!))["category"])
+        assertEquals(GroupCategory.OTHER, GroupDto.fromMap("g1", GroupDto.toMap(group) + ("category" to " "))?.category)
     }
 
     @Test
