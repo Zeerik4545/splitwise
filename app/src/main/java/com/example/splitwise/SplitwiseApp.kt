@@ -33,7 +33,8 @@ class SplitwiseApp : Application() {
         listOf(phone?.networkCountryIso, phone?.simCountryIso, Locale.getDefault().country)
             .firstNotNullOfOrNull(Currencies::forCountry)
             ?.let { Currencies.default = it }
-        container = if (BuildConfig.BENCHMARK) BenchmarkAppContainer() else DefaultAppContainer(this)
+        // Debug builds talk to the local Firebase emulators; release builds to the live project.
+        container = if (BuildConfig.BENCHMARK) BenchmarkAppContainer() else DefaultAppContainer(this, connectEmulators = BuildConfig.DEBUG)
     }
 
     override fun onTerminate() {

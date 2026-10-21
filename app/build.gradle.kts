@@ -21,6 +21,9 @@ android {
 
     buildTypes {
         release {
+            // ponytail: signed with the debug key so testers' installs keep Google sign-in and App Links (both
+            // registered for it); switch to a Play upload key + its SHAs in Firebase and assetlinks before publishing.
+            signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
