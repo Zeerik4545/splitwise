@@ -13,10 +13,17 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PersonRemove
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.LinkOff
+import androidx.compose.material.icons.outlined.PersonAdd
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -25,13 +32,16 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -49,6 +59,8 @@ import com.example.splitwise.ui.components.EmailWarning
 import com.example.splitwise.ui.components.RoleBadge
 import com.example.splitwise.ui.components.rememberEmailIssue
 import com.example.splitwise.ui.format.Formatters
+import com.example.splitwise.ui.join.joinShareText
+import com.example.splitwise.ui.join.shareText
 import kotlinx.coroutines.launch
 
 /** Membership operations for one group, wired to the ViewModel by the shell. */
@@ -59,6 +71,10 @@ class GroupMemberActions(
     val remove: suspend (memberOrGuestId: String) -> Result<*>,
     val leave: suspend () -> Result<*>,
     val cancelInvite: suspend (invitationId: String) -> Result<*>,
+    /** The group's join URL (created on first use). */
+    val joinLink: suspend () -> Result<String>,
+    /** Owner only: a new join URL; old links stop working. */
+    val resetJoinLink: suspend () -> Result<String>,
     val hasOpenBalance: (memberOrGuestId: String) -> Boolean,
     /** Policy message when the user can't leave (owner / open balance), else null. */
     val leaveBlockedReason: () -> String?,
@@ -74,6 +90,38 @@ sealed interface MemberDialog {
     data object Leave : MemberDialog
     data class LeaveBlocked(val reason: String) : MemberDialog
     data class CancelInvite(val invitation: Invitation) : MemberDialog
+    /** Not a dialog: fetches (or creates) the join link, then opens the share sheet. */
+    data object ShareLink : MemberDialog
+    data object ResetLink : MemberDialog
+}
+
+/** Group detail's top-bar overflow menu: the join link, the membership dialogs, and (owner) resetting the link. */
+@Composable
+fun GroupActionsMenu(group: Group, isOwner: Boolean, openDialog: (MemberDialog) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.group_more_options, group.name))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            listOfNotNull(
+                Triple(R.string.join_share_link, Icons.Outlined.Share, MemberDialog.ShareLink),
+                Triple(R.string.group_add_guest, Icons.Outlined.PersonAdd, MemberDialog.AddGuest),
+                Triple(R.string.group_invite_by_email, Icons.Outlined.Email, MemberDialog.Invite),
+                Triple(R.string.group_edit, Icons.Outlined.Edit, MemberDialog.Edit),
+                if (isOwner) Triple(R.string.join_reset_link, Icons.Outlined.LinkOff, MemberDialog.ResetLink) else null,
+            ).forEach { (label, icon, dialog) ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(label)) },
+                    leadingIcon = { Icon(icon, contentDescription = null) },
+                    onClick = {
+                        open = false
+                        openDialog(dialog)
+                    },
+                )
+            }
+        }
+    }
 }
 
 /** Members (owner badge, "You"), guests (guest badge), pending invites, and the membership actions. */
@@ -88,17 +136,8 @@ fun LazyListScope.groupMemberItems(
     openDialog: (MemberDialog) -> Unit,
 ) {
     val isOwner = group.createdBy == currentUserId
-    item(key = "members_header") {
-        Column {
-            SectionHeader(stringResource(R.string.group_members_title))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 4.dp)) {
-                val shape = MaterialTheme.shapes.small
-                OutlinedButton(onClick = { openDialog(MemberDialog.AddGuest) }, shape = shape) { Text(stringResource(R.string.group_add_guest)) }
-                OutlinedButton(onClick = { openDialog(MemberDialog.Invite) }, shape = shape) { Text(stringResource(R.string.group_invite_by_email)) }
-                OutlinedButton(onClick = { openDialog(MemberDialog.Edit) }, shape = shape) { Text(stringResource(R.string.group_edit)) }
-            }
-        }
-    }
+    // Add guest / invite / rename live in the top bar's overflow menu (GroupActionsMenu).
+    item(key = "members_header") { SectionHeader(stringResource(R.string.group_members_title)) }
     itemsIndexed(members, key = { _, it -> "member_" + it.id }) { index, member ->
         if (index > 0) RowDivider()
         val canRemove = isOwner && member.id != currentUserId
@@ -303,6 +342,23 @@ fun GroupMemberDialogs(
             confirmLabel = stringResource(R.string.invite_cancel),
             onDismiss = onDismiss,
             onConfirm = { runAndReport({ actions.cancelInvite(dialog.invitation.id) }, resources.getString(R.string.invite_cancelled)) },
+        )
+        MemberDialog.ShareLink -> {
+            val context = LocalContext.current
+            LaunchedEffect(Unit) {
+                actions.joinLink().fold(
+                    onSuccess = { shareText(context, joinShareText(context, group.name, it)) },
+                    onFailure = { actions.showMessage(failed(it)) },
+                )
+                onDismiss()
+            }
+        }
+        MemberDialog.ResetLink -> ConfirmDialog(
+            title = stringResource(R.string.join_reset_title),
+            body = stringResource(R.string.join_reset_body, group.name),
+            confirmLabel = stringResource(R.string.join_reset_confirm),
+            onDismiss = onDismiss,
+            onConfirm = { runAndReport(actions.resetJoinLink, resources.getString(R.string.join_reset_done)) },
         )
     }
 }

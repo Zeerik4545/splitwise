@@ -3,6 +3,7 @@ package com.example.splitwise.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.splitwise.data.AuthenticationRepository
+import com.example.splitwise.data.JoinPreview
 import com.example.splitwise.data.LedgerRepository
 import com.example.splitwise.data.SplitwiseRepository
 import com.example.splitwise.data.SyncState
@@ -26,8 +27,10 @@ import com.example.splitwise.domain.money.Money
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * [userBalance] and [totalSpend] are in the group's currency. [members] are the registered members
@@ -290,6 +293,24 @@ class SplitwiseViewModel(
     suspend fun declineInvitation(invitationId: String): Result<Unit> = ledgerRepository.declineInvitation(invitationId)
 
     suspend fun cancelInvitation(invitationId: String): Result<Unit> = ledgerRepository.cancelInvitation(invitationId)
+
+    // ---- Join links ----
+
+    /** The group's shareable join URL (created on first use). */
+    suspend fun joinLink(groupId: String): Result<String> = ledgerRepository.joinLink(groupId)
+
+    /** Owner only: a new URL; every earlier link stops working. */
+    suspend fun resetJoinLink(groupId: String): Result<String> = ledgerRepository.resetJoinLink(groupId)
+
+    suspend fun previewJoinLink(token: String): Result<JoinPreview> = ledgerRepository.previewJoinLink(token)
+
+    /**
+     * Joins and returns the group id once the group is in [uiState] (or after a few seconds), so its
+     * detail screen opens on the group rather than on "no access" while the listener catches up.
+     */
+    suspend fun joinByLink(token: String): Result<String> = ledgerRepository.joinByLink(token).onSuccess { groupId ->
+        withTimeoutOrNull(10_000) { uiState.first { state -> state.groups.any { it.group.id == groupId } } }
+    }
 
     /** True while [memberId] owes or is owed anything in [groupId]; removing them is blocked then. */
     fun hasOpenBalance(groupId: String, memberId: String): Boolean {

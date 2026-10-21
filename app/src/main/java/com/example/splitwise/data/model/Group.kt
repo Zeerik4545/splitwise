@@ -41,7 +41,10 @@ data class Guest(val id: String, val name: String) {
     }
 }
 
-/** [id] is client-generated (idempotency key). [currency] is fixed at creation; [createdBy] is set by the repository. */
+/**
+ * [id] is client-generated (idempotency key). [currency] is fixed at creation; [createdBy] is set by the repository.
+ * [joinToken]: the current shareable join link's token (`groupLinks/{token}`), null until a member creates one.
+ */
 data class Group(
     val id: String,
     val name: String,
@@ -49,5 +52,6 @@ data class Group(
     val currency: CurrencyCode = Currencies.default,
     val memberIds: List<String>,
     val createdBy: String = "",
-    val guests: List<Guest> = emptyList()
+    val guests: List<Guest> = emptyList(),
+    val joinToken: String? = null
 )

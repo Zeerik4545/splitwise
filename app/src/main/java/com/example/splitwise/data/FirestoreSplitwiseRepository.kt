@@ -4,6 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import com.example.splitwise.data.firebase.ExpensesSource
 import com.example.splitwise.data.firebase.FirebaseIdentitySource
+import com.example.splitwise.data.firebase.GroupLinksSource
 import com.example.splitwise.data.firebase.GroupsSource
 import com.example.splitwise.data.firebase.InvitationsSource
 import com.example.splitwise.data.firebase.LedgerListeners
@@ -66,6 +67,7 @@ class FirestoreSplitwiseRepository(
     private val invitationsSource = InvitationsSource(firestore, auth, writes)
     private val usersSource = UsersSource(firestore, identity, invitationsSource, writes)
     private val groupsSource = GroupsSource(firestore, writes)
+    private val groupLinksSource = GroupLinksSource(firestore, groupsSource)
     private val expensesSource = ExpensesSource(firestore, writes)
     private val settlementsSource = SettlementsSource(firestore, writes)
     private val listeners = LedgerListeners(::liveQueries, syncStore)
@@ -261,6 +263,21 @@ class FirestoreSplitwiseRepository(
 
     override suspend fun cancelInvitation(invitationId: String): Result<Unit> =
         online(OnlineOnly.INVITATION) { invitationsSource.cancel(invitationId) }
+
+    // Join links. An existing link is shared offline too; creating, resetting, previewing and joining need the server.
+    override suspend fun joinLink(groupId: String): Result<String> =
+        getGroup(groupId)?.joinToken?.let { Result.success(JoinLinks.url(it)) }
+            ?: online(OnlineOnly.GROUP) { groupLinksSource.token(groupId, currentUserId(), reset = false).map(JoinLinks::url) }
+
+    override suspend fun resetJoinLink(groupId: String): Result<String> = online(OnlineOnly.GROUP) {
+        groupLinksSource.token(groupId, currentUserId(), reset = true).map(JoinLinks::url)
+    }
+
+    override suspend fun previewJoinLink(token: String): Result<JoinPreview> =
+        online(OnlineOnly.GROUP) { groupLinksSource.preview(token, currentUserId()) }
+
+    override suspend fun joinByLink(token: String): Result<String> =
+        online(OnlineOnly.GROUP) { groupLinksSource.join(token, currentUserId()) }
 
     private inline fun <T> online(message: String, block: () -> Result<T>): Result<T> = onlineOnly(isOnline.value, message, block)
 

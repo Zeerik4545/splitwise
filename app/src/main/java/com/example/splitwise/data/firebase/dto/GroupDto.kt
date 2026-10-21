@@ -12,6 +12,7 @@ internal object GroupDto {
     const val COLLECTION = "groups"
     const val MEMBER_IDS = "memberIds"
     const val GUESTS = "guests"
+    const val JOIN_TOKEN = "joinToken"
 
     private const val ID = "id"
     private const val NAME = "name"
@@ -24,7 +25,7 @@ internal object GroupDto {
 
     fun fromSnapshot(doc: DocumentSnapshot): Group? = doc.mapOrSkip(COLLECTION, ::fromMap)
 
-    /** Null for legacy (non-v2) or malformed documents. Unknown categories become OTHER; missing `guests` = none. */
+    /** Null for legacy (non-v2) or malformed documents. Unknown categories become OTHER; missing `guests` = none; `joinToken` is optional. */
     fun fromMap(docId: String, data: Map<String, Any?>): Group? = try {
         if (!data.isSchemaV2()) null else Group(
             id = data.requireString(ID),
@@ -33,6 +34,7 @@ internal object GroupDto {
             currency = data.requireCurrency(CURRENCY),
             memberIds = data.stringList(MEMBER_IDS),
             createdBy = data.requireString(CREATED_BY),
+            joinToken = data.string(JOIN_TOKEN),
             guests = data.field<List<*>>(GUESTS).orEmpty().map {
                 @Suppress("UNCHECKED_CAST")
                 val guest = it as? Map<String, Any?> ?: throw IllegalArgumentException("guest is not a map")

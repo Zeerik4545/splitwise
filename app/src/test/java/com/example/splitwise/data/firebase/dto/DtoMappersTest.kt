@@ -108,6 +108,8 @@ class DtoMappersTest {
     @Test
     fun groupRoundTrip() {
         assertEquals(group, GroupDto.fromMap("g1", GroupDto.toMap(group)))
+        // joinToken is never written on create; read when a link exists.
+        assertEquals(group.copy(joinToken = "tok"), GroupDto.fromMap("g1", GroupDto.toMap(group) + ("joinToken" to "tok")))
     }
 
     @Test
