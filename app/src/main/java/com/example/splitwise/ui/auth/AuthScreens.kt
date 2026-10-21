@@ -8,6 +8,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.graphics.Color
@@ -113,16 +117,19 @@ fun SignInScreen(
             error = emailError,
             enabled = !busy.isBusy,
         )
-        PasswordField(
-            value = password,
-            onValueChange = { password = it; passwordError = null },
-            error = passwordError,
-            enabled = !busy.isBusy,
-            isNewPassword = false,
-            onDone = ::submit,
-        )
-        TextButton(onClick = { onForgotPassword(email.trim()) }, enabled = !busy.isBusy, modifier = Modifier.align(Alignment.End)) {
-            Text(stringResource(R.string.auth_forgot_password))
+        // Forgot password belongs to the password field: no card gap between them.
+        Column(Modifier.fillMaxWidth()) {
+            PasswordField(
+                value = password,
+                onValueChange = { password = it; passwordError = null },
+                error = passwordError,
+                enabled = !busy.isBusy,
+                isNewPassword = false,
+                onDone = ::submit,
+            )
+            TextButton(onClick = { onForgotPassword(email.trim()) }, enabled = !busy.isBusy, modifier = Modifier.align(Alignment.End)) {
+                Text(stringResource(R.string.auth_forgot_password))
+            }
         }
         FormMessage(formError)
         ProgressButton(
@@ -169,10 +176,12 @@ fun CreateAccountScreen(
             value = name,
             onValueChange = { name = it; nameError = null },
             label = { Text(stringResource(R.string.auth_name_label)) },
+            leadingIcon = { Icon(Icons.Outlined.Person, contentDescription = null) },
             isError = nameError != null,
             supportingText = nameError?.let { { Text(stringResource(it)) } },
             singleLine = true,
             enabled = !busy.isBusy,
+            colors = authFieldColors(),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
             modifier = Modifier
                 .fillMaxWidth()
@@ -334,6 +343,7 @@ private fun GoogleButton(busy: BusyState, onGoogleSignIn: suspend () -> AuthResu
         inProgress = busy.running == GOOGLE,
         enabled = !busy.isBusy,
         outlined = true,
+        icon = painterResource(R.drawable.ic_google_g), // official asset, Google sign-in branding kit
         onClick = {
             onError(null)
             busy.launch(GOOGLE) { onError(onGoogleSignIn().errorMessage()) }

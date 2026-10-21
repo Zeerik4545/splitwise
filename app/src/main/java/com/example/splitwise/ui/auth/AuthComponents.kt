@@ -1,7 +1,9 @@
 package com.example.splitwise.ui.auth
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.height
@@ -43,6 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -177,6 +180,10 @@ internal fun OrDivider() {
     }
 }
 
+/** Field colours on the glass card: the unfocused border uses onSurfaceVariant (>= 3:1 on the card in both themes). */
+@Composable
+internal fun authFieldColors() = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant)
+
 @Composable
 internal fun EmailField(
     value: String,
@@ -195,6 +202,7 @@ internal fun EmailField(
         supportingText = error?.let { { Text(stringResource(it)) } },
         singleLine = true,
         enabled = enabled,
+        colors = authFieldColors(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = imeAction),
         keyboardActions = KeyboardActions(onDone = { onDone() }),
         modifier = Modifier
@@ -227,6 +235,7 @@ internal fun PasswordField(
         },
         singleLine = true,
         enabled = enabled,
+        colors = authFieldColors(),
         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
         trailingIcon = {
             IconButton(onClick = { visible = !visible }) {
@@ -277,20 +286,25 @@ internal fun ProgressButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     outlined: Boolean = false,
+    icon: Painter? = null,
 ) {
     val content: @Composable () -> Unit = {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (inProgress) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (inProgress) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+            } else if (icon != null) {
+                Image(icon, contentDescription = null, modifier = Modifier.size(20.dp)) // the label names the action
+            }
             Text(text)
         }
     }
     if (outlined) {
         OutlinedButton(
-            onClick = onClick, enabled = enabled, shape = MaterialTheme.shapes.small, modifier = modifier.fillMaxWidth(),
+            onClick = onClick, enabled = enabled, shape = MaterialTheme.shapes.small, modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
             // Ink label: the muted default read as disabled next to the filled primary button.
             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
         ) { content() }
     } else {
-        Button(onClick = onClick, enabled = enabled, shape = MaterialTheme.shapes.small, modifier = modifier.fillMaxWidth()) { content() }
+        Button(onClick = onClick, enabled = enabled, shape = MaterialTheme.shapes.small, modifier = modifier.fillMaxWidth().heightIn(min = 48.dp)) { content() }
     }
 }

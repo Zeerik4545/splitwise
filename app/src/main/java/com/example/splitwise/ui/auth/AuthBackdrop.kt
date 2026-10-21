@@ -36,7 +36,9 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -89,7 +91,9 @@ internal fun LineMap(animate: Boolean, modifier: Modifier = Modifier) {
         progress.animateTo(1f, tween(DRAW_MS + STAGGER_MS * (MapLines.size - 1), easing = LinearEasing))
         ring.animateTo(1f, spring(dampingRatio = 0.6f))
     }
-    Canvas(modifier) {
+    // Mirrored in RTL, so the map stays on the side away from the (mirrored) lockup.
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    Canvas(modifier.graphicsLayer { if (rtl) scaleX = -1f }) {
         val elapsed = progress.value * (DRAW_MS + STAGGER_MS * (MapLines.size - 1))
         val line = Stroke(12.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = PathEffect.cornerPathEffect(28.dp.toPx()))
         val stationRadius = 7.dp.toPx()
