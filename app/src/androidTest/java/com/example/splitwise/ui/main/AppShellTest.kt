@@ -78,13 +78,13 @@ class AppShellTest {
     setShell()
     openTab("Groups & People")
     click("Trip to Tokyo 🇯🇵")
-    composeTestRule.onNodeWithText("Group Members").assertExists()
+    composeTestRule.onNodeWithText("Your balance in", substring = true).assertExists()
     tab("Groups & People").assertIsSelected()
 
     composeTestRule.onNodeWithContentDescription("Back").performClick()
     composeTestRule.waitForIdle()
 
-    composeTestRule.onNodeWithText("Group Members").assertDoesNotExist()
+    composeTestRule.onNodeWithText("Your balance in", substring = true).assertDoesNotExist()
     composeTestRule.onNodeWithText("New group").assertExists()
   }
 
@@ -103,11 +103,11 @@ class AppShellTest {
     setShell()
     openTab("Groups & People")
     click("Trip to Tokyo 🇯🇵")
-    composeTestRule.onNodeWithText("Group Members").assertExists()
+    composeTestRule.onNodeWithText("Your balance in", substring = true).assertExists()
 
     openTab("Groups & People")
 
-    composeTestRule.onNodeWithText("Group Members").assertDoesNotExist()
+    composeTestRule.onNodeWithText("Your balance in", substring = true).assertDoesNotExist()
     composeTestRule.onNodeWithText("New group").assertExists()
   }
 
@@ -120,7 +120,7 @@ class AppShellTest {
     openTab("Activity")
     openTab("Groups & People")
 
-    composeTestRule.onNodeWithText("Group Members").assertExists()
+    composeTestRule.onNodeWithText("Your balance in", substring = true).assertExists()
   }
 
   @Test
@@ -157,7 +157,7 @@ class AppShellTest {
     composeTestRule.waitForIdle()
 
     tab("Groups & People").assertIsSelected()
-    composeTestRule.onNodeWithText("Group Members").assertExists()
+    composeTestRule.onNodeWithText("Your balance in", substring = true).assertExists()
     // The restored stack still has the list underneath.
     composeTestRule.onNodeWithContentDescription("Back").performClick()
     composeTestRule.waitForIdle()
