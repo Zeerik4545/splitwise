@@ -1,32 +1,10 @@
 package com.example.splitwise.ui.expense.detail
 
 import com.example.splitwise.data.model.Expense
-import com.example.splitwise.domain.money.Money
 import com.example.splitwise.ui.format.Formatters
 import java.util.Locale
 
 // Pure logic behind the expense detail screen, kept free of Android so it's JVM unit-testable.
-
-/** What one expense means for one person, in the expense's own currency. */
-sealed interface ExpenseEffect {
-    /** The user paid [paid]; [share] is their own part; the others owe them [lent] (zero if they only paid for themselves). */
-    data class YouPaid(val paid: Money, val share: Money, val lent: Money) : ExpenseEffect
-
-    /** [payerId] paid; the user's [share] is what they owe the payer. */
-    data class SomeoneElsePaid(val payerId: String, val share: Money) : ExpenseEffect
-
-    data object NotInvolved : ExpenseEffect
-}
-
-fun expenseEffect(expense: Expense, userId: String): ExpenseEffect {
-    val share = expense.splits.filter { it.memberId == userId }
-        .fold(Money.zero(expense.total.currency)) { sum, split -> sum + split.amount }
-    return when {
-        expense.paidById == userId -> ExpenseEffect.YouPaid(expense.total, share, expense.total - share)
-        expense.splits.any { it.memberId == userId } -> ExpenseEffect.SomeoneElsePaid(expense.paidById, share)
-        else -> ExpenseEffect.NotInvolved
-    }
-}
 
 enum class ExpenseField { TITLE, TOTAL, PAYER, SHARES, DATE, NOTES, CATEGORY }
 

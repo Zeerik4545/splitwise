@@ -20,47 +20,6 @@ class ExpenseExplanationTest {
         timestamp = 1_760_000_000_000L,
     )
 
-    // ---- How this affects you ----
-
-    @Test
-    fun payer_lentTheOthersTheirShares() {
-        assertEquals(ExpenseEffect.YouPaid(usd(9_000), usd(3_000), usd(6_000)), expenseEffect(dinner, "me"))
-    }
-
-    @Test
-    fun payerOutsideTheSplit_lentEverything() {
-        val forOthers = dinner.copy(splits = listOf(Split("sarah", usd(4_500)), Split("guest_kenji", usd(4_500))))
-        assertEquals(ExpenseEffect.YouPaid(usd(9_000), usd(0), usd(9_000)), expenseEffect(forOthers, "me"))
-    }
-
-    @Test
-    fun payerWhoPaidOnlyForThemselves_lentNothing() {
-        val solo = dinner.copy(total = usd(3_000), splits = listOf(Split("me", usd(3_000))))
-        assertEquals(ExpenseEffect.YouPaid(usd(3_000), usd(3_000), usd(0)), expenseEffect(solo, "me"))
-    }
-
-    @Test
-    fun participant_owesThePayerTheirShare() {
-        assertEquals(ExpenseEffect.SomeoneElsePaid("me", usd(3_000)), expenseEffect(dinner, "sarah"))
-    }
-
-    @Test
-    fun guestPayer_isNamedAsThePayer() {
-        val guestPaid = dinner.copy(paidById = "guest_kenji")
-        assertEquals(ExpenseEffect.SomeoneElsePaid("guest_kenji", usd(3_000)), expenseEffect(guestPaid, "me"))
-    }
-
-    @Test
-    fun notInSplitOrPayer_isNotInvolved() {
-        assertEquals(ExpenseEffect.NotInvolved, expenseEffect(dinner, "david"))
-    }
-
-    @Test
-    fun amountsStayInTheExpenseCurrency() {
-        val lahore = dinner.copy(total = pkr(900_000), paidById = "david", splits = listOf(Split("me", pkr(450_000)), Split("david", pkr(450_000))))
-        assertEquals(ExpenseEffect.SomeoneElsePaid("david", pkr(450_000)), expenseEffect(lahore, "me"))
-    }
-
     // ---- Revision diff ----
 
     private val names = mapOf("me" to "Alex", "sarah" to "Sarah", "guest_kenji" to "Kenji", "david" to "David")

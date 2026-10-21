@@ -55,16 +55,13 @@ import com.example.splitwise.domain.money.Money
 import com.example.splitwise.ui.SplitwiseViewModel
 import com.example.splitwise.ui.common.ErrorState
 import com.example.splitwise.ui.common.LoadingState
-import com.example.splitwise.ui.expense.detail.ExpenseEffect
 import com.example.splitwise.ui.expense.detail.ExpenseHistory
-import com.example.splitwise.ui.expense.detail.expenseEffect
 import com.example.splitwise.ui.format.Formatters
 import com.example.splitwise.ui.main.ShellDialog
 import com.example.splitwise.ui.sync.PendingLabel
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import com.example.splitwise.theme.TabularFigures
 import com.example.splitwise.theme.lineColorFor
 import com.example.splitwise.ui.components.LineBadge
 import com.example.splitwise.ui.components.icon
@@ -263,13 +260,6 @@ private fun ExpenseDetailContent(
             Text(expense.notes, style = MaterialTheme.typography.bodyMedium)
         }
 
-        // How this affects you
-        SectionHeading(stringResource(R.string.expense_detail_effect_heading))
-        Text(
-            effectText(expenseEffect(expense, me.id), nameOf),
-            style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = TabularFigures),
-        )
-
         // How this splits: a station per share on the group's line, the total at the end.
         SectionHeading(stringResource(R.string.metro_exp_how_it_splits))
         val guest = stringResource(R.string.expense_detail_guest)
@@ -293,19 +283,6 @@ private fun ExpenseDetailContent(
         SectionHeading(stringResource(R.string.expense_history_heading))
         ExpenseHistory(current = expense, revisions = revisions, nameOf = nameOf, onRetry = onRetryHistory, line = line)
     }
-}
-
-@Composable
-private fun effectText(effect: ExpenseEffect, nameOf: (String) -> String): String = when (effect) {
-    is ExpenseEffect.YouPaid ->
-        if (effect.lent.isZero) stringResource(R.string.expense_detail_effect_you_paid_own, Formatters.money(effect.paid))
-        else stringResource(
-            R.string.expense_detail_effect_you_paid,
-            Formatters.money(effect.paid), Formatters.money(effect.share), Formatters.money(effect.lent),
-        )
-    is ExpenseEffect.SomeoneElsePaid ->
-        stringResource(R.string.expense_detail_effect_other_paid, nameOf(effect.payerId), Formatters.money(effect.share))
-    ExpenseEffect.NotInvolved -> stringResource(R.string.expense_detail_effect_not_involved)
 }
 
 /** Section header in Overview's SectionHeader style: titleMedium, a heading, more space above than below. */

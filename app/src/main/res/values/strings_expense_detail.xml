@@ -18,13 +18,6 @@
     <string name="expense_detail_with_people">With %1$s</string>
     <string name="expense_detail_paid_by">Paid by %1$s</string>
     <string name="expense_detail_notes">Notes</string>
-    <string name="expense_detail_effect_heading">How this affects you</string>
-    <!-- %1$s paid, %2$s share, %3$s lent; all formatted amounts with currency -->
-    <string name="expense_detail_effect_you_paid">You paid %1$s and your share is %2$s, so you lent %3$s</string>
-    <string name="expense_detail_effect_you_paid_own">You paid %1$s, all of it your own share</string>
-    <!-- %1$s is the payer's name, %2$s the user's share -->
-    <string name="expense_detail_effect_other_paid">%1$s paid; your share is %2$s, so you owe %1$s %2$s</string>
-    <string name="expense_detail_effect_not_involved">You\'re not part of this expense</string>
     <string name="expense_detail_shares_heading">Shares</string>
     <string name="expense_detail_guest">Guest</string>
     <!-- %1$s is a formatted amount -->

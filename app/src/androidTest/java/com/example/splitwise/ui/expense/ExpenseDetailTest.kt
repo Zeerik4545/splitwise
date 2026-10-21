@@ -62,13 +62,12 @@ class ExpenseDetailTest {
         composeTestRule.onNodeWithText(value, substring = substring)
 
     @Test
-    fun rowFromActivity_opensDetail_withSharesAndEffect() {
+    fun rowFromActivity_opensDetail_withShares() {
         setShell()
         openFromActivity(sushi)
 
         text("In Trip to Tokyo 🇯🇵").assertExists()
         text("Paid by You").assertExists()
-        text("You paid $120.00 and your share is $40.00, so you lent $80.00").assertExists()
         text("Alex (you)").assertExists()
         text("Sarah Chen").assertExists()
         text("David Kim").assertExists()
@@ -155,7 +154,6 @@ class ExpenseDetailTest {
 
         // Shown in the top bar and as the page heading.
         composeTestRule.onAllNodesWithText("High-speed Fiber Internet")[0].assertExists()
-        text("David Kim paid; your share is $30.00, so you owe David Kim $30.00").assertExists()
         composeTestRule.onNodeWithContentDescription("More options for High-speed Fiber Internet").assertDoesNotExist()
     }
 
