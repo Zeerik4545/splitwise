@@ -136,12 +136,12 @@ fun OverviewScreen(
                         TextButton(onClick = onSeeAllActivity) { Text(stringResource(R.string.overview_see_all)) }
                     }
                 }
-                items(recent, key = { it.id }) { item ->
+                itemsIndexed(recent, key = { _, it -> it.id }) { index, item ->
+                    if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     ActivityEventRow(
                         event = item,
                         currentUserId = currentUserId,
                         showDate = true,
-                        modifier = Modifier.padding(bottom = 8.dp),
                         onClick = when (item) {
                             is ActivityEvent.ExpenseAdded -> { { onExpenseClick(item.expense) } }
                             is ActivityEvent.ExpenseEdited -> { { onExpenseClick(item.expense) } }
