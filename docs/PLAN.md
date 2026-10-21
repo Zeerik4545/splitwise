@@ -235,6 +235,13 @@ Status (2026-10-21, on `main`): **done; device tests pass; `defaultCurrency` use
 ### M10: Beta gate
 
 Runs as a final certification pass; the per-milestone DoD should already have covered most of it.
+
+Status (2026-10-21, on `main`): **automated work done; human/device gates open.** Full suite after merge: 191 device tests, 2 emulator-timeout flakes that pass on re-run; unit tests green. Gate tracker: `docs/beta/BETA_GATE_CHECKLIST.md`.
+- Usability kit + debug-only demo seeder ("Demo data" launcher in debug builds): `docs/beta/USABILITY_TEST_KIT.md`.
+- A11y: `ui/a11y/**` tours (default, 200% font, RTL) check labels, 48dp targets, headings, clipping, RTL signs; found issues fixed; `app/lint.xml`.
+- Screenshots: `tools/screenshots.sh` (opt-in suite, galleries gitignored), `docs/screenshots/README.md`.
+- Performance: `:benchmark` (startup, scroll), baseline profile, debug StrictMode: `docs/PERFORMANCE.md`. Emulator numbers aren't usable; budgets there are proposals pending team-lead sign-off.
+- Open: sessions with 5–8 people, TalkBack on a real device, benchmarks on a physical mid-tier phone, Google sign-in end to end on a device, new UI direction.
 - Five-task usability test with 5–8 people: at least 80% unassisted completion.
 - TalkBack, 200% font, RTL, dark theme and smallest-width audit with zero blockers.
 - Crash, ANR, startup and frame baselines on a mid-tier device.
