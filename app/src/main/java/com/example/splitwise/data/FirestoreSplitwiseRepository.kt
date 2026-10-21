@@ -25,6 +25,7 @@ import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.ExpenseRevision
 import com.example.splitwise.data.model.Group
 import com.example.splitwise.data.model.GroupCategory
+import com.example.splitwise.data.model.GroupEvent
 import com.example.splitwise.data.model.Guest
 import com.example.splitwise.data.model.Invitation
 import com.example.splitwise.data.model.Member
@@ -78,6 +79,7 @@ class FirestoreSplitwiseRepository(
     override val syncState: StateFlow<SyncState> = listeners.syncState
     override val members: StateFlow<List<Member>> = usersSource.members
     override val groups: StateFlow<List<Group>> = groupsSource.groups
+    override val groupEvents: StateFlow<List<GroupEvent>> = groupsSource.events
     override val expenses: StateFlow<List<Expense>> = expensesSource.expenses
     override val deletedExpenses: StateFlow<List<Expense>> = expensesSource.deletedExpenses // M7
     override val settlements: StateFlow<List<Settlement>> = settlementsSource.settlements
@@ -96,8 +98,8 @@ class FirestoreSplitwiseRepository(
     }
 
     /**
-     * The listeners wanted for [userId] right now: one per collection, plus expenses and settlements
-     * of each group they belong to, plus invitations to their email once it is verified. Re-evaluated
+     * The listeners wanted for [userId] right now: one per collection, plus expenses, settlements and
+     * the activity log of each group they belong to, plus invitations to their email once it is verified. Re-evaluated
      * when the groups change and when the verified email may have changed.
      */
     private fun liveQueries(userId: String): List<LiveQuery> {
@@ -105,6 +107,7 @@ class FirestoreSplitwiseRepository(
         return listOf(usersSource.liveQuery(), groupsSource.liveQuery(userId, listeners::reconcile)) +
             expensesSource.liveQueries(userId, groupIds) +
             settlementsSource.liveQueries(userId, groupIds) +
+            groupsSource.eventQueries(groupIds) +
             invitationsSource.liveQueries(userId, identity.verifiedEmail)
     }
 
@@ -228,14 +231,15 @@ class FirestoreSplitwiseRepository(
     override suspend fun createGroup(group: Group, inviteEmails: List<String>): Result<Group> {
         val emails = runCatching { normalizeInviteEmails(inviteEmails, excluded = emailsOf(group.memberIds)) }
             .getOrElse { return Result.failure(it) }
-        return groupsSource.create(group, currentUserId(), inviterName(), emails)
+        return groupsSource.create(group, currentUserId(), myName(), emails)
     }
 
     override suspend fun updateGroup(groupId: String, name: String, category: GroupCategory): Result<Unit> = online(OnlineOnly.GROUP) {
-        groupsSource.updateDetails(groupId, name, category)
+        groupsSource.updateDetails(groupId, name, category, currentUserId(), myName())
     }
 
-    override suspend fun addGuest(groupId: String, name: String): Result<Guest> = online(OnlineOnly.GROUP) { groupsSource.addGuest(groupId, name) }
+    override suspend fun addGuest(groupId: String, name: String): Result<Guest> =
+        online(OnlineOnly.GROUP) { groupsSource.addGuest(groupId, name, currentUserId(), myName()) }
 
     override suspend fun inviteToGroup(groupId: String, email: String): Result<Invitation> = runCatching {
         val userId = currentUserId() ?: throw IllegalStateException("No user logged in")
@@ -244,19 +248,21 @@ class FirestoreSplitwiseRepository(
         require(isPlausibleEmail(clean)) { "$clean isn't a valid email address" }
         require(clean != auth.currentUser?.email?.let(Invitation::normalize)) { "You can't invite yourself" }
         require(clean !in emailsOf(group.memberIds)) { "$clean is already in ${group.name}" }
-        invitationsSource.send(groupInvitation(group, clean, userId, inviterName()))
+        invitationsSource.send(groupInvitation(group, clean, userId, myName()))
     }
 
     override suspend fun removeFromGroup(groupId: String, memberOrGuestId: String): Result<Unit> = online(OnlineOnly.GROUP) {
-        groupsSource.remove(groupId, memberOrGuestId, currentUserId(), expenses.value, settlements.value)
+        groupsSource.remove(
+            groupId, memberOrGuestId, currentUserId(), myName(), getMember(memberOrGuestId)?.name, expenses.value, settlements.value
+        )
     }
 
     override suspend fun leaveGroup(groupId: String): Result<Unit> = online(OnlineOnly.GROUP) {
-        groupsSource.leave(groupId, currentUserId(), expenses.value, settlements.value)
+        groupsSource.leave(groupId, currentUserId(), myName(), expenses.value, settlements.value)
     }
 
     override suspend fun acceptInvitation(invitationId: String): Result<Unit> =
-        online(OnlineOnly.INVITATION) { invitationsSource.accept(invitationId) }
+        online(OnlineOnly.INVITATION) { invitationsSource.accept(invitationId, myName(), isMember = { getGroup(it) != null }) }
 
     override suspend fun declineInvitation(invitationId: String): Result<Unit> =
         online(OnlineOnly.INVITATION) { invitationsSource.decline(invitationId) }
@@ -277,15 +283,15 @@ class FirestoreSplitwiseRepository(
         online(OnlineOnly.GROUP) { groupLinksSource.preview(token, currentUserId()) }
 
     override suspend fun joinByLink(token: String): Result<String> =
-        online(OnlineOnly.GROUP) { groupLinksSource.join(token, currentUserId()) }
+        online(OnlineOnly.GROUP) { groupLinksSource.join(token, currentUserId(), myName()) }
 
     private inline fun <T> online(message: String, block: () -> Result<T>): Result<T> = onlineOnly(isOnline.value, message, block)
 
     /** Identity comes from Firebase Auth, never from cached UI state. */
     private fun currentUserId(): String? = auth.currentUser?.uid
 
-    /** Snapshot for invitations ("<name> invited you"); the rules require 1–100 chars. */
-    private fun inviterName(): String = identity.currentUser.value?.name?.trim()?.take(100)?.ifBlank { null } ?: "A friend"
+    /** Snapshot for invitations ("<name> invited you") and group activity; the rules require 1–100 chars. */
+    private fun myName(): String = identity.currentUser.value?.name?.trim()?.take(100)?.ifBlank { null } ?: "A friend"
 
     /** Normalized emails of [memberIds] (as far as profiles are loaded) and of the signed-in user: not invitable. */
     private fun emailsOf(memberIds: List<String>): Set<String> =

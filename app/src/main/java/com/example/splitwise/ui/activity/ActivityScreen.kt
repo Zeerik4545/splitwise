@@ -172,6 +172,7 @@ fun ActivityScreen(
                                     is ActivityEvent.ExpenseEdited -> { { onExpenseClick(event.expense) } }
                                     is ActivityEvent.ExpenseDeleted -> { { deletedId = event.id } }
                                     is ActivityEvent.SettlementRecorded -> { { onSettlementClick(event.settlement) } }
+                                    is ActivityEvent.GroupChanged -> null
                                 },
                             )
                         }
@@ -221,7 +222,7 @@ fun ActivityScreen(
         }
         FilterDialog.CURRENCY -> {
             val options = listOf(PickerOption("", stringResource(R.string.activity_pick_all_currencies))) +
-                events.map { it.currency }.distinct().sorted().map { PickerOption(it, it) }
+                events.mapNotNull { it.currency }.distinct().sorted().map { PickerOption(it, it) }
             SearchablePickerDialog(
                 title = stringResource(R.string.activity_pick_currency),
                 options = options,
@@ -307,6 +308,7 @@ private fun FilterRow(
         TypeChip(ActivityType.EXPENSES, R.string.activity_filter_expenses)
         TypeChip(ActivityType.PAYMENTS, R.string.activity_filter_payments)
         TypeChip(ActivityType.DELETED, R.string.activity_filter_deleted)
+        TypeChip(ActivityType.MEMBERS, R.string.activity_filter_members)
         PickerChip(contextLabel != null, contextLabel ?: stringResource(R.string.activity_filter_context), FilterDialog.CONTEXT)
         PickerChip(filter.currency != null, filter.currency ?: stringResource(R.string.activity_filter_currency), FilterDialog.CURRENCY)
         PickerChip(datesLabel != null, datesLabel ?: stringResource(R.string.activity_filter_dates), FilterDialog.DATES)

@@ -6,6 +6,10 @@ import com.example.splitwise.data.JoinPreview
 import com.example.splitwise.data.firebase.dto.CURRENT_SCHEMA_VERSION
 import com.example.splitwise.data.firebase.dto.GroupDto
 import com.example.splitwise.data.firebase.dto.SCHEMA_VERSION
+import com.example.splitwise.data.firebase.dto.logGroupEvent
+import com.example.splitwise.data.model.GroupEvent
+import com.example.splitwise.data.model.GroupEventType
+import com.example.splitwise.data.model.groupEvent
 import com.example.splitwise.domain.ledger.LedgerValidation
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -53,14 +57,18 @@ internal class GroupLinksSource(private val firestore: FirebaseFirestore, privat
         JoinPreview(groupId, groupName, alreadyMember = isMember(groupId))
     }
 
-    /** Adds [userId] to the group in one batch with `joins/{userId}`; already a member: nothing to write. */
-    suspend fun join(token: String, userId: String?): Result<String> = runCatching {
+    /** Adds [userId] to the group in one batch with `joins/{userId}` and MEMBER_JOINED; already a member: nothing to write. */
+    suspend fun join(token: String, userId: String?, userName: String): Result<String> = runCatching {
         requireNotNull(userId) { "No user logged in" }
         val (groupId, _) = read(token)
         if (isMember(groupId)) return@runCatching groupId
         val batch = firestore.batch()
             .update(groupRef(groupId), GroupDto.MEMBER_IDS, FieldValue.arrayUnion(userId))
             .set(groupRef(groupId).collection(JOINS).document(userId), mapOf(TOKEN to token, JOINED_AT to FieldValue.serverTimestamp()))
+            .logGroupEvent(
+                firestore,
+                groupEvent(groupId, GroupEventType.MEMBER_JOINED, userId, userName, subjectId = userId, details = mapOf(GroupEvent.VIA to GroupEvent.VIA_LINK))
+            )
         try {
             batch.commit().await()
         } catch (e: FirebaseFirestoreException) {

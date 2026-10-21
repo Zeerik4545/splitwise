@@ -136,6 +136,7 @@ fun SearchScreen(
                                     is ActivityEvent.ExpenseEdited -> { { onExpenseClick(event.expense) } }
                                     is ActivityEvent.ExpenseDeleted -> { { deletedId = event.id } }
                                     is ActivityEvent.SettlementRecorded -> null
+                                    is ActivityEvent.GroupChanged -> { { onGroupClick(event.event.groupId) } }
                                 },
                             )
                         }

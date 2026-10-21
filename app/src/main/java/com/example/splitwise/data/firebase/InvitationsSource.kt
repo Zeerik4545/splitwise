@@ -2,10 +2,14 @@ package com.example.splitwise.data.firebase
 
 import com.example.splitwise.data.firebase.dto.GroupDto
 import com.example.splitwise.data.firebase.dto.InvitationDto
+import com.example.splitwise.data.firebase.dto.logGroupEvent
 import com.example.splitwise.data.isPlausibleEmail
 import com.example.splitwise.data.model.Group
+import com.example.splitwise.data.model.GroupEvent
+import com.example.splitwise.data.model.GroupEventType
 import com.example.splitwise.data.model.Invitation
 import com.example.splitwise.data.model.InvitationStatus
+import com.example.splitwise.data.model.groupEvent
 import com.example.splitwise.data.sync.PendingWrites
 import com.example.splitwise.data.sync.QueuedWrite
 import com.google.firebase.auth.FirebaseAuth
@@ -74,10 +78,11 @@ internal class InvitationsSource(
     private fun queued(invitation: Invitation) = QueuedWrite(QueuedWrite.Kind.INVITATION, invitation.id, invitation.email)
 
     /**
-     * Group invite: in one batch, marks it ACCEPTED and adds the user to the group's `memberIds`.
+     * Group invite: in one batch, marks it ACCEPTED, adds the user to the group's `memberIds` and logs
+     * MEMBER_JOINED as [userName] (unless [isMember] says they already are, e.g. joined by link).
      * Friend invite: marks it ACCEPTED and links both users' `friendIds`. Accepting twice succeeds.
      */
-    suspend fun accept(invitationId: String): Result<Unit> = runCatching {
+    suspend fun accept(invitationId: String, userName: String, isMember: (groupId: String) -> Boolean): Result<Unit> = runCatching {
         val user = auth.currentUser ?: throw IllegalStateException("No user logged in")
         // The rules check the token's email_verified; make sure it is current.
         user.getIdToken(true).await()
@@ -87,6 +92,13 @@ internal class InvitationsSource(
         val batch = firestore.batch().update(ref(invitation.id), InvitationDto.statusUpdate(InvitationStatus.ACCEPTED))
         if (invitation.groupId != null) {
             batch.update(firestore.collection(GroupDto.COLLECTION).document(invitation.groupId), GroupDto.MEMBER_IDS, FieldValue.arrayUnion(user.uid))
+            if (!isMember(invitation.groupId)) {
+                val joined = groupEvent(
+                    invitation.groupId, GroupEventType.MEMBER_JOINED, user.uid, userName, subjectId = user.uid,
+                    details = mapOf(GroupEvent.VIA to GroupEvent.VIA_INVITE)
+                )
+                batch.logGroupEvent(firestore, joined)
+            }
         } else {
             batch.linkFriends(firestore, user.uid, invitation.invitedBy)
         }

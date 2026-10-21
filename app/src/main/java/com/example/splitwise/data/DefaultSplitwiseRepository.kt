@@ -5,6 +5,9 @@ import com.example.splitwise.data.model.ExpenseRevision
 import com.example.splitwise.data.model.RevisionKind
 import com.example.splitwise.domain.ledger.ExpensePolicy
 import com.example.splitwise.data.model.GroupCategory
+import com.example.splitwise.data.model.GroupEvent
+import com.example.splitwise.data.model.GroupEventType
+import com.example.splitwise.data.model.groupEvent
 import com.example.splitwise.data.model.Guest
 import com.example.splitwise.data.model.Invitation
 import com.example.splitwise.data.model.InvitationStatus
@@ -490,7 +493,10 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
 
     override suspend fun addGroup(group: Group): Result<Group> = create(group.id) {
         val stamped = prepareGroup(group, _currentUser.value?.id)
-        _groups.value.find { it.id == stamped.id } ?: stamped.also { _groups.value = listOf(it) + _groups.value }
+        _groups.value.find { it.id == stamped.id } ?: stamped.also {
+            _groups.value = listOf(it) + _groups.value
+            log(it.id, GroupEventType.GROUP_CREATED)
+        }
     }
 
     @Deprecated("M4: placeholder people are replaced by guests (addGuest) and invitations; remove once unused")
@@ -648,6 +654,19 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         _groups.value = _groups.value.map { if (it.id == group.id) group else it }
     }
 
+    // ---- Group activity (mirrors docs/FIRESTORE_SCHEMA.md "Group activity") ----
+
+    private val _groupEvents = MutableStateFlow<List<GroupEvent>>(emptyList())
+    override val groupEvents: StateFlow<List<GroupEvent>> = _groupEvents.asStateFlow()
+
+    /** Records [type] by the signed-in user, newest first; called right after the change it describes. */
+    private fun log(
+        groupId: String, type: GroupEventType, subjectId: String? = null, subjectName: String? = null, details: Map<String, String> = emptyMap()
+    ) {
+        val user = me()
+        _groupEvents.value = listOf(groupEvent(groupId, type, user.id, user.name, subjectId, subjectName, details)) + _groupEvents.value
+    }
+
     private fun cleanName(name: String, label: String): String = name.trim().also {
         require(it.isNotEmpty()) { "$label can't be blank" }
         require(it.length <= LedgerValidation.MAX_NAME_LENGTH) { "$label must be at most ${LedgerValidation.MAX_NAME_LENGTH} characters" }
@@ -714,13 +733,18 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         }
         // Everything is validated above, so this "batch" can't half-apply.
         _groups.value = listOf(stamped) + _groups.value
+        log(stamped.id, GroupEventType.GROUP_CREATED)
         emails.forEach { upsertInvitation(Invitation.groupInviteId(stamped.id, it), it, stamped, user) }
         stamped
     }
 
     override suspend fun updateGroup(groupId: String, name: String, category: GroupCategory): Result<Unit> = online(OnlineOnly.GROUP) {
         val group = requireMemberOf(groupId, me())
-        saveGroup(group.copy(name = cleanName(name, "Group name"), category = category))
+        val updated = group.copy(name = cleanName(name, "Group name"), category = category)
+        val changes = GroupEvent.changes(group, updated)
+        if (changes.isEmpty()) return@online
+        saveGroup(updated)
+        log(groupId, GroupEventType.GROUP_UPDATED, details = changes)
     }
 
     override suspend fun addGuest(groupId: String, name: String): Result<Guest> = online(OnlineOnly.GROUP) {
@@ -728,6 +752,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         require(group.guests.size < MembershipPolicy.MAX_GUESTS) { "A group can have at most ${MembershipPolicy.MAX_GUESTS} guests" }
         val guest = Guest(id = Guest.ID_PREFIX + UUID.randomUUID(), name = cleanName(name, "Guest name"))
         saveGroup(group.copy(guests = group.guests + guest))
+        log(groupId, GroupEventType.GUEST_ADDED, guest.id, guest.name)
         guest
     }
 
@@ -747,6 +772,8 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         require(memberOrGuestId in MembershipPolicy.participantIds(group)) { "That person isn't in ${group.name}" }
         MembershipPolicy.requireCanLeave(memberOrGuestId, group, _expenses.value, _settlements.value)
         saveGroup(group.copy(memberIds = group.memberIds - memberOrGuestId, guests = group.guests.filterNot { it.id == memberOrGuestId }))
+        val name = group.guests.find { it.id == memberOrGuestId }?.name ?: getMember(memberOrGuestId)?.name
+        log(groupId, GroupEventType.MEMBER_REMOVED, memberOrGuestId, name)
     }
 
     override suspend fun leaveGroup(groupId: String): Result<Unit> = online(OnlineOnly.GROUP) {
@@ -754,6 +781,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         val group = requireMemberOf(groupId, user)
         MembershipPolicy.requireCanLeave(user.id, group, _expenses.value, _settlements.value)
         saveGroup(group.copy(memberIds = group.memberIds - user.id))
+        log(groupId, GroupEventType.MEMBER_LEFT)
     }
 
     override suspend fun acceptInvitation(invitationId: String): Result<Unit> = online(OnlineOnly.INVITATION) {
@@ -762,7 +790,10 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         val groupId = accepted.groupId
         if (groupId != null) {
             val group = requireGroup(groupId)
-            saveGroup(group.copy(memberIds = (group.memberIds + user.id).distinct()))
+            if (user.id !in group.memberIds) {
+                saveGroup(group.copy(memberIds = group.memberIds + user.id))
+                log(groupId, GroupEventType.MEMBER_JOINED, user.id, details = mapOf(GroupEvent.VIA to GroupEvent.VIA_INVITE))
+            }
         } else {
             linkFriends(user.id, accepted.invitedBy)
         }
@@ -808,6 +839,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
                 "Couldn't join. The group is full (${LedgerValidation.MAX_GROUP_MEMBERS} people)."
             }
             saveGroup(group.copy(memberIds = group.memberIds + user.id))
+            log(group.id, GroupEventType.MEMBER_JOINED, user.id, details = mapOf(GroupEvent.VIA to GroupEvent.VIA_LINK))
         }
         group.id
     }

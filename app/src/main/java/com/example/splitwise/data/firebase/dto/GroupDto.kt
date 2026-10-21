@@ -35,6 +35,7 @@ internal object GroupDto {
             memberIds = data.stringList(MEMBER_IDS),
             createdBy = data.requireString(CREATED_BY),
             joinToken = data.string(JOIN_TOKEN),
+            createdAt = data.millis(CREATED_AT),
             guests = data.field<List<*>>(GUESTS).orEmpty().map {
                 @Suppress("UNCHECKED_CAST")
                 val guest = it as? Map<String, Any?> ?: throw IllegalArgumentException("guest is not a map")
