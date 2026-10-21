@@ -1,9 +1,11 @@
 package com.example.splitwise.ui.main
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,16 +19,20 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Flight
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -40,6 +46,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -217,20 +225,20 @@ fun GroupComposerScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            OutlinedTextField(
-                value = draft.name,
-                onValueChange = {
-                    update { copy(name = it) }
-                    nameError = false
-                },
-                label = { Text(stringResource(R.string.composer_name_label)) },
-                isError = nameError,
-                supportingText = if (nameError) ({ Text(stringResource(R.string.composer_error_name)) }) else null,
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            ComposerSection(stringResource(R.string.currency_label)) {
+            ComposerSection(stringResource(R.string.mg_composer_basics)) {
+                OutlinedTextField(
+                    value = draft.name,
+                    onValueChange = {
+                        update { copy(name = it) }
+                        nameError = false
+                    },
+                    label = { Text(stringResource(R.string.composer_name_label)) },
+                    isError = nameError,
+                    supportingText = if (nameError) ({ Text(stringResource(R.string.composer_error_name)) }) else null,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(stringResource(R.string.currency_label), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
                 CurrencyPicker(selected = draft.currency, onSelect = { update { copy(currency = it) } })
                 Text(
                     text = stringResource(R.string.composer_currency_fixed),
@@ -240,15 +248,7 @@ fun GroupComposerScreen(
             }
 
             ComposerSection(stringResource(R.string.group_category_label)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GroupCategory.entries.forEach { category ->
-                        FilterChip(
-                            selected = draft.category == category,
-                            onClick = { update { copy(category = category) } },
-                            label = { Text(category.displayName) },
-                        )
-                    }
-                }
+                CategoryChips(selected = draft.category, onSelect = { update { copy(category = it) } })
             }
 
             ComposerSection(stringResource(R.string.composer_people_title)) {
@@ -330,7 +330,7 @@ fun GroupComposerScreen(
                 )
             }
 
-            Button(onClick = ::create, enabled = !isSubmitting, modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = ::create, enabled = !isSubmitting, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small) {
                 if (isSubmitting) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
                 } else {
@@ -357,11 +357,42 @@ fun GroupComposerScreen(
     }
 }
 
+/** A group of related fields on a surfaceContainerLow block. */
 @Composable
 private fun ComposerSection(title: String, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(text = title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.large)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(text = title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
         content()
+    }
+}
+
+/** Decorative category icon (the chip's text names the category). */
+internal val GroupCategory.icon: ImageVector
+    get() = when (this) {
+        GroupCategory.TRIP -> Icons.Outlined.Flight
+        GroupCategory.HOME -> Icons.Outlined.Home
+        GroupCategory.COUPLE -> Icons.Outlined.FavoriteBorder
+        GroupCategory.OTHER -> Icons.Outlined.Groups
+    }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun CategoryChips(selected: GroupCategory, onSelect: (GroupCategory) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        GroupCategory.entries.forEach { category ->
+            FilterChip(
+                selected = selected == category,
+                onClick = { onSelect(category) },
+                label = { Text(category.displayName) },
+                leadingIcon = { Icon(category.icon, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
+            )
+        }
     }
 }
 
@@ -377,11 +408,7 @@ private fun InputWithAdd(
     onAdd: () -> Unit,
     error: String? = null,
 ) {
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        itemVerticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+    val field = @Composable { fieldModifier: Modifier ->
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
@@ -391,9 +418,23 @@ private fun InputWithAdd(
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { onAdd() }),
-            modifier = Modifier.weight(1f),
+            modifier = fieldModifier,
         )
-        OutlinedButton(onClick = onAdd, enabled = value.isNotBlank()) { Text(addLabel) }
+    }
+    val add = @Composable { buttonModifier: Modifier ->
+        OutlinedButton(onClick = onAdd, enabled = value.isNotBlank(), shape = MaterialTheme.shapes.small, modifier = buttonModifier) { Text(addLabel) }
+    }
+    if (LocalDensity.current.fontScale >= 1.5f) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            field(Modifier.fillMaxWidth())
+            add(Modifier)
+        }
+    } else {
+        // Side by side; top-aligned so an error line under the field doesn't move the button.
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            field(Modifier.weight(1f))
+            add(Modifier.padding(top = 12.dp)) // centres the 48dp button on the 56dp box under the 8dp label inset
+        }
     }
 }
 
@@ -417,13 +458,12 @@ private fun RemovableChips(labels: List<String>, onRemove: (index: Int) -> Unit)
 
 @Composable
 private fun ComposerSummary(members: List<String>, guests: List<String>, invites: List<String>) {
-    OutlinedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(stringResource(R.string.composer_summary_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
-            SummaryLine(stringResource(R.string.composer_summary_members, members.size), members)
-            SummaryLine(stringResource(R.string.composer_summary_guests, guests.size), guests)
-            SummaryLine(stringResource(R.string.composer_summary_invites, invites.size), invites)
-        }
+    // Flat: a heading and plain lines under the form blocks, not another card.
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(R.string.composer_summary_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+        SummaryLine(stringResource(R.string.composer_summary_members, members.size), members)
+        SummaryLine(stringResource(R.string.composer_summary_guests, guests.size), guests)
+        SummaryLine(stringResource(R.string.composer_summary_invites, invites.size), invites)
     }
 }
 

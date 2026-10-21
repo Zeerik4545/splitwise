@@ -1,26 +1,26 @@
 package com.example.splitwise.ui.main
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.PersonRemove
+import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -87,16 +87,18 @@ fun LazyListScope.groupMemberItems(
 ) {
     val isOwner = group.createdBy == currentUserId
     item(key = "members_header") {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column {
             SectionHeader(stringResource(R.string.group_members_title))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { openDialog(MemberDialog.AddGuest) }) { Text(stringResource(R.string.group_add_guest)) }
-                OutlinedButton(onClick = { openDialog(MemberDialog.Invite) }) { Text(stringResource(R.string.group_invite_by_email)) }
-                OutlinedButton(onClick = { openDialog(MemberDialog.Edit) }) { Text(stringResource(R.string.group_edit)) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 4.dp)) {
+                val shape = MaterialTheme.shapes.small
+                OutlinedButton(onClick = { openDialog(MemberDialog.AddGuest) }, shape = shape) { Text(stringResource(R.string.group_add_guest)) }
+                OutlinedButton(onClick = { openDialog(MemberDialog.Invite) }, shape = shape) { Text(stringResource(R.string.group_invite_by_email)) }
+                OutlinedButton(onClick = { openDialog(MemberDialog.Edit) }, shape = shape) { Text(stringResource(R.string.group_edit)) }
             }
         }
     }
-    items(members, key = { "member_" + it.id }) { member ->
+    itemsIndexed(members, key = { _, it -> "member_" + it.id }) { index, member ->
+        if (index > 0) RowDivider()
         val canRemove = isOwner && member.id != currentUserId
         MemberRow(
             member = member,
@@ -110,7 +112,8 @@ fun LazyListScope.groupMemberItems(
     }
     if (pendingInvites.isNotEmpty()) {
         item(key = "invites_header") { SectionHeader(stringResource(R.string.group_pending_invites)) }
-        items(pendingInvites, key = { "invite_" + it.id }) { invitation ->
+        itemsIndexed(pendingInvites, key = { _, it -> "invite_" + it.id }) { index, invitation ->
+            if (index > 0) RowDivider()
             PendingInviteRow(
                 invitation = invitation,
                 canCancel = invitation.invitedBy == currentUserId,
@@ -122,7 +125,8 @@ fun LazyListScope.groupMemberItems(
         item(key = "leave") {
             OutlinedButton(
                 onClick = { openDialog(actions.leaveBlockedReason()?.let { MemberDialog.LeaveBlocked(it) } ?: MemberDialog.Leave) },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
+                shape = MaterialTheme.shapes.small,
             ) { Text(stringResource(R.string.group_leave)) }
         }
     }
@@ -140,13 +144,13 @@ private fun MemberRow(
     removable: Boolean?,
     onRemove: () -> Unit,
 ) {
-    OutlinedCard(Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            AvatarBadge(initials = member.initials, colorHex = member.avatarColorHex, size = 38.dp)
+    // Flat row; the list draws the dividers.
+    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            AvatarBadge(initials = member.initials, colorHex = member.avatarColorHex, size = 40.dp)
             Column(
                 Modifier
                     .weight(1f)
-                    .padding(horizontal = 12.dp),
+                    .padding(horizontal = 14.dp),
             ) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -178,24 +182,25 @@ private fun MemberRow(
                     Icon(Icons.Default.PersonRemove, contentDescription = stringResource(R.string.member_remove_action, member.name, groupName))
                 }
             }
-        }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PendingInviteRow(invitation: Invitation, canCancel: Boolean, onCancel: () -> Unit) {
-    OutlinedCard(Modifier.fillMaxWidth()) {
         FlowRow(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+                .padding(vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Email, contentDescription = null)
-                Column(Modifier.padding(start = 12.dp)) {
+                // Same 40dp slot as the member avatars, so names line up.
+                Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.Email, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Column(Modifier.padding(start = 14.dp)) {
                     Text(invitation.email, style = MaterialTheme.typography.bodyLarge)
                     Text(
                         stringResource(R.string.invite_pending_by, invitation.inviterName),
@@ -211,7 +216,6 @@ private fun PendingInviteRow(invitation: Invitation, canCancel: Boolean, onCance
                 }
             }
         }
-    }
 }
 
 /** Every membership dialog; results come back through [GroupMemberActions.showMessage]. */
@@ -395,11 +399,7 @@ private fun EditGroupDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(stringResource(R.string.group_category_label), style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GroupCategory.entries.forEach {
-                        FilterChip(selected = category == it, onClick = { category = it }, label = { Text(it.displayName) })
-                    }
-                }
+                CategoryChips(selected = category, onSelect = { category = it })
                 Text(
                     stringResource(R.string.group_currency_locked, group.currency.code),
                     style = MaterialTheme.typography.bodySmall,
