@@ -2,6 +2,7 @@ package com.example.splitwise.di
 
 import android.content.Context
 import android.util.Log
+import com.example.splitwise.data.DefaultSplitwiseRepository
 import com.example.splitwise.data.FirestoreSplitwiseRepository
 import com.example.splitwise.data.SplitwiseRepository
 import com.example.splitwise.data.auth.CredentialManagerGoogleIdTokenProvider
@@ -10,6 +11,7 @@ import com.example.splitwise.data.sync.ConnectivityMonitor
 import com.example.splitwise.data.sync.SharedPreferencesStore
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.runBlocking
 
 /**
  * Application composition root.
@@ -60,4 +62,24 @@ class DefaultAppContainer(
             splitwiseRepository.close()
         }
     }
+}
+
+/**
+ * M10: used only by the benchmark build variants (`BuildConfig.BENCHMARK`): signed in on the in-memory
+ * sample ledger, padded so the Activity list has a full page to scroll. No Firebase.
+ */
+class BenchmarkAppContainer : AppContainer {
+    override val splitwiseRepository: SplitwiseRepository = DefaultSplitwiseRepository().apply {
+        val samples = expenses.value
+        runBlocking { // in-memory writes, they never suspend
+            repeat(60) { i ->
+                val e = samples[i % samples.size]
+                addExpense(e.copy(id = "bench_$i", title = "${e.title} #$i", timestamp = e.timestamp - i * 3_600_000L))
+            }
+        }
+    }
+
+    override val googleIdTokenProvider: GoogleIdTokenProvider = CredentialManagerGoogleIdTokenProvider()
+
+    override fun close() = splitwiseRepository.close()
 }
