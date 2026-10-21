@@ -114,7 +114,7 @@ fun FriendDetailScreen(
             item(key = "balance") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     // One panel; one line per currency, never netted against each other.
-                    InkPanel(stringResource(R.string.mg_balance_with, friend.name.uppercase())) {
+                    InkPanel(stringResource(R.string.mg_balance_with, friend.name)) {
                         if (balancesWithUser.isEmpty()) {
                             PanelNote(stringResource(R.string.mg_settled_with, friend.name))
                         }

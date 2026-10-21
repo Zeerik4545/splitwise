@@ -25,7 +25,7 @@
     <!-- %1$s is a person's name -->
     <string name="mg_no_shared_expenses">No shared expenses with %1$s yet.</string>
     <string name="mg_settled_with">You and %1$s are settled up!</string>
-    <string name="mg_balance_with">BALANCE WITH %1$s</string>
+    <string name="mg_balance_with">Balance with %1$s</string>
     <string name="mg_composer_basics">Name and currency</string>
     <!-- Captions next to a signed amount on the person panel; %1$s is a name -->
     <string name="mg_friend_owes_you">%1$s owes you</string>

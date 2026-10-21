@@ -246,7 +246,7 @@ class ActivityScreenTest {
         search("Sarah")
         composeTestRule.onNodeWithText("People").assertExists()
         click("sarah.chen@example.com")
-        composeTestRule.onNodeWithText("BALANCE WITH SARAH CHEN").assertExists()
+        composeTestRule.onNodeWithText("Balance with Sarah Chen").assertExists()
         composeTestRule.onNodeWithContentDescription("Back").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithContentDescription("Back").performClick()

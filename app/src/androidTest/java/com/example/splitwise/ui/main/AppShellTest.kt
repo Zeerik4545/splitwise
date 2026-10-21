@@ -95,7 +95,7 @@ class AppShellTest {
     click("People")
     click("Sarah Chen")
 
-    composeTestRule.onNodeWithText("BALANCE WITH SARAH CHEN").assertExists()
+    composeTestRule.onNodeWithText("Balance with Sarah Chen").assertExists()
   }
 
   @Test

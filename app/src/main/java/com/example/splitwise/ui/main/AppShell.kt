@@ -321,6 +321,8 @@ private fun ShellNavDisplay(
                     GroupDetailScreen(
                         groupUi = groupUi,
                         expenses = uiState.allExpenses.filter { it.groupId == key.groupId },
+                        settlements = uiState.allSettlements.filter { it.groupId == key.groupId },
+                        onSettlementClick = openSettlement,
                         debts = viewModel.getGroupDebts(key.groupId),
                         memberBalances = viewModel.getGroupBalances(key.groupId),
                         currentUserId = currentUser.id,
@@ -419,6 +421,7 @@ private fun ShellNavDisplay(
                         onSettleUp = settleDebt,
                         onExpenseClick = openExpense,
                         onSettlementClick = openSettlement,
+                        onGroupClick = { nav.push(GroupDetail(it)) },
                     )
                 }
             }
