@@ -105,7 +105,9 @@ internal fun TimelineRow(
     val (title, verb) = when (event) {
         is ActivityEvent.SettlementRecorded -> {
             val from = personName(event.settlement.fromMemberId, info, currentUserId)
-            val to = personName(event.settlement.toMemberId, info, currentUserId)
+            // Object position: "David Kim paid you", not "paid You".
+            val to = if (event.settlement.toMemberId == currentUserId) stringResource(R.string.name_you_object)
+            else personName(event.settlement.toMemberId, info, currentUserId)
             stringResource(R.string.activity_event_payment_title, from, to) to stringResource(R.string.activity_event_payment_by, actor)
         }
         is ActivityEvent.ExpenseAdded -> info.title to stringResource(R.string.activity_event_added, actor)

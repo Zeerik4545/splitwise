@@ -75,13 +75,19 @@ internal fun glassStyle(tintAlpha: Float? = null): HazeStyle {
     )
 }
 
-/** The glass edge: a thin light rim, brighter on top, like light catching a lens. */
+/**
+ * The glass edge: a thin rim, brighter on top, like light catching a lens. On the white light-theme ground a
+ * white rim vanishes, so light uses the outline colour fading down instead.
+ */
 @Composable
 private fun glassRim(): Brush {
-    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    return Brush.verticalGradient(
-        listOf(Color.White.copy(alpha = if (dark) 0.22f else 0.70f), Color.White.copy(alpha = if (dark) 0.04f else 0.15f)),
-    )
+    val scheme = MaterialTheme.colorScheme
+    val dark = scheme.surface.luminance() < 0.5f
+    return if (dark) {
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.04f)))
+    } else {
+        Brush.verticalGradient(listOf(scheme.outlineVariant, scheme.outlineVariant.copy(alpha = 0.45f)))
+    }
 }
 
 /**
@@ -103,7 +109,7 @@ internal fun GlassTabBar(
             .height(64.dp)
             .shadow(16.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f))
             .clip(CircleShape)
-            .hazeEffect(state = hazeState, style = glassStyle())
+            .hazeEffect(state = hazeState, style = glassStyle(tintAlpha = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) null else 0.86f))
             .border(1.dp, glassRim(), CircleShape),
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth().fillMaxHeight().padding(6.dp)) {

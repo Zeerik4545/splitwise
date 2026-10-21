@@ -40,7 +40,7 @@ import com.example.splitwise.ui.components.BalanceSummaryCard
 import com.example.splitwise.ui.components.DebtItemRow
 
 private const val RECENT_ACTIVITY_LIMIT = 5
-private const val ROUTE_STOPS = 4
+private const val ROUTE_STOPS = 3
 
 /** Bottom list padding so the last row can scroll clear of the Add expense FAB and the glass tab bar above which it floats. */
 internal val FabClearance = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 56.dp + 16.dp + GlassBarReserve + 16.dp)
@@ -94,8 +94,11 @@ fun OverviewScreen(
         ) {
             // One signage panel per currency, each with the route of stops that produced it.
             items(uiState.summaries, key = { it.net.currency.code }) { summary ->
+                // One line per strip: the latest stops of the group (or direct items) that moved this balance last.
                 val stops = remember(uiState.allExpenses, uiState.allSettlements, summary.net.currency) {
-                    balanceRoute(uiState.allExpenses, uiState.allSettlements, currentUserId, summary.net.currency, limit = ROUTE_STOPS)
+                    val all = balanceRoute(uiState.allExpenses, uiState.allSettlements, currentUserId, summary.net.currency)
+                    val lead = all.lastOrNull()?.groupId
+                    all.filter { it.groupId == lead }.takeLast(ROUTE_STOPS)
                 }
                 val leadGroup = stops.lastOrNull()?.groupId
                 BalanceSummaryCard(

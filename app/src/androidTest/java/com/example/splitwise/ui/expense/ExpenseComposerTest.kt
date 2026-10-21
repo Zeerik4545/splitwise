@@ -170,7 +170,7 @@ class ExpenseComposerTest {
     // The fourth group can sit below the fold; scroll the list to it first.
     composeTestRule.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(hasText("Lahore Visit 🇵🇰"))
     tap("Lahore Visit 🇵🇰")
-    tap("Add Expense")
+    tap("Add expense")
     type("Description", "Chai")
     type("Amount (PKR)", "500")
     clickButton("Review")

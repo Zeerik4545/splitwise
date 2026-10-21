@@ -17,6 +17,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.Icons
@@ -44,101 +46,63 @@ fun DebtItemRow(
     onSettle: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isFromMe = debt.fromMemberId == currentUserId
+    val isToMe = debt.toMemberId == currentUserId
+    val fromName = if (isFromMe) "You" else fromMember?.name ?: "Someone"
+    val toName = if (isToMe) "You" else toMember?.name ?: "Someone"
+    // One avatar: the other party (the second was always you). Decorative; the name is in the text.
+    val other = if (isFromMe) toMember else fromMember
+    val amount = Formatters.money(debt.amount)
+    val debtText = when {
+        isFromMe -> stringResource(R.string.pay_you_owe, toName, amount)
+        isToMe -> stringResource(R.string.pay_owes_you, fromName, amount)
+        else -> stringResource(R.string.a11y_debt_between, fromName, toName, amount)
+    }
+    val settleLabel = stringResource(R.string.a11y_settle_debt, debtText)
+    val stacked = LocalDensity.current.fontScale >= 1.5f // large font: Settle goes under the text, never beside a squeezed amount
+
     // Flat signage row: the list draws the dividers, no card or shadow.
-    Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Avatars: decorative, the names are in the text next to them.
-            Row(Modifier.clearAndSetSemantics {}, verticalAlignment = Alignment.CenterVertically) {
-                fromMember?.let {
-                    AvatarBadge(
-                        initials = it.initials,
-                        colorHex = it.avatarColorHex,
-                        size = 36.dp
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(6.dp))
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowForward, // mirrors in RTL
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-
-                toMember?.let {
-                    AvatarBadge(
-                        initials = it.initials,
-                        colorHex = it.avatarColorHex,
-                        size = 36.dp
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            // Debt description
-            val isFromMe = debt.fromMemberId == currentUserId
-            val isToMe = debt.toMemberId == currentUserId
-
-            val fromName = if (isFromMe) "You" else fromMember?.name ?: "Someone"
-            val toName = if (isToMe) "You" else toMember?.name ?: "Someone"
-
-            // FlowRow: at large font sizes Settle moves under the text instead of squeezing the amount.
-            FlowRow(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-            Column(
-                modifier = Modifier.padding(end = 8.dp)
-            ) {
-                Text(
-                    text = when {
-                        isFromMe -> "You owe $toName"
-                        isToMe -> "$fromName owes you"
-                        else -> "$fromName owes $toName"
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                val statusColor = when {
+    Row(
+        modifier = modifier.fillMaxWidth().padding(vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = if (stacked) Alignment.Top else Alignment.CenterVertically,
+    ) {
+        other?.let {
+            Box(Modifier.clearAndSetSemantics {}) { AvatarBadge(initials = it.initials, colorHex = it.avatarColorHex, size = 40.dp) }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = when {
+                    isFromMe -> "You owe $toName"
+                    isToMe -> "$fromName owes you"
+                    else -> "$fromName owes $toName"
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = amount,
+                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TabularFigures),
+                color = when {
                     isToMe -> OwedGreen
                     isFromMe -> OwesOrange
                     else -> MaterialTheme.colorScheme.onSurface
-                }
-                Text(
-                    text = Formatters.money(debt.amount),
-                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TabularFigures),
-                    fontWeight = FontWeight.Bold,
-                    color = statusColor
-                )
-            }
-
-            val amount = Formatters.money(debt.amount)
-            val debtText = when {
-                isFromMe -> stringResource(R.string.pay_you_owe, toName, amount)
-                isToMe -> stringResource(R.string.pay_owes_you, fromName, amount)
-                else -> stringResource(R.string.a11y_debt_between, fromName, toName, amount)
-            }
-            val settleLabel = stringResource(R.string.a11y_settle_debt, debtText)
-            FilledTonalButton(
-                onClick = onSettle,
-                modifier = Modifier.semantics { contentDescription = settleLabel },
-                // Default tonal colors: the brand blue on its 15% tint was 4.2:1 (light) / 2.9:1 (dark).
-                shape = MaterialTheme.shapes.small,
-            ) {
-                Text(text = "Settle", fontWeight = FontWeight.SemiBold)
-            }
-            }
+                },
+            )
+            if (stacked) SettleButton(onSettle, settleLabel, Modifier.padding(top = 8.dp))
         }
+        if (!stacked) SettleButton(onSettle, settleLabel)
+    }
+}
+
+@Composable
+private fun SettleButton(onSettle: () -> Unit, label: String, modifier: Modifier = Modifier) {
+    FilledTonalButton(
+        onClick = onSettle,
+        modifier = modifier.semantics { contentDescription = label },
+        // Default tonal colors: the brand blue on its 15% tint was 4.2:1 (light) / 2.9:1 (dark).
+        shape = MaterialTheme.shapes.small,
+    ) {
+        Text(text = "Settle")
     }
 }

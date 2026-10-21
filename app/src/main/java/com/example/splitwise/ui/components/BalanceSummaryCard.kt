@@ -1,9 +1,9 @@
 package com.example.splitwise.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -97,7 +96,7 @@ fun BalanceSummaryCard(
             )
         }
 
-        if (stops.size >= 2) { // one stop is just the balance again
+        if (stops.isNotEmpty()) {
             Spacer(Modifier.height(16.dp))
             RouteStrip(stops, stopLabel, lineColor, panel)
         }
@@ -115,46 +114,71 @@ fun BalanceSummaryCard(
     }
 }
 
-/** The last few stops as a metro strip. Scrolls sideways rather than truncating a label. */
+/**
+ * The latest stops of one line as a metro strip ending at a "Your balance now" terminus. Shows as many stops as
+ * fit the panel at the current font size (never scrolls, never truncates a label; labels wrap at spaces).
+ */
 @Composable
 private fun RouteStrip(stops: List<RouteStop>, stopLabel: @Composable (RouteStop) -> String, lineColor: Color, panel: Color) {
     val pending = LocalPendingIds.current
     val waiting = stringResource(R.string.m8_waiting_to_sync)
-    // reverseScrolling: opens on the newest stop; older ones scroll in from the start side.
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState(), reverseScrolling = true)) {
-        stops.forEachIndexed { index, stop ->
-            val isPending = stop.id in pending
-            Column(
-                modifier = Modifier
-                    .widthIn(min = 88.dp)
-                    .semantics(mergeDescendants = true) { if (isPending) stateDescription = waiting }
-                    .drawBehind {
-                        val y = 7.dp.toPx()
-                        val dot = 7.dp.toPx()
-                        val rtl = layoutDirection == LayoutDirection.Rtl
-                        fun x(v: Float) = if (rtl) size.width - v else v
-                        // Track: from this station onward; the last station ends at its dot.
-                        if (index < stops.lastIndex) {
-                            drawLine(lineColor, Offset(x(dot), y), Offset(x(size.width), y), strokeWidth = 4.dp.toPx())
-                        }
-                        if (isPending) {
-                            drawCircle(panel, radius = dot - 1.dp.toPx(), center = Offset(x(dot), y))
-                            drawCircle(lineColor, radius = dot - 1.5.dp.toPx(), center = Offset(x(dot), y), style = Stroke(3.dp.toPx()))
-                        } else {
-                            drawCircle(PanelText, radius = dot, center = Offset(x(dot), y))
-                            drawCircle(lineColor, radius = dot - 1.5.dp.toPx(), center = Offset(x(dot), y), style = Stroke(3.dp.toPx()))
-                        }
-                    }
-                    .padding(top = 22.dp, end = 20.dp),
-            ) {
-                Text(stopLabel(stop), style = MaterialTheme.typography.labelMedium, color = PanelMuted, softWrap = false)
-                Text(
-                    text = if (isPending) waiting else signed(stop.delta),
-                    style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Ltr, fontFeatureSettings = TabularFigures),
-                    color = PanelText,
-                    softWrap = false,
+    val scale = LocalDensity.current.fontScale.coerceIn(1f, 2f)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = (maxWidth / (88.dp * scale)).toInt().coerceIn(2, 4) // stops + terminus
+        val shown = stops.takeLast(columns - 1)
+        Row(Modifier.fillMaxWidth()) {
+            shown.forEach { stop ->
+                val isPending = stop.id in pending
+                Station(
+                    label = stopLabel(stop),
+                    value = if (isPending) waiting else signed(stop.delta),
+                    lineColor = lineColor, panel = panel, hollow = isPending, terminus = false,
+                    modifier = Modifier.weight(1f).semantics(mergeDescendants = true) { if (isPending) stateDescription = waiting },
                 )
             }
+            Station(
+                label = stringResource(R.string.mg_route_now), value = null,
+                lineColor = lineColor, panel = panel, hollow = false, terminus = true,
+                modifier = Modifier.weight(1f).semantics(mergeDescendants = true) {},
+            )
+        }
+    }
+}
+
+/** One station: dot on the track (ring = pending), the track running on to the next station, label and value below. */
+@Composable
+private fun Station(
+    label: String, value: String?, lineColor: Color, panel: Color, hollow: Boolean, terminus: Boolean, modifier: Modifier,
+) {
+    Column(
+        modifier = modifier
+            .drawBehind {
+                val y = 8.dp.toPx()
+                val r = (if (terminus) 8.dp else 7.dp).toPx()
+                val rtl = layoutDirection == LayoutDirection.Rtl
+                fun x(v: Float) = if (rtl) size.width - v else v
+                if (!terminus) drawLine(lineColor, Offset(x(r), y), Offset(x(size.width + 1f), y), strokeWidth = 4.dp.toPx())
+                when {
+                    terminus -> drawCircle(lineColor, radius = r, center = Offset(x(r), y))
+                    hollow -> {
+                        drawCircle(panel, radius = r - 1.dp.toPx(), center = Offset(x(r), y))
+                        drawCircle(lineColor, radius = r - 1.5.dp.toPx(), center = Offset(x(r), y), style = Stroke(3.dp.toPx()))
+                    }
+                    else -> {
+                        drawCircle(PanelText, radius = r, center = Offset(x(r), y))
+                        drawCircle(lineColor, radius = r - 1.5.dp.toPx(), center = Offset(x(r), y), style = Stroke(3.dp.toPx()))
+                    }
+                }
+            }
+            .padding(top = 24.dp, end = 8.dp),
+    ) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = PanelMuted)
+        if (value != null) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Ltr, fontFeatureSettings = TabularFigures),
+                color = PanelText,
+            )
         }
     }
 }

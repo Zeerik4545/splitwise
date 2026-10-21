@@ -27,6 +27,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -178,7 +179,7 @@ fun GroupDetailScreen(
                         Button(onClick = onAddExpense, modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.small) {
                             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Add Expense")
+                            Text("Add expense")
                         }
                         OutlinedButton(
                             onClick = {
@@ -187,9 +188,10 @@ fun GroupDetailScreen(
                                 onSettleUp(userDebt)
                             },
                             modifier = Modifier.weight(1f).semantics { contentDescription = settleLabel },
-                            shape = MaterialTheme.shapes.small
+                            shape = MaterialTheme.shapes.small,
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
                         ) {
-                            Text("Settle Up")
+                            Text("Settle up")
                         }
                     }
                 }

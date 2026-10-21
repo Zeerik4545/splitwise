@@ -34,6 +34,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.exclude
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.ui.Alignment
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.HazeState
@@ -120,19 +130,32 @@ fun AppShell(viewModel: SplitwiseViewModel, modifier: Modifier = Modifier) {
     // Every screen scrolls under the pill: each adds this to its scroll's bottom padding (Overview and
     // Groups use FabClearance, which includes it) so its last item can scroll clear of the glass.
     val bottomGlassPadding = if (inComposer) 0.dp else GlassBarReserve
+    // Add expense FAB: collapsed while the user scrolls content down, expanded again on any upward scroll.
+    var fabExpanded by remember { mutableStateOf(true) }
+    val fabScroll = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < -1f) fabExpanded = false else if (available.y > 1f) fabExpanded = true
+                return Offset.Zero
+            }
+        }
+    }
     Scaffold(
         modifier = modifier,
+        // Status bar excluded: each screen's (glass) top bar draws behind it and pads its own content.
+        contentWindowInsets = ScaffoldDefaults.contentWindowInsets.exclude(WindowInsets.statusBars),
         snackbarHost = {
             SnackbarHost(snackbarHostState, Modifier.padding(bottom = if (inComposer) 0.dp else GlassBarReserve))
         },
     ) { innerPadding ->
+        // The shell leaves the status bar to each screen's own top bar, so a frosted bar can extend behind it.
         val contentModifier = Modifier
             .fillMaxSize()
             .padding(innerPadding)
             .consumeWindowInsets(innerPadding)
         if (currentUser == null) {
             // The session gate owns sign-in; this only covers the gap before the ledger catches up.
-            LoadingState(contentModifier)
+            LoadingState(contentModifier.statusBarsPadding())
         } else {
             // ---- M8: "Couldn't sync" above every screen but composers; "Waiting to sync" ids for any row ----
             val pendingIds by viewModel.pendingIds.collectAsStateWithLifecycle()
@@ -141,13 +164,17 @@ fun AppShell(viewModel: SplitwiseViewModel, modifier: Modifier = Modifier) {
             Column(
                 Modifier
                     .fillMaxSize()
+                    .nestedScroll(fabScroll)
                     .hazeSource(hazeState),
             ) {
-                if (!inComposer) {
+                // When the banner shows it takes the status bar inset, so the screen below must not add it again.
+                val bannerShown = !inComposer && rejectedWrites.isNotEmpty()
+                if (bannerShown) {
                     RejectedWritesBanner(
                         writes = rejectedWrites,
                         onRetry = { nav.push(ExpenseComposer(retryOf = it.id)) },
                         onDiscard = { viewModel.discardRejectedWrite(it.id) },
+                        modifier = Modifier.statusBarsPadding(),
                     )
                 }
                 CompositionLocalProvider(LocalPendingIds provides pendingIds, LocalBottomGlassPadding provides bottomGlassPadding) {
@@ -159,7 +186,10 @@ fun AppShell(viewModel: SplitwiseViewModel, modifier: Modifier = Modifier) {
                         viewModel = viewModel,
                         openDialog = { dialog = it },
                         showMessage = showMessage,
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .then(if (bannerShown) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier),
                     )
                 }
             }
@@ -169,18 +199,20 @@ fun AppShell(viewModel: SplitwiseViewModel, modifier: Modifier = Modifier) {
                     horizontalAlignment = Alignment.End,
                 ) {
                     if (showFab) {
-                        // Content overload: the label merges into the button's semantics (the text/icon overload doesn't).
-                        // Solid, not glass: white on translucent orange would drop below 4.5:1.
+                        // Solid, not glass: white on translucent orange would drop below 4.5:1. Collapses to the icon
+                        // while scrolling down (M3 standard) so it covers less; the label stays in semantics either way.
+                        val addLabel = stringResource(R.string.shell_add_expense)
                         ExtendedFloatingActionButton(
                             onClick = { nav.push(ExpenseComposer()) },
+                            text = { Text(addLabel, Modifier.clearAndSetSemantics {}) },
+                            icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                            expanded = fabExpanded,
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.padding(end = 24.dp, bottom = 16.dp),
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null)
-                            Spacer(Modifier.width(12.dp))
-                            Text(stringResource(R.string.shell_add_expense))
-                        }
+                            modifier = Modifier
+                                .padding(end = 24.dp, bottom = 16.dp)
+                                .semantics { text = AnnotatedString(addLabel) },
+                        )
                     }
                     GlassTabBar(hazeState = hazeState, selected = nav.selectedTab, onSelect = { nav.selectTab(it) })
                 }

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- "you" in object position, e.g. "David Kim paid you" (name_you is the capitalised subject form). -->
+    <string name="name_you_object">you</string>
+</resources>
