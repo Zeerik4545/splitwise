@@ -35,10 +35,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.res.stringResource
@@ -121,6 +120,7 @@ fun AppShell(viewModel: SplitwiseViewModel, modifier: Modifier = Modifier) {
             if (!inComposer) {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                     TopLevelTab.entries.forEach { tab ->
+                        val tabLabel = stringResource(tab.label)
                         NavigationBarItem(
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -129,16 +129,9 @@ fun AppShell(viewModel: SplitwiseViewModel, modifier: Modifier = Modifier) {
                             ),
                             selected = nav.selectedTab == tab,
                             onClick = { nav.selectTab(tab) },
+                            // Icon-only bar: the name stays in semantics, so TalkBack (and tests) still read "Activity" etc.
                             icon = { Icon(tab.icon, contentDescription = null) },
-                            // Large font: one line, shrunk to fit the fixed-height bar (TalkBack still reads the full label).
-                            label = {
-                                Text(
-                                    stringResource(tab.label),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    autoSize = TextAutoSize.StepBased(minFontSize = 5.sp, maxFontSize = 12.sp),
-                                )
-                            },
+                            modifier = Modifier.semantics { text = AnnotatedString(tabLabel) },
                         )
                     }
                 }
