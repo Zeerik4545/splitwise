@@ -44,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import com.example.splitwise.ui.main.LocalBottomGlassPadding
 import com.example.splitwise.ui.main.SectionHeader
 import androidx.compose.ui.unit.dp
 import com.example.splitwise.R
@@ -154,7 +155,7 @@ fun ActivityScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f).testTag("activity_list"), // :benchmark scroll target
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp + LocalBottomGlassPadding.current),
                 ) {
                     // The network's timetable: each day is one track, its events the stations on it.
                     days.forEach { day ->

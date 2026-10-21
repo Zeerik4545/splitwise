@@ -39,7 +39,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import com.example.splitwise.ui.main.GlassTopAppBar
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -150,9 +152,13 @@ fun RecordPaymentScreen(
 
     BackHandler(enabled = !saving) { close() }
 
+    val scroll = rememberScrollState()
+    val topBarHaze = remember { HazeState() }
     Scaffold(
         topBar = {
-            TopAppBar(
+            GlassTopAppBar(
+                hazeState = topBarHaze,
+                scrolled = scroll.canScrollBackward,
                 title = { Text(stringResource(if (draft.reviewing) R.string.pay_title_review else R.string.pay_title), Modifier.semantics { heading() }) },
                 navigationIcon = {
                     IconButton(onClick = ::close, enabled = !saving) {
@@ -196,11 +202,14 @@ fun RecordPaymentScreen(
             }
         },
     ) { padding ->
+        // Scrolls under the glass top bar; stops at the pinned action footer.
         val content = Modifier
             .fillMaxSize()
-            .padding(padding)
+            .padding(bottom = padding.calculateBottomPadding())
             .consumeWindowInsets(padding)
-            .verticalScroll(rememberScrollState())
+            .hazeSource(topBarHaze)
+            .verticalScroll(scroll)
+            .padding(top = padding.calculateTopPadding())
             .padding(16.dp)
         when {
             debt == null -> DebtChooser(

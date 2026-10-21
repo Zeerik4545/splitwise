@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.example.splitwise.R
 import com.example.splitwise.data.SyncState
 import com.example.splitwise.ui.format.Formatters
+import com.example.splitwise.ui.main.LocalBottomGlassPadding
 
 /** Full-area progress with stable layout; never a fake empty state. */
 @Composable
@@ -169,6 +170,7 @@ private fun StateMessage(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
+            .padding(bottom = LocalBottomGlassPadding.current) // keeps the action clear of the floating tab pill
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,

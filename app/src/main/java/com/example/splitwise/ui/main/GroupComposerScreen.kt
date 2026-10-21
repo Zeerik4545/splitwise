@@ -36,7 +36,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.remember
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -203,10 +205,14 @@ fun GroupComposerScreen(
         }
     }
 
+    val scroll = rememberScrollState()
+    val topBarHaze = remember { HazeState() }
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBar(
+            GlassTopAppBar(
+                hazeState = topBarHaze,
+                scrolled = scroll.canScrollBackward,
                 title = { Text(stringResource(R.string.composer_title), Modifier.semantics { heading() }) },
                 navigationIcon = {
                     IconButton(onClick = onCancel, enabled = !isSubmitting) {
@@ -219,9 +225,10 @@ fun GroupComposerScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
                 .consumeWindowInsets(padding)
-                .verticalScroll(rememberScrollState())
+                .hazeSource(topBarHaze)
+                .verticalScroll(scroll)
+                .padding(padding)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

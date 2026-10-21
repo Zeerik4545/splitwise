@@ -1,11 +1,13 @@
 package com.example.splitwise.ui.main
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,13 +17,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -38,8 +47,14 @@ import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 
-/** Pill height plus its bottom margin: what a screen must leave clear when content doesn't scroll under it. */
+/** Pill height plus its bottom margin: the space below a screen's last item so it can scroll clear of the pill. */
 internal val GlassBarReserve: Dp = 64.dp + 12.dp + 16.dp
+
+/**
+ * Bottom padding every scrolling screen adds inside its scroll so its last item can scroll clear of the
+ * floating tab pill: [GlassBarReserve] while the pill shows, 0 where it's hidden (composers, outside the shell).
+ */
+val LocalBottomGlassPadding = compositionLocalOf { 0.dp }
 
 /**
  * Frosted glass for floating chrome only (never content). Blurs what scrolls beneath on Android 12+;
@@ -47,13 +62,13 @@ internal val GlassBarReserve: Dp = 64.dp + 12.dp + 16.dp
  * text >= 4.5:1 whatever passes underneath.
  */
 @Composable
-internal fun glassStyle(): HazeStyle {
+internal fun glassStyle(tintAlpha: Float? = null): HazeStyle {
     val scheme = MaterialTheme.colorScheme
     val dark = scheme.surface.luminance() < 0.5f
     val base = if (dark) scheme.surfaceContainerHigh else scheme.surface
     return HazeStyle(
         backgroundColor = scheme.surface,
-        tint = HazeTint(base.copy(alpha = if (dark) 0.78f else 0.80f)),
+        tint = HazeTint(base.copy(alpha = tintAlpha ?: if (dark) 0.78f else 0.80f)),
         blurRadius = 24.dp,
         noiseFactor = 0.05f,
         fallbackTint = HazeTint(base),
@@ -126,4 +141,44 @@ internal fun GlassTabBar(
             }
         }
     }
+}
+
+/**
+ * Top app bar floating over its screen's content. At rest ([scrolled] false) it is flat on the page; once content
+ * scrolls beneath it, it fades to frosted glass with a 1dp hairline. The screen's scroll container is the
+ * [hazeState] source and applies the Scaffold padding inside its scroll, so the first item starts below the bar.
+ * Pass the scroll state's `canScrollBackward` as [scrolled].
+ *
+ * Tint 0.88, above the pill's ~0.8: the bar can carry secondary text (onSurfaceVariant), which must keep 4.5:1 over
+ * the worst content beneath (ink panel in light theme: 4.56; white in dark theme: 5.07).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun GlassTopAppBar(
+    title: @Composable () -> Unit,
+    hazeState: HazeState,
+    scrolled: Boolean,
+    modifier: Modifier = Modifier,
+    navigationIcon: @Composable () -> Unit = {},
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    val glass by animateFloatAsState(if (scrolled) 1f else 0f, label = "topBarGlass")
+    val hairline = MaterialTheme.colorScheme.outlineVariant
+    val glassModifier = if (glass > 0f) {
+        Modifier
+            .hazeEffect(state = hazeState, style = glassStyle(tintAlpha = 0.88f)) { alpha = glass }
+            .drawBehind {
+                val h = 1.dp.toPx()
+                drawRect(hairline.copy(alpha = glass), topLeft = Offset(0f, size.height - h), size = Size(size.width, h))
+            }
+    } else {
+        Modifier
+    }
+    TopAppBar(
+        title = title,
+        navigationIcon = navigationIcon,
+        actions = actions,
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent),
+        modifier = modifier.then(glassModifier),
+    )
 }

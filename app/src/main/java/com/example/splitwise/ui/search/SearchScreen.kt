@@ -47,6 +47,7 @@ import com.example.splitwise.ui.activity.activityEvents
 import com.example.splitwise.ui.common.EmptyState
 import com.example.splitwise.ui.components.AvatarBadge
 import com.example.splitwise.ui.components.GroupItemCard
+import com.example.splitwise.ui.main.LocalBottomGlassPadding
 import com.example.splitwise.ui.main.SectionHeader
 
 private const val MAX_ACTIVITY_RESULTS = 25
@@ -105,7 +106,7 @@ fun SearchScreen(
                     title = stringResource(R.string.activity_no_matches_title),
                     body = stringResource(R.string.search_no_results, query.trim()),
                 )
-                else -> LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+                else -> LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp + LocalBottomGlassPadding.current)) {
                     // Groups ride their line (badge + your position on it), as on Overview.
                     val groups = results.groups.mapNotNull { g -> uiState.groups.find { it.group.id == g.id } }
                     if (groups.isNotEmpty()) {
