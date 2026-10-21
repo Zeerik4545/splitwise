@@ -6,6 +6,21 @@
     <string name="contacts_from_contacts">From contacts</string>
     <string name="contacts_title_invite">Invite from contacts</string>
     <string name="contacts_title_friend">Choose a friend</string>
+    <!-- Group detail: overflow item, picker title (%1$s group), outcome, and the join-link step for phone-only picks -->
+    <string name="contacts_add_from">Add from contacts</string>
+    <string name="contacts_title_group">Add to %1$s</string>
+    <plurals name="contacts_invited">
+        <item quantity="one">Invited %d person</item>
+        <item quantity="other">Invited %d people</item>
+    </plurals>
+    <string name="contacts_send_link_title">Send the join link</string>
+    <string name="contacts_send_link_one">%1$s has no email. Send them a link to join %2$s.</string>
+    <plurals name="contacts_send_link_many">
+        <item quantity="one">%1$d person has no email. Send them a link to join %2$s.</item>
+        <item quantity="other">%1$d people have no email. Send them a link to join %2$s.</item>
+    </plurals>
+    <string name="contacts_send_whatsapp">WhatsApp</string>
+    <string name="contacts_send_sms">Text message</string>
     <string name="contacts_add">Add</string>
     <!-- %1$d is how many contacts are selected -->
     <string name="contacts_add_count">Add (%1$d)</string>

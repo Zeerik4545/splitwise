@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.PersonAdd
@@ -93,6 +94,7 @@ sealed interface MemberDialog {
     /** Not a dialog: fetches (or creates) the join link, then opens the share sheet. */
     data object ShareLink : MemberDialog
     data object ResetLink : MemberDialog
+    data object FromContacts : MemberDialog
 }
 
 /** Group detail's top-bar overflow menu: the join link, the membership dialogs, and (owner) resetting the link. */
@@ -108,6 +110,7 @@ fun GroupActionsMenu(group: Group, isOwner: Boolean, openDialog: (MemberDialog) 
                 Triple(R.string.join_share_link, Icons.Outlined.Share, MemberDialog.ShareLink),
                 Triple(R.string.group_add_guest, Icons.Outlined.PersonAdd, MemberDialog.AddGuest),
                 Triple(R.string.group_invite_by_email, Icons.Outlined.Email, MemberDialog.Invite),
+                Triple(R.string.contacts_add_from, Icons.Outlined.Contacts, MemberDialog.FromContacts),
                 Triple(R.string.group_edit, Icons.Outlined.Edit, MemberDialog.Edit),
                 if (isOwner) Triple(R.string.join_reset_link, Icons.Outlined.LinkOff, MemberDialog.ResetLink) else null,
             ).forEach { (label, icon, dialog) ->
@@ -353,6 +356,7 @@ fun GroupMemberDialogs(
                 onDismiss()
             }
         }
+        MemberDialog.FromContacts -> AddFromContacts(group, actions, scope, onDismiss)
         MemberDialog.ResetLink -> ConfirmDialog(
             title = stringResource(R.string.join_reset_title),
             body = stringResource(R.string.join_reset_body, group.name),
