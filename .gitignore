@@ -23,3 +23,6 @@ docs/screenshots/20*/
 # Impeccable review captures and decision-page state (regenerated per review)
 .impeccable/review/
 .impeccable/questions/
+
+# Firebase emulator logs
+*-debug.log

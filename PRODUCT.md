@@ -36,7 +36,7 @@ The ledger never fakes or hides anything. Every balance traces back to its expen
 ## Brand Commitments
 
 - **The name is a placeholder.** "Splitwise" is another company's trademark and will be renamed before any public release. Design brand-neutral: no logo or app icon tied to the current name, and the name must be swappable via `app_name`.
-- No binding colours, fonts or references from the team lead. The previous "Azure Ledger" direction (`docs/design/AZURE_LEDGER_DESIGN_SYSTEM.md`) was rejected.
+- No binding colours, fonts or references from the team lead. The previous "Azure Ledger" direction was rejected (in git history at `75f0642`).
 - The team lead wants a premium feel.
 
 ## Evidence on Hand

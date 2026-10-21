@@ -3,7 +3,7 @@
 Status: single source of truth, replacing `revamp/`, `architecture/` and `product-audit/` (all three are still in git history at `75f0642`)
 Last updated: 2026-10-20
 
-**Visual design is on hold.** The team lead has not approved the Azure Ledger direction ([`design/AZURE_LEDGER_DESIGN_SYSTEM.md`](design/AZURE_LEDGER_DESIGN_SYSTEM.md)). Until a new direction lands, screens use plain Material 3 defaults, and no milestone waits on visual polish.
+**Visual design: Metro Line** (chosen 2026-10-21; rules in [`design/METRO_UI_GUIDE.md`](design/METRO_UI_GUIDE.md), direction in `.impeccable/surfaces/`). The team lead's sign-off is still pending.
 
 ---
 
