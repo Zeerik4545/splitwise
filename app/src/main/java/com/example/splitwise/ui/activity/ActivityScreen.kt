@@ -8,14 +8,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,8 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
+import com.example.splitwise.ui.main.SectionHeader
 import androidx.compose.ui.unit.dp
 import com.example.splitwise.R
 import com.example.splitwise.data.SyncState
@@ -110,6 +114,7 @@ fun ActivityScreen(
                 body = stringResource(R.string.activity_empty_body),
                 actionLabel = stringResource(R.string.shell_add_expense),
                 onAction = onAddExpense,
+                illustration = R.drawable.illus_empty_activity,
             )
         },
     ) {
@@ -149,15 +154,18 @@ fun ActivityScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f).testTag("activity_list"), // :benchmark scroll target
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
                 ) {
+                    // The network's timetable: each day is one track, its events the stations on it.
                     days.forEach { day ->
                         stickyHeader(key = "day-${day.dayStartMillis}") { DayHeader(day.daysAgo, day.dayStartMillis) }
-                        items(day.events, key = { it.id }) { event ->
-                            ActivityEventRow(
+                        itemsIndexed(day.events, key = { _, it -> it.id }) { index, event ->
+                            TimelineRow(
                                 event = event,
                                 currentUserId = me,
+                                trackAbove = index > 0,
+                                trackBelow = index < day.events.lastIndex,
+                                dividerAbove = index > 0,
                                 onClick = when (event) {
                                     is ActivityEvent.ExpenseAdded -> { { onExpenseClick(event.expense) } }
                                     is ActivityEvent.ExpenseEdited -> { { onExpenseClick(event.expense) } }
@@ -169,7 +177,11 @@ fun ActivityScreen(
                     }
                     if (matches.size > visible.size) {
                         item(key = "load-more") {
-                            Button(onClick = { pages++ }, modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(
+                                onClick = { pages++ },
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                            ) {
                                 Text(stringResource(R.string.activity_load_more))
                             }
                         }
@@ -244,14 +256,8 @@ private fun DayHeader(daysAgo: Int, dayStartMillis: Long) {
         1 -> stringResource(R.string.activity_day_yesterday)
         else -> Formatters.shortDate(dayStartMillis)
     }
-    Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(vertical = 8.dp).semantics { heading() },
-        )
-    }
+    // Opaque, so rows scrolling under the sticky header don't show through.
+    Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) { SectionHeader(label) }
 }
 
 @Composable
@@ -277,12 +283,32 @@ private fun FilterRow(
         Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        FilterChip(ActivityType.EXPENSES in filter.types, { toggle(ActivityType.EXPENSES) }, { Text(stringResource(R.string.activity_filter_expenses)) })
-        FilterChip(ActivityType.PAYMENTS in filter.types, { toggle(ActivityType.PAYMENTS) }, { Text(stringResource(R.string.activity_filter_payments)) })
-        FilterChip(ActivityType.DELETED in filter.types, { toggle(ActivityType.DELETED) }, { Text(stringResource(R.string.activity_filter_deleted)) })
-        FilterChip(contextLabel != null, { onOpen(FilterDialog.CONTEXT) }, { Text(contextLabel ?: stringResource(R.string.activity_filter_context)) })
-        FilterChip(filter.currency != null, { onOpen(FilterDialog.CURRENCY) }, { Text(filter.currency ?: stringResource(R.string.activity_filter_currency)) })
-        FilterChip(datesLabel != null, { onOpen(FilterDialog.DATES) }, { Text(datesLabel ?: stringResource(R.string.activity_filter_dates)) })
+        @Composable
+        fun TypeChip(type: ActivityType, label: Int) {
+            val on = type in filter.types
+            FilterChip(
+                selected = on,
+                onClick = { toggle(type) },
+                label = { Text(stringResource(label)) },
+                leadingIcon = if (on) { { Icon(Icons.Default.Check, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) } } else null,
+            )
+        }
+
+        // Picker chips open a dialog: the drop-down arrow says so.
+        @Composable
+        fun PickerChip(selected: Boolean, text: String, dialog: FilterDialog) = FilterChip(
+            selected = selected,
+            onClick = { onOpen(dialog) },
+            label = { Text(text) },
+            trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) },
+        )
+
+        TypeChip(ActivityType.EXPENSES, R.string.activity_filter_expenses)
+        TypeChip(ActivityType.PAYMENTS, R.string.activity_filter_payments)
+        TypeChip(ActivityType.DELETED, R.string.activity_filter_deleted)
+        PickerChip(contextLabel != null, contextLabel ?: stringResource(R.string.activity_filter_context), FilterDialog.CONTEXT)
+        PickerChip(filter.currency != null, filter.currency ?: stringResource(R.string.activity_filter_currency), FilterDialog.CURRENCY)
+        PickerChip(datesLabel != null, datesLabel ?: stringResource(R.string.activity_filter_dates), FilterDialog.DATES)
         if (clearable) TextButton(onClick = { onChange(ActivityFilter()) }) { Text(stringResource(R.string.activity_filter_clear)) }
     }
 }

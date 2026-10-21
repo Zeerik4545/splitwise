@@ -1,31 +1,44 @@
 package com.example.splitwise.ui.activity
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.example.splitwise.ui.sync.PendingLabel
 import com.example.splitwise.R
 import com.example.splitwise.domain.activity.ActivityEvent
 import com.example.splitwise.domain.activity.ActivityStatus
 import com.example.splitwise.domain.activity.EventInfo
+import com.example.splitwise.domain.ledger.balanceRoute
+import com.example.splitwise.domain.money.Money
+import com.example.splitwise.theme.OwedGreen
+import com.example.splitwise.theme.OwesOrange
+import com.example.splitwise.theme.TabularFigures
+import com.example.splitwise.theme.lineColorFor
 import com.example.splitwise.ui.SplitwiseUiState
-import com.example.splitwise.ui.components.RoleBadge
 import com.example.splitwise.ui.format.Formatters
+import com.example.splitwise.ui.sync.LocalPendingIds
+import com.example.splitwise.ui.sync.PendingLabel
 
 /** Every event the signed-in user can see, newest first. */
 fun SplitwiseUiState.activityEvents(): List<ActivityEvent> = com.example.splitwise.domain.activity.buildActivityEvents(
@@ -64,6 +77,28 @@ fun ActivityEventRow(
     modifier: Modifier = Modifier,
     showDate: Boolean = false,
     onClick: (() -> Unit)? = null,
+) = TimelineRow(event, currentUserId, modifier, showDate, onClick)
+
+private val RowPadding = 12.dp
+private val StationColumn = 24.dp
+private val Gap = 12.dp
+
+/**
+ * A stop on the timetable: a station in its group's line colour (neutral for non-group items), the title,
+ * who did it and where, and the amount. Filled station = confirmed, ring = waiting to sync, grey = deleted
+ * or reversed. [trackAbove]/[trackBelow] join the station to its neighbours on one continuous track;
+ * [dividerAbove] draws a divider inset past the track, so the track stays unbroken.
+ */
+@Composable
+internal fun TimelineRow(
+    event: ActivityEvent,
+    currentUserId: String,
+    modifier: Modifier = Modifier,
+    showDate: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    trackAbove: Boolean = false,
+    trackBelow: Boolean = false,
+    dividerAbove: Boolean = false,
 ) {
     val info = event.info
     val actor = personName(info.actorId, info, currentUserId)
@@ -77,29 +112,125 @@ fun ActivityEventRow(
         is ActivityEvent.ExpenseEdited -> info.title to stringResource(R.string.activity_event_edited, actor)
         is ActivityEvent.ExpenseDeleted -> info.title to stringResource(R.string.activity_event_deleted, actor)
     }
-    val subtitle = listOfNotNull(verb, info.groupName, if (showDate) Formatters.shortDate(info.timestamp) else null)
+    val subtitle = listOfNotNull(verb, info.groupName, if (showDate) Formatters.shortDate(info.timestamp).replace(' ', ' ') else null) // keep "Oct 21" on one line
         .joinToString(" • ")
     val status = statusLabel(event.status)
-    Card(
+    val inactive = event.status == ActivityStatus.DELETED || event.status == ActivityStatus.REVERSED
+    val pending = event.id in LocalPendingIds.current
+    val colors = MaterialTheme.colorScheme
+
+    val station = when {
+        inactive -> colors.onSurfaceVariant.copy(alpha = 0.38f) // greyed, yet distinct from the track in both themes
+        info.groupId != null -> lineColorFor(info.groupId).fill
+        else -> colors.outline
+    }
+    val track = colors.outlineVariant
+    val ground = colors.surface
+    val titleStyle = MaterialTheme.typography.titleMedium
+    val density = LocalDensity.current
+    // The station sits on the title's first line at any font scale.
+    val stationY = with(density) { RowPadding.toPx() + titleStyle.lineHeight.toPx() / 2 }
+    val stacked = density.fontScale >= 1.5f // large font: amounts move under the text instead of squeezing it
+
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClickLabel = title, onClick = onClick) else Modifier),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
-    ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (status != null) RoleBadge(status, Modifier.padding(top = 4.dp))
-                PendingLabel(event.id) // M8: "Waiting to sync" until the server acknowledges it
+            .then(if (onClick != null) Modifier.clickable(onClickLabel = title, onClick = onClick) else Modifier)
+            .drawBehind {
+                val rtl = layoutDirection == LayoutDirection.Rtl
+                fun x(v: Float) = if (rtl) size.width - v else v
+                val cx = x(StationColumn.toPx() / 2)
+                if (dividerAbove) {
+                    drawLine(track, Offset(x((StationColumn + Gap).toPx()), 0f), Offset(x(size.width), 0f), strokeWidth = 1.dp.toPx())
+                }
+                if (trackAbove || trackBelow) {
+                    val top = if (trackAbove) 0f else stationY
+                    val bottom = if (trackBelow) size.height else stationY
+                    drawLine(track, Offset(cx, top), Offset(cx, bottom), strokeWidth = 4.dp.toPx())
+                }
+                val r = 7.dp.toPx()
+                val c = Offset(cx, stationY)
+                drawCircle(ground, radius = r + 2.dp.toPx(), center = c) // a little air between station and track
+                if (pending) drawCircle(station, radius = r - 1.5.dp.toPx(), center = c, style = Stroke(3.dp.toPx()))
+                else drawCircle(station, radius = r, center = c)
             }
-            Text(Formatters.money(info.amount), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            .padding(vertical = RowPadding),
+        horizontalArrangement = Arrangement.spacedBy(Gap),
+    ) {
+        Spacer(Modifier.width(StationColumn))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                title,
+                style = titleStyle,
+                color = if (inactive) colors.onSurfaceVariant else colors.onSurface,
+                textDecoration = if (event.status == ActivityStatus.DELETED) TextDecoration.LineThrough else null,
+            )
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            if (status != null || pending) {
+                Row(
+                    Modifier.padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (status != null) StatusTag(status, outlined = event.status != ActivityStatus.EDITED)
+                    PendingLabel(event.id) // M8: "Waiting to sync" until the server acknowledges it
+                }
+            }
+            if (stacked) Amounts(event, currentUserId, inactive, Alignment.Start, Modifier.padding(top = 4.dp))
         }
+        if (!stacked) Amounts(event, currentUserId, inactive, Alignment.End)
     }
+}
+
+/** The record's amount and, under it, what it did to the user's balance (+ owed more, − owe more), if anything. */
+@Composable
+private fun Amounts(event: ActivityEvent, currentUserId: String, inactive: Boolean, align: Alignment.Horizontal, modifier: Modifier = Modifier) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(modifier, horizontalAlignment = align) {
+        Text(
+            Formatters.money(event.info.amount),
+            style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Ltr, fontFeatureSettings = TabularFigures),
+            color = if (inactive) muted else MaterialTheme.colorScheme.onSurface,
+        )
+        val delta = balanceDelta(event, currentUserId) ?: return@Column
+        Text(
+            if (delta.isPositive) "+" + Formatters.money(delta) else Formatters.money(delta),
+            // Ltr: a leading sign would otherwise land after the number in RTL layouts.
+            style = MaterialTheme.typography.labelMedium.copy(textDirection = TextDirection.Ltr, fontFeatureSettings = TabularFigures),
+            color = when {
+                inactive -> muted
+                delta.isPositive -> OwedGreen
+                else -> OwesOrange
+            },
+        )
+    }
+}
+
+/** The balance-route rule for one record: paid minus share for an expense, + paid / − received for a payment. Null if it moves nothing. */
+private fun balanceDelta(event: ActivityEvent, userId: String): Money? {
+    val currency = event.info.amount.currency
+    val stops = when (event) {
+        is ActivityEvent.SettlementRecorded -> balanceRoute(emptyList(), listOf(event.settlement), userId, currency)
+        is ActivityEvent.ExpenseAdded -> balanceRoute(listOf(event.expense), emptyList(), userId, currency)
+        is ActivityEvent.ExpenseEdited -> balanceRoute(listOf(event.expense), emptyList(), userId, currency)
+        is ActivityEvent.ExpenseDeleted -> emptyList() // no longer counts toward balances
+    }
+    return stops.singleOrNull()?.delta
+}
+
+/** "Edited" as quiet text; deleted, reversed and reversal as an outlined tag. */
+@Composable
+private fun StatusTag(text: String, outlined: Boolean) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = if (outlined) {
+            Modifier
+                .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.extraSmall)
+                .padding(horizontal = 6.dp, vertical = 1.dp)
+        } else Modifier,
+    )
 }
 
 /** Read-only info for a deleted expense (it has no detail screen or edit flow). */
