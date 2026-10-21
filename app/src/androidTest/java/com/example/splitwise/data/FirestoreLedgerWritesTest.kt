@@ -18,6 +18,7 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -105,7 +106,9 @@ class FirestoreLedgerWritesTest {
         ).getOrThrow()
 
         val groups = within { repo.groups.first { list -> list.any { it.id == group.id } } }
-        assertEquals(group, groups.single { it.id == group.id })
+        val readBack = groups.single { it.id == group.id }
+        assertNotNull("the server stamps createdAt", readBack.createdAt)
+        assertEquals(group, readBack.copy(createdAt = null))
 
         val expenses = within { repo.expenses.first { list -> list.map { it.id }.containsAll(listOf(expense.id, direct.id)) } }
         val readExpense = expenses.single { it.id == expense.id }

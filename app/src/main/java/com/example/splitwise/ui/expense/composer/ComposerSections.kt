@@ -222,7 +222,8 @@ internal fun ComposerFormSections(
             Capsule(
                 label = if (other) Formatters.shortDate(form.dateMillis, locale) else stringResource(R.string.ecomp_date_choose),
                 selected = other,
-                description = stringResource(R.string.ecomp_date_choose),
+                // Only when a date is showing; otherwise the label already says it.
+                description = if (other) stringResource(R.string.ecomp_date_choose) else null,
                 leading = { Icon(Icons.Outlined.Event, contentDescription = null, modifier = Modifier.padding(start = 8.dp).size(20.dp)) },
                 onClick = { pickingDate = true },
             )
@@ -555,14 +556,16 @@ private fun ContextCapsule(
     modifier: Modifier = Modifier,
     actionDescription: String? = null,
 ) {
+    // 24dp corners: a capsule at one line, still a pill when a long name or a large font wraps it.
+    val shape = RoundedCornerShape(24.dp)
     Row(
         modifier
-            .clip(CircleShape)
+            .clip(shape)
             .background(Color.White.copy(alpha = 0.10f))
-            .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+            .border(1.dp, Color.White.copy(alpha = 0.22f), shape)
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .heightIn(min = 48.dp)
-            .padding(start = if (form.hasContext) 8.dp else 16.dp, end = 12.dp),
+            .padding(start = if (form.hasContext) 8.dp else 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -571,8 +574,6 @@ private fun ContextCapsule(
             label,
             style = MaterialTheme.typography.titleSmall,
             color = Color.White,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
         )
         if (onClick != null) {
