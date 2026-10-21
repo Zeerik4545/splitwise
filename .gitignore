@@ -26,8 +26,3 @@ docs/screenshots/20*/
 
 # Firebase emulator logs
 *-debug.log
-
-# Cloud Functions deps and emulator-only secrets
-node_modules/
-*.local
-.firebase/

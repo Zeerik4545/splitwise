@@ -255,7 +255,6 @@ Status: **done; full device suite green (203 run, 5 skipped; 4 failures fixed an
 - Location-based default currency (network, then SIM, then locale country; PKR fallback).
 - Custom group and expense categories with auto-assigned icons (rules: any 1–30 char string).
 - Contacts picker (READ_CONTACTS), email checker (offline + DNS MX), join links (`groupLinks/{token}`, App Links verified on `splitwise-9d8c08.web.app`), group activity log (`groups/{id}/activity`), zero balance panel on Overview.
-- Invitation emails: Cloud Function `emailInvitation` sends one per new or renewed invitation over SMTP. It needs the Blaze plan and the `SMTP_USER`/`SMTP_PASSWORD` secrets.
 - Release builds use the live Firebase project and are signed with the debug key for testers; a Play upload key (and its SHAs in Firebase and `assetlinks.json`) and a non-`com.example` application id are needed before publishing.
 
 ---

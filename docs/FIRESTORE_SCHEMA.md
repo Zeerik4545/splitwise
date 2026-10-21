@@ -144,13 +144,6 @@ Access:
 - **Re-inviting after DECLINED/CANCELLED:** the inviter may update the same doc back to `PENDING`, keeping immutables.
 - No deletes.
 
-### Invitation emails
-
-The Cloud Function `emailInvitation` (`functions/index.js`) emails the invitee whenever an invitation becomes `PENDING`, on create or re-invite. The email links to the app page and asks the invitee to sign up with that address.
-- It sends only for inviters with a verified email or a Google account.
-- It sends at most 20 a day per inviter, counted in `mailQuota/{uid}` (`{ day: "YYYY-MM-DD", count }`). Only the function writes this collection; the rules' catch-all denies clients.
-- It sends over SMTP, using the secrets `SMTP_USER` and `SMTP_PASSWORD`. The default host is Gmail; `SMTP_HOST` and `MAIL_FROM` in `functions/.env` switch the provider.
-
 ## users/{uid}: friend links
 
 `friendIds` stays the friend list. An authenticated user may update **another** user's doc only to add **their own UID** to that user's `friendIds`, with nothing else changed. This makes friendship mutual (both sides are updated in one batch). Accepting a friend invitation does exactly this, for both users.
