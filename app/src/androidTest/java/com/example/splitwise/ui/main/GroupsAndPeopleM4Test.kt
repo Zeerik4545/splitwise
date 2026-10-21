@@ -31,6 +31,8 @@ import org.junit.Rule
 import kotlinx.coroutines.runBlocking
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performSemanticsAction
 import org.junit.Test
 
 /** M4 flows on the in-memory repository: group composer, members, invitations, search and pickers. */
@@ -214,7 +216,8 @@ class GroupsAndPeopleM4Test {
     val miaInvite = Invitation.groupInviteId("group_tokyo", "mia@example.com")
     scrollTo(hasContentDescription("Cancel invite for mia@example.com"))
 
-    composeTestRule.onNodeWithContentDescription("Cancel invite for mia@example.com").performClick()
+    // Semantic click: after scrollTo the row can sit under the floating glass tab bar, which would take a touch.
+    composeTestRule.onNodeWithContentDescription("Cancel invite for mia@example.com").performSemanticsAction(SemanticsActions.OnClick)
 
     composeTestRule.waitUntil(5_000) {
       repository.invitations.value.first { it.id == miaInvite }.status == InvitationStatus.CANCELLED

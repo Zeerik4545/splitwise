@@ -235,7 +235,7 @@ class ActivityScreenTest {
         search("Tokyo")
         composeTestRule.onNodeWithText("Groups").assertExists()
         click("Trip to Tokyo 🇯🇵")
-        composeTestRule.onNodeWithText("Group Members").assertExists()
+        composeTestRule.onNodeWithText("Your balance in", substring = true).assertExists()
         composeTestRule.onNodeWithContentDescription("Back").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithContentDescription("Back").performClick() // search -> overview
