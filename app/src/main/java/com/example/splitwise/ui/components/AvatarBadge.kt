@@ -9,12 +9,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 @Composable
 fun AvatarBadge(
@@ -24,7 +25,9 @@ fun AvatarBadge(
     size: Dp = 40.dp
 ) {
     Box(
+        // Decorative: every avatar sits next to the person's name, so TalkBack skips the initials.
         modifier = modifier
+            .clearAndSetSemantics {}
             .size(size)
             .clip(CircleShape)
             .background(Color(colorHex)),
@@ -34,7 +37,9 @@ fun AvatarBadge(
             text = initials,
             color = Color.White,
             fontWeight = FontWeight.Bold,
-            fontSize = (size.value * 0.4).sp
+            // Sized to the fixed circle, so it must not grow with the system font scale.
+            fontSize = with(LocalDensity.current) { (size * 0.4f).toSp() },
+            lineHeight = with(LocalDensity.current) { (size * 0.5f).toSp() }
         )
     }
 }

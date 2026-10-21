@@ -37,6 +37,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.ui.semantics.contentDescription
+import com.example.splitwise.R
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,7 +60,7 @@ import com.example.splitwise.ui.components.DebtItemRow
 import com.example.splitwise.ui.components.ExpenseItemRow
 import com.example.splitwise.ui.format.Formatters
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun GroupDetailScreen(
     groupUi: GroupUiModel,
@@ -82,18 +91,19 @@ fun GroupDetailScreen(
             TopAppBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(categoryEmoji, fontSize = 22.sp)
+                        Text(categoryEmoji, fontSize = 22.sp, modifier = Modifier.clearAndSetSemantics {}) // decorative
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = groupUi.group.name,
                             fontWeight = FontWeight.Bold,
-                            maxLines = 1
+                            maxLines = 1,
+                            modifier = Modifier.semantics { heading() }
                         )
                     }
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -161,9 +171,13 @@ fun GroupDetailScreen(
 
                         Spacer(modifier = Modifier.height(16.dp))
 
-                        Row(
+                        val settleLabel = stringResource(R.string.a11y_settle_up_group, groupUi.group.name)
+                        // FlowRow: at large font sizes the buttons stack instead of breaking their labels.
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            maxItemsInEachRow = if (LocalDensity.current.fontScale >= 1.5f) 1 else 2,
                         ) {
                             Button(
                                 onClick = onAddExpense,
@@ -181,7 +195,7 @@ fun GroupDetailScreen(
                                         ?: debts.find { it.toMemberId == currentUserId }
                                     onSettleUp(userDebt)
                                 },
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f).semantics { contentDescription = settleLabel },
                                 shape = RoundedCornerShape(12.dp)
                             ) {
                                 Text("Settle Up")
@@ -198,7 +212,8 @@ fun GroupDetailScreen(
                         text = "Group Debts",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.semantics { heading() }
                     )
                 }
 
@@ -230,7 +245,8 @@ fun GroupDetailScreen(
                     text = "Expenses (${expenses.size})",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.semantics { heading() }
                 )
             }
 

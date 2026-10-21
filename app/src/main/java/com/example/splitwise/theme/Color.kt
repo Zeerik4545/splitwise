@@ -1,6 +1,10 @@
 package com.example.splitwise.theme
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 
 /**
  * Azure Ledger brand palette.
@@ -23,15 +27,28 @@ val SplitwiseTealDark = AzureDeep
 val SplitwiseTealLight = MistBlue
 
 // Financial semantics. Always pair these colors with explicit owe/owed copy or a sign.
-val OwedGreen = Color(0xFF087A55)
+private val OwedGreenOnLight = Color(0xFF087A55)
 val OwedGreenContainer = Color(0xFFD8F8E9)
 val OwedGreenOnDark = Color(0xFF74E2B4)
-val OwesOrange = Color(0xFFB52D35)
+private val OwesOrangeOnLight = Color(0xFFB52D35)
 val OwesOrangeContainer = Color(0xFFFFDAD9)
 val OwesOrangeOnDark = Color(0xFFFFB4AB)
 
+private val onDarkSurface: Boolean
+    @Composable @ReadOnlyComposable
+    get() = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+
+/** Theme-aware owed/owes text colors: the light-surface shades are only 3.4:1 / 2.9:1 on dark surfaces. */
+val OwedGreen: Color
+    @Composable @ReadOnlyComposable
+    get() = if (onDarkSurface) OwedGreenOnDark else OwedGreenOnLight
+
+val OwesOrange: Color
+    @Composable @ReadOnlyComposable
+    get() = if (onDarkSurface) OwesOrangeOnDark else OwesOrangeOnLight
+
 // Kept for older component references.
-val SplitwiseOrange = OwesOrange
+val SplitwiseOrange = OwesOrangeOnLight
 val SplitwiseOrangeLight = OwesOrangeContainer
 
 // Material 3 light roles.

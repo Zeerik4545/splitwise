@@ -41,6 +41,7 @@ import androidx.compose.runtime.saveable.rememberSerializable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -143,7 +144,7 @@ fun RecordPaymentScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(if (draft.reviewing) R.string.pay_title_review else R.string.pay_title)) },
+                title = { Text(stringResource(if (draft.reviewing) R.string.pay_title_review else R.string.pay_title), Modifier.semantics { heading() }) },
                 navigationIcon = {
                     IconButton(onClick = ::close, enabled = !saving) {
                         if (draft.reviewing) {

@@ -31,6 +31,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavEntry
@@ -115,7 +120,15 @@ fun AppShell(viewModel: SplitwiseViewModel, modifier: Modifier = Modifier) {
                             selected = nav.selectedTab == tab,
                             onClick = { nav.selectTab(tab) },
                             icon = { Icon(tab.icon, contentDescription = null) },
-                            label = { Text(stringResource(tab.label)) },
+                            // Large font: one line, shrunk to fit the fixed-height bar (TalkBack still reads the full label).
+                            label = {
+                                Text(
+                                    stringResource(tab.label),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    autoSize = TextAutoSize.StepBased(minFontSize = 5.sp, maxFontSize = 12.sp),
+                                )
+                            },
                         )
                     }
                 }
@@ -423,7 +436,7 @@ private fun TopLevelScaffold(@StringRes title: Int, onSearch: (() -> Unit)? = nu
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(title)) },
+                title = { Text(stringResource(title), Modifier.semantics { heading() }) },
                 actions = { // M7: global search entry
                     if (onSearch != null) {
                         IconButton(onClick = onSearch) {

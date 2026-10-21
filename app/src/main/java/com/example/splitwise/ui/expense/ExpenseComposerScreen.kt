@@ -40,6 +40,7 @@ import androidx.compose.runtime.saveable.rememberSerializable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -216,6 +217,7 @@ private fun ComposerContent(
                                 else -> R.string.ecomp_title_new
                             },
                         ),
+                        modifier = Modifier.semantics { heading() },
                     )
                 },
                 navigationIcon = {

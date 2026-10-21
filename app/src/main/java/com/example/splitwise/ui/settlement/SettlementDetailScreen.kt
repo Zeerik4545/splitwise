@@ -72,7 +72,7 @@ fun SettlementDetailScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.sdetail_title)) },
+                title = { Text(stringResource(R.string.sdetail_title), Modifier.semantics { heading() }) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.sdetail_back))

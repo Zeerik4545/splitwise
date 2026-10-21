@@ -199,7 +199,7 @@ fun GroupComposerScreen(
         modifier = modifier,
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.composer_title)) },
+                title = { Text(stringResource(R.string.composer_title), Modifier.semantics { heading() }) },
                 navigationIcon = {
                     IconButton(onClick = onCancel, enabled = !isSubmitting) {
                         Icon(Icons.Default.Close, contentDescription = stringResource(R.string.composer_cancel))

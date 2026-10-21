@@ -87,7 +87,8 @@ fun PickerField(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(text = value, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            Icon(Icons.Default.ArrowDropDown, contentDescription = actionDescription)
+            // No description when it would only repeat the placeholder text.
+            Icon(Icons.Default.ArrowDropDown, contentDescription = actionDescription.takeIf { it != value })
         }
     }
 }

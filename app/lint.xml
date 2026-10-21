@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- M10 accessibility gate: these fail lintDebug instead of warning. Compose semantics are checked by ui/a11y tests. -->
+<lint>
+    <issue id="ContentDescription" severity="error" />
+    <issue id="ClickableViewAccessibility" severity="error" />
+    <issue id="LabelFor" severity="error" />
+    <issue id="KeyboardInaccessibleWidget" severity="error" />
+    <issue id="GetContentDescriptionOverride" severity="error" />
+    <issue id="SmallSp" severity="error" />
+    <issue id="HardcodedText" severity="error" />
+</lint>

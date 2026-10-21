@@ -85,7 +85,7 @@ class ExpenseComposerTest {
   fun equalGroupExpense_fromFab_reviewsAndLandsOnDetail() {
     setShell()
     composeTestRule.onNodeWithContentDescription("Add expense").performClick()
-    composeTestRule.onNodeWithContentDescription("Choose a group or person").performClick()
+    composeTestRule.onNodeWithText("Choose a group or person").performClick() // placeholder doubles as the label
     tap("Trip to Tokyo 🇯🇵")
     type("Description", "Ramen")
     type("Amount (USD)", "40")

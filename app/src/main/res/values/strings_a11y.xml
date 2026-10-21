@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- M10 accessibility: TalkBack labels that name the object of an action -->
+    <string name="a11y_back">Back</string>
+    <string name="a11y_debt_between">%1$s owes %2$s %3$s</string>
+    <string name="a11y_settle_debt">Settle up: %1$s</string>
+    <string name="a11y_open_expense">Open %1$s expense</string>
+    <string name="a11y_settle_up_group">Settle up in %1$s</string>
+    <string name="a11y_settle_up_person">Settle up with %1$s</string>
+</resources>
