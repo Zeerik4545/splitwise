@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.IconButton
 import androidx.compose.foundation.gestures.ScrollableState
@@ -19,9 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -34,21 +31,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.ui.Alignment
+import com.kyant.backdrop.backdrops.layerBackdrop
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.HazeState
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.semantics.text
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
@@ -125,21 +116,11 @@ fun AppShell(viewModel: SplitwiseViewModel, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     val showMessage: (String) -> Unit = { message -> scope.launch { snackbarHostState.showSnackbar(message) } }
 
-    // Frosted chrome: content is the haze source; the tab pill and FAB float over it.
-    val hazeState = remember { HazeState() }
+    // Liquid Glass chrome: content is the backdrop; the tab pill and FAB float over it.
+    val backdrop = rememberGlassBackdrop()
     // Every screen scrolls under the pill: each adds this to its scroll's bottom padding (Overview and
     // Groups use FabClearance, which includes it) so its last item can scroll clear of the glass.
     val bottomGlassPadding = if (inComposer) 0.dp else GlassBarReserve
-    // Add expense FAB: collapsed while the user scrolls content down, expanded again on any upward scroll.
-    var fabExpanded by remember { mutableStateOf(true) }
-    val fabScroll = remember {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (available.y < -1f) fabExpanded = false else if (available.y > 1f) fabExpanded = true
-                return Offset.Zero
-            }
-        }
-    }
     Scaffold(
         modifier = modifier,
         // Status bar excluded: each screen's (glass) top bar draws behind it and pads its own content.
@@ -164,8 +145,7 @@ fun AppShell(viewModel: SplitwiseViewModel, modifier: Modifier = Modifier) {
             Column(
                 Modifier
                     .fillMaxSize()
-                    .nestedScroll(fabScroll)
-                    .hazeSource(hazeState),
+                    .layerBackdrop(backdrop),
             ) {
                 // When the banner shows it takes the status bar inset, so the screen below must not add it again.
                 val bannerShown = !inComposer && rejectedWrites.isNotEmpty()
@@ -199,22 +179,14 @@ fun AppShell(viewModel: SplitwiseViewModel, modifier: Modifier = Modifier) {
                     horizontalAlignment = Alignment.End,
                 ) {
                     if (showFab) {
-                        // Solid, not glass: white on translucent orange would drop below 4.5:1. Collapses to the icon
-                        // while scrolling down (M3 standard) so it covers less; the label stays in semantics either way.
-                        val addLabel = stringResource(R.string.shell_add_expense)
-                        ExtendedFloatingActionButton(
+                        GlassFab(
+                            backdrop = backdrop,
+                            label = stringResource(R.string.shell_add_expense),
                             onClick = { nav.push(ExpenseComposer()) },
-                            text = { Text(addLabel, Modifier.clearAndSetSemantics {}) },
-                            icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                            expanded = fabExpanded,
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier
-                                .padding(end = 24.dp, bottom = 16.dp)
-                                .semantics { text = AnnotatedString(addLabel) },
+                            modifier = Modifier.padding(end = 24.dp, bottom = 16.dp),
                         )
                     }
-                    GlassTabBar(hazeState = hazeState, selected = nav.selectedTab, onSelect = { nav.selectTab(it) })
+                    GlassTabBar(backdrop = backdrop, selected = nav.selectedTab, onSelect = { nav.selectTab(it) })
                 }
             }
             }
@@ -278,8 +250,11 @@ private fun ShellNavDisplay(
             }
         }
         entry<GroupsAndPeople> {
-            TopLevelScaffold(R.string.nav_groups_people, onSearch = openSearch) {
+            val list = rememberLazyListState()
+            TopLevelScaffold(R.string.nav_groups_people, onSearch = openSearch, scrollState = list) { top ->
                 GroupsAndPeopleScreen(
+                    listState = list,
+                    topPadding = top,
                     uiState = uiState,
                     syncState = syncState,
                     onRetry = retry,

@@ -177,7 +177,8 @@ class GroupsAndPeopleM4Test {
     click("People")
     composeTestRule.onNodeWithText("No results for \"TOKYO\"").assertExists()
 
-    field("Search groups and people").performTextReplacement("sarah.chen@")
+    // The name is a placeholder, gone once there's a query: find the field by what was typed.
+    field("TOKYO").performTextReplacement("sarah.chen@")
     composeTestRule.onNodeWithText("Sarah Chen").assertExists()
     composeTestRule.onNodeWithText("David Kim").assertDoesNotExist()
   }

@@ -1,39 +1,58 @@
 package com.example.splitwise.ui.main
 
+import android.os.Build
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -42,6 +61,14 @@ import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.splitwise.R
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
@@ -90,13 +117,84 @@ private fun glassRim(): Brush {
     }
 }
 
+/** The content Liquid Glass samples. Put [com.kyant.backdrop.backdrops.layerBackdrop] on it; glass must sit outside it. */
+@Composable
+internal fun rememberGlassBackdrop(): LayerBackdrop {
+    val ground = MaterialTheme.colorScheme.background
+    return rememberLayerBackdrop {
+        drawRect(ground)
+        drawContent()
+    }
+}
+
 /**
- * Floating icon-only tab bar on frosted glass. The selected tab sits in an orange capsule that slides
+ * Liquid Glass: what passes beneath is bent at the edges (lens, Android 13+), lightly blurred and saturated
+ * (Android 12+), under a translucent surface. Without blur (below 12) the surface turns opaque so text stays legible.
+ *
+ * Neutral glass (no [tint]) carries onSurface text and icons: its surface (light 0.6, dark 0.7) keeps that >= 4.5:1
+ * even over solid ink (light) or white (dark). A [tint] makes prominent glass for the primary action; at 0.75 its
+ * on-colour icon keeps >= 3:1 over any backdrop.
+ */
+@Composable
+internal fun Modifier.liquidGlass(
+    backdrop: Backdrop,
+    shape: Shape,
+    tint: Color? = null,
+    pressScale: () -> Float = { 1f },
+): Modifier {
+    val scheme = MaterialTheme.colorScheme
+    val dark = scheme.surface.luminance() < 0.5f
+    val opaque = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+    val surface = when {
+        tint != null -> tint.copy(alpha = if (opaque) 1f else 0.75f)
+        dark -> scheme.surfaceContainerHigh.copy(alpha = if (opaque) 1f else 0.7f)
+        else -> scheme.surface.copy(alpha = if (opaque) 1f else 0.6f)
+    }
+    val glass = drawBackdrop(
+        backdrop = backdrop,
+        shape = { shape },
+        effects = {
+            vibrancy()
+            blur(4.dp.toPx())
+            lens(16.dp.toPx(), 32.dp.toPx())
+        },
+        layerBlock = {
+            scaleX = pressScale()
+            scaleY = pressScale()
+        },
+        onDrawSurface = {
+            // Hue keeps the backdrop's light and shade but takes the tint's colour, so tinted glass still looks like glass.
+            if (tint != null) drawRect(tint, blendMode = BlendMode.Hue)
+            drawRect(surface)
+        },
+    )
+    return if (tint == null) glass.border(1.dp, glassRim(), shape) else glass
+}
+
+/** Orange capsule that slides to the selected slot of a glass segmented control or tab bar. */
+@Composable
+private fun BoxScope.SelectionCapsule(index: Int, count: Int, inset: Dp) {
+    BoxWithConstraints(Modifier.matchParentSize().padding(inset)) {
+        val slot = maxWidth / count
+        val x by animateDpAsState(slot * index, label = "selectionCapsule")
+        Box(
+            Modifier
+                .offset(x = x)
+                .width(slot)
+                .fillMaxHeight()
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primaryContainer),
+        )
+    }
+}
+
+/**
+ * Floating icon-only tab bar on Liquid Glass. The selected tab sits in an orange capsule that slides
  * between tabs. Each tab keeps its name in semantics (TalkBack, tests) and is a 48dp+ target.
  */
 @Composable
 internal fun GlassTabBar(
-    hazeState: HazeState,
+    backdrop: Backdrop,
     selected: TopLevelTab,
     onSelect: (TopLevelTab) -> Unit,
     modifier: Modifier = Modifier,
@@ -107,45 +205,128 @@ internal fun GlassTabBar(
             .padding(horizontal = 24.dp)
             .fillMaxWidth()
             .height(64.dp)
-            .shadow(16.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f))
-            .clip(CircleShape)
-            .hazeEffect(state = hazeState, style = glassStyle(tintAlpha = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) null else 0.86f))
-            .border(1.dp, glassRim(), CircleShape),
+            .liquidGlass(backdrop, CircleShape),
     ) {
-        BoxWithConstraints(Modifier.fillMaxWidth().fillMaxHeight().padding(6.dp)) {
-            val slot = maxWidth / tabs.size
-            val indicatorX by animateDpAsState(slot * tabs.indexOf(selected), label = "tabIndicator")
-            Box(
-                Modifier
-                    .offset(x = indicatorX)
-                    .width(slot)
-                    .fillMaxHeight()
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-            )
-            Row(Modifier.fillMaxWidth().fillMaxHeight().selectableGroup()) {
-                tabs.forEach { tab ->
-                    val isSelected = tab == selected
-                    val label = stringResource(tab.label)
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clip(CircleShape)
-                            .selectable(selected = isSelected, role = Role.Tab, onClick = { onSelect(tab) })
-                            // Icon-only: the name stays in semantics, so TalkBack (and tests) still read "Activity" etc.
-                            .semantics { text = AnnotatedString(label) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            tab.icon,
-                            contentDescription = null,
-                            tint = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+        SelectionCapsule(tabs.indexOf(selected), tabs.size, inset = 6.dp)
+        Row(Modifier.fillMaxSize().padding(6.dp).selectableGroup()) {
+            tabs.forEach { tab ->
+                val isSelected = tab == selected
+                val label = stringResource(tab.label)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .selectable(selected = isSelected, role = Role.Tab, onClick = { onSelect(tab) })
+                        // Icon-only: the name stays in semantics, so TalkBack (and tests) still read "Activity" etc.
+                        .semantics { text = AnnotatedString(label) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        tab.icon,
+                        contentDescription = null,
+                        tint = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                    )
                 }
             }
         }
+    }
+}
+
+/** Two or more text segments on one glass capsule; the selection slides like the tab bar's. */
+@Composable
+internal fun GlassSegmentedRow(
+    backdrop: Backdrop,
+    options: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier.fillMaxWidth().liquidGlass(backdrop, CircleShape)) {
+        SelectionCapsule(selected, options.size, inset = 4.dp)
+        Row(Modifier.fillMaxWidth().padding(4.dp).selectableGroup()) {
+            options.forEachIndexed { index, label ->
+                val isSelected = index == selected
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .clip(CircleShape)
+                        .selectable(selected = isSelected, role = Role.Tab, onClick = { onSelect(index) })
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Search field on a glass capsule. The placeholder is the field's name, so it is the label TalkBack and tests find. */
+@Composable
+internal fun GlassSearchField(
+    backdrop: Backdrop,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+) {
+    val ink = MaterialTheme.colorScheme.onSurface
+    TextField(
+        value = query,
+        onValueChange = onQueryChange,
+        placeholder = { Text(placeholder) },
+        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+        trailingIcon = {
+            if (query.isNotEmpty()) {
+                IconButton(onClick = { onQueryChange("") }) {
+                    Icon(Icons.Default.Clear, contentDescription = stringResource(R.string.search_clear))
+                }
+            }
+        },
+        singleLine = true,
+        shape = CircleShape,
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = Color.Transparent,
+            unfocusedContainerColor = Color.Transparent,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            // onSurface, not onSurfaceVariant: grey would need a near-opaque surface to keep 4.5:1 over what scrolls by.
+            focusedPlaceholderColor = ink.copy(alpha = 0.75f),
+            unfocusedPlaceholderColor = ink.copy(alpha = 0.75f),
+            focusedLeadingIconColor = ink,
+            unfocusedLeadingIconColor = ink,
+            focusedTrailingIconColor = ink,
+            unfocusedTrailingIconColor = ink,
+        ),
+        modifier = modifier.fillMaxWidth().liquidGlass(backdrop, CircleShape),
+    )
+}
+
+/**
+ * The primary action as a "+" on orange-tinted glass that dips when pressed. Icon-only: [label] stays in
+ * semantics for TalkBack and tests.
+ */
+@Composable
+internal fun GlassFab(backdrop: Backdrop, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.9f else 1f, label = "fabPress")
+    Box(
+        modifier = modifier
+            .size(56.dp)
+            .liquidGlass(backdrop, CircleShape, tint = MaterialTheme.colorScheme.primary, pressScale = { scale })
+            .clip(CircleShape)
+            .clickable(interactionSource = interaction, indication = ripple(), role = Role.Button, onClick = onClick)
+            .semantics { text = AnnotatedString(label) },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Default.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
     }
 }
 

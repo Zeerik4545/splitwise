@@ -1,6 +1,9 @@
 package com.example.splitwise.ui.main
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -16,37 +19,35 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.backdrops.layerBackdrop
 import com.example.splitwise.R
 import com.example.splitwise.data.SyncState
 import com.example.splitwise.data.model.Invitation
@@ -84,6 +85,8 @@ fun GroupsAndPeopleScreen(
     openDialog: (ShellDialog) -> Unit,
     invitationActions: InvitationActions,
     modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
+    topPadding: Dp = 0.dp,
 ) {
     // 0 = Groups, 1 = People
     var segment by rememberSaveable { mutableIntStateOf(0) }
@@ -109,44 +112,22 @@ fun GroupsAndPeopleScreen(
         }
     }
 
-    Column(modifier.fillMaxSize()) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            label = { Text(stringResource(R.string.hub_search_label)) },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) {
-                        Icon(Icons.Default.Clear, contentDescription = stringResource(R.string.search_clear))
-                    }
-                }
-            },
-            singleLine = true,
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-        )
-        SingleChoiceSegmentedButtonRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-        ) {
-            segments.forEachIndexed { index, label ->
-                SegmentedButton(
-                    selected = segment == index,
-                    onClick = { segment = index },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = segments.size),
-                ) { Text(stringResource(label)) }
-            }
-        }
-
-        val addFriend = { openDialog(ShellDialog.AddFriend) }
+    // The search field and segments float on Liquid Glass; the list scrolls under them (and the top bar).
+    val backdrop = rememberGlassBackdrop()
+    val density = LocalDensity.current
+    var headerHeight by remember { mutableStateOf(0.dp) }
+    val isEmpty = query.isBlank() && !hasInvitations && (if (showingGroups) uiState.groups.isEmpty() else uiState.friends.isEmpty())
+    // Only the list scrolls under the glass; the offline banner and empty/loading/error states sit below it.
+    val listUnderGlass = syncState is SyncState.Synced && !syncState.fromCache && !isEmpty
+    val addFriend = { openDialog(ShellDialog.AddFriend) }
+    Box(modifier.fillMaxSize()) {
         SyncStateContainer(
             syncState = syncState,
-            isEmpty = query.isBlank() && !hasInvitations && (if (showingGroups) uiState.groups.isEmpty() else uiState.friends.isEmpty()),
+            isEmpty = isEmpty,
             onRetry = onRetry,
+            modifier = Modifier
+                .layerBackdrop(backdrop)
+                .padding(top = if (listUnderGlass) 0.dp else topPadding + headerHeight),
             empty = {
                 if (showingGroups) {
                     EmptyState(
@@ -169,7 +150,13 @@ fun GroupsAndPeopleScreen(
         ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = FabClearance.calculateBottomPadding()),
+                state = listState,
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    top = if (listUnderGlass) topPadding + headerHeight else 0.dp,
+                    end = 16.dp,
+                    bottom = FabClearance.calculateBottomPadding(),
+                ),
             ) {
                 // Order: invitations waiting on the user, the list with its add action, then invitations they sent.
                 if (incoming.isNotEmpty()) {
@@ -221,6 +208,16 @@ fun GroupsAndPeopleScreen(
                     }
                 }
             }
+        }
+        Column(
+            Modifier
+                .padding(top = topPadding)
+                .onSizeChanged { headerHeight = with(density) { it.height.toDp() } }
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            GlassSearchField(backdrop, query, { query = it }, stringResource(R.string.hub_search_label))
+            GlassSegmentedRow(backdrop, segments.map { stringResource(it) }, segment, { segment = it })
         }
     }
 }

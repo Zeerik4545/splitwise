@@ -15,7 +15,7 @@ Constraints: UI-only; behaviour, copy meaning and the semantics that the `ui/a11
 
 THESIS: each group is a metro line, and any balance is the route of stops that produced it. Refuses the category default of a grey list of avatars with green and orange totals.
 
-OWN-WORLD: wayfinding signage. White ground, near-black ink (#101820) and line colours (orange #F26B21, cobalt #1F5FBF, magenta #C2185B, green #00843D), assigned per group from a fixed set. One sign face (Figtree) with tabular figures. Signage panels in solid ink with white text; station dots are rings for pending and filled for confirmed. Corners at 16dp on panels and 10dp on line badges, with no gradients. Glass only on floating chrome (user decision 2026-10-21, adapted from Liquid Glass): the tab pill and the top bars once content scrolls are frosted (Haze blur on Android 12+, a solid tint on older versions). Never on content, lists or the ink panels.
+OWN-WORLD: wayfinding signage. White ground, near-black ink (#101820) and line colours (orange #F26B21, cobalt #1F5FBF, magenta #C2185B, green #00843D), assigned per group from a fixed set. One sign face (Figtree) with tabular figures. Signage panels in solid ink with white text; station dots are rings for pending and filled for confirmed. Corners at 16dp on panels and 10dp on line badges, with no gradients. Glass only on floating controls (user decisions 2026-10-21): Liquid Glass (lens refraction, Android 13+) on the tab pill, the "+" FAB and the Groups & People search field and segmented row, which content scrolls under; frosted top bars once content scrolls. Never on content rows or the ink panels.
 
 STORY: the user sees their net position at once, sees which line (group) it comes from, and can trace any number stop by stop, so they trust it and settle or add an expense.
 
@@ -27,6 +27,6 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 
 Signature interaction: tapping the route panel, or a line row, opens that group's balance route: a vertical line diagram with one station per expense or payment, the running total beside each, and the terminus equal to the shown balance.
 
-Amendments (2026-10-21, user): bottom navigation is icon-only (names kept in semantics), shown as a floating frosted pill; the extended orange "Add expense" FAB floats above it.
+Amendments (2026-10-21, user): bottom navigation is icon-only (names kept in semantics), shown as a floating frosted pill; the extended orange "Add expense" FAB floats above it. Later the same day: the FAB is icon-only "+" on orange-tinted Liquid Glass (name kept in semantics), and the Groups & People search field and segments float as Liquid Glass over the list.
 
 Unresolved: dark scheme values (derived from the same line colours on a #0E141B ground); the group colour assignment rule (stable hash of groupId over the 4–6 line colours); tablet nav rail (later).

@@ -24,6 +24,8 @@ profileinstaller = "1.4.1"
 uiautomator = "2.4.0"
 # Frosted glass chrome (1.7.2: needs Compose UI 1.10, matching our BOM)
 haze = "1.7.2"
+# Liquid Glass (lens refraction on Android 13+); 1.0.6 is the last release on Compose 1.10 / Kotlin 2.3
+backdrop = "1.0.6"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidxCore" }
@@ -63,6 +65,7 @@ googleid = { module = "com.google.android.libraries.identity.googleid:googleid",
 androidx-benchmark-macro-junit4 = { module = "androidx.benchmark:benchmark-macro-junit4", version.ref = "benchmark" }
 androidx-profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version.ref = "profileinstaller" }
 haze = { module = "dev.chrisbanes.haze:haze", version.ref = "haze" }
+backdrop = { module = "io.github.kyant0:backdrop", version.ref = "backdrop" }
 androidx-uiautomator = { module = "androidx.test.uiautomator:uiautomator", version.ref = "uiautomator" }
 
 [plugins]
