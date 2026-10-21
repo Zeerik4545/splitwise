@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -76,18 +75,17 @@ import com.example.splitwise.data.model.ExpenseConflictException
 import com.example.splitwise.data.model.SplitMethodKind
 import com.example.splitwise.data.newId
 import com.example.splitwise.domain.money.Money
+import com.example.splitwise.domain.money.MoneyParseResult
 import com.example.splitwise.ui.SplitwiseViewModel
 import com.example.splitwise.ui.common.LoadingState
 import com.example.splitwise.ui.expense.composer.Allocation
 import com.example.splitwise.ui.expense.composer.ComposerDraft
 import com.example.splitwise.ui.expense.composer.ComposerFormSections
 import com.example.splitwise.ui.expense.composer.ComposerPeople
-import com.example.splitwise.ui.expense.composer.ComposerReview
-import com.example.splitwise.ui.expense.composer.ConflictDialog
+import com.example.splitwise.ui.expense.composer.ConflictSnapshot
 import com.example.splitwise.ui.expense.composer.ExpenseForm
 import com.example.splitwise.ui.expense.composer.Remainder
 import com.example.splitwise.ui.expense.composer.allocation
-import com.example.splitwise.ui.expense.composer.editDiff
 import com.example.splitwise.ui.expense.composer.formFromExpense
 import com.example.splitwise.ui.format.Formatters
 import java.math.BigDecimal
@@ -97,9 +95,10 @@ import kotlinx.coroutines.launch
 
 /**
  * Full-screen expense composer. [route].expenseId == null creates (prefilled from groupId/personId);
- * otherwise edits that expense (requires a reason; conflicts surface the latest version).
+ * otherwise edits that expense (requires a reason; conflicts surface the latest version). The dock's
+ * button saves straight from the form; there's no separate review step.
  *
- * The whole draft (form, review step, reason, pending conflict) is one serializable [ComposerDraft]
+ * The whole draft (form, reason, pending conflict) is one serializable [ComposerDraft]
  * in `rememberSaveable`, so it survives rotation and process death.
  */
 @Composable
@@ -132,10 +131,10 @@ fun ExpenseComposerScreen(
     if (route.retryOf != null) {
         // M8: same id (idempotency key), prefilled from the rejected draft; saving again replaces the rejection.
         val rejected = viewModel.rejectedExpense(route.retryOf) ?: return Unavailable(R.string.m8_retry_missing, onCancel)
-        // Opens on the review step, where the reason shows; Back leads to the form.
+        // Opens with the rejection reason above the form.
         initial = {
             ComposerDraft.forCreate(rejected.id, formFromExpense(rejected, currentUser.id, locale))
-                .copy(reviewing = true, showErrors = true, saveError = retryReason)
+                .copy(showErrors = true, saveError = retryReason)
         }
     } else if (route.expenseId != null) {
         val expense = viewModel.findExpense(route.expenseId)
@@ -176,31 +175,26 @@ private fun ComposerContent(
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
     val allocation = draft.form.allocation(locale)
-    val reviewExpense = if (draft.reviewing) draft.expense(locale) else null
+    val scroll = rememberScrollState()
 
     fun edit(form: ExpenseForm) {
         draft = draft.copy(form = form, saveError = null)
     }
 
     fun close() {
-        when {
-            draft.reviewing -> draft = draft.copy(reviewing = false, saveError = null)
-            draft.isDirty -> confirmDiscard = true
-            else -> onCancel()
-        }
+        if (draft.isDirty) confirmDiscard = true else onCancel()
     }
 
-    fun review() {
-        draft = draft.copy(showErrors = true)
-        if (draft.expense(locale) != null) draft = draft.copy(reviewing = true)
-    }
-
+    /** Saves straight from the form; a form that isn't ready shows its field errors instead. */
     fun save() {
-        val d = draft.copy(saveAttempted = true, saveError = null)
+        val d = draft.copy(showErrors = true, saveError = null)
         draft = d
         val expense = d.expense(locale)
-        if (saving || !d.reasonValid || expense == null) return
-        if (d.editing && d.before(locale)?.let { !editDiff(it, expense).hasChanges } == true) return
+        if (saving || expense == null || d.unchanged(locale)) return
+        if (!d.reasonValid) {
+            scope.launch { scroll.animateScrollTo(scroll.maxValue) } // the reason is the form's last field
+            return
+        }
         saving = true
         scope.launch {
             val result = if (d.editing) {
@@ -213,10 +207,11 @@ private fun ComposerContent(
                 // An edit is opened from the expense's detail screen; going back shows it updated.
                 onSuccess = { if (d.editing) onCancel() else onSaved(it.id) },
                 onFailure = { e ->
-                    draft = if (e is ExpenseConflictException) {
-                        draft.withConflict(e.latest, people.currentUserId, locale)
+                    if (e is ExpenseConflictException) {
+                        draft = draft.withConflict(e.latest, people.currentUserId, locale)
                     } else {
-                        draft.copy(saveError = e.message ?: resources.getString(R.string.ecomp_save_failed))
+                        draft = draft.copy(saveError = e.message ?: resources.getString(R.string.ecomp_save_failed))
+                        scroll.animateScrollTo(0) // the error shows above the form
                     }
                 },
             )
@@ -225,7 +220,6 @@ private fun ComposerContent(
 
     BackHandler(enabled = !saving) { close() }
 
-    val scroll = rememberScrollState()
     val topBarHaze = remember { HazeState() }
     Scaffold(
         topBar = {
@@ -234,21 +228,15 @@ private fun ComposerContent(
                 scrolled = scroll.canScrollBackward,
                 title = {
                     Text(
-                        stringResource(
-                            when {
-                                draft.reviewing -> R.string.ecomp_title_review
-                                draft.editing -> R.string.ecomp_title_edit
-                                else -> R.string.ecomp_title_new
-                            },
-                        ),
+                        stringResource(if (draft.editing) R.string.ecomp_title_edit else R.string.ecomp_title_new),
                         modifier = Modifier.semantics { heading() },
                     )
                 },
                 navigationIcon = {
                     GlassIconButton(
                         onClick = ::close,
-                        icon = if (draft.reviewing) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.Close,
-                        contentDescription = stringResource(if (draft.reviewing) R.string.ecomp_back_to_form else R.string.ecomp_cancel),
+                        icon = Icons.Default.Close,
+                        contentDescription = stringResource(R.string.ecomp_cancel),
                         enabled = !saving,
                     )
                 },
@@ -269,21 +257,18 @@ private fun ComposerContent(
                 .verticalScroll(scroll)
                 .padding(top = padding.calculateTopPadding(), bottom = dockHeight)
                 .padding(16.dp)
-            if (reviewExpense != null) {
-                ComposerReview(draft, reviewExpense, people, locale, onReason = { draft = draft.copy(reason = it) }, modifier = content)
-            } else {
-                ComposerFormSections(
-                    draft = draft,
-                    people = people,
-                    allocation = allocation,
-                    locale = locale,
-                    onChange = ::edit,
-                    onMethod = { method ->
-                        if (draft.form.switchNeedsConfirm(method)) pendingMethod = method else edit(draft.form.withMethod(method))
-                    },
-                    modifier = content,
-                )
-            }
+            ComposerFormSections(
+                draft = draft,
+                people = people,
+                allocation = allocation,
+                locale = locale,
+                onChange = ::edit,
+                onMethod = { method ->
+                    if (draft.form.switchNeedsConfirm(method)) pendingMethod = method else edit(draft.form.withMethod(method))
+                },
+                onReason = { draft = draft.copy(reason = it) },
+                modifier = content,
+            )
 
             // Floating dock: how much is still to split, on a glass pill, and the primary action as orange glass.
             Column(
@@ -296,21 +281,15 @@ private fun ComposerContent(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                if (!draft.reviewing) AllocationPill(allocation, locale, backdrop)
-                if (draft.reviewing) {
-                    val unchanged = draft.editing && reviewExpense != null &&
-                        draft.before(locale)?.let { !editDiff(it, reviewExpense).hasChanges } == true
-                    GlassButton(onClick = ::save, backdrop = backdrop, enabled = !saving && !unchanged) {
-                        if (saving) {
-                            CircularProgressIndicator(Modifier.size(18.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.ecomp_saving))
-                        } else {
-                            Text(stringResource(if (draft.editing) R.string.ecomp_save_changes else R.string.ecomp_save))
-                        }
+                AllocationPill(allocation, locale, backdrop)
+                GlassButton(onClick = ::save, backdrop = backdrop, enabled = !saving && !draft.unchanged(locale)) {
+                    if (saving) {
+                        CircularProgressIndicator(Modifier.size(18.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.ecomp_saving))
+                    } else {
+                        Text(stringResource(if (draft.editing) R.string.ecomp_save_changes else R.string.ecomp_save))
                     }
-                } else {
-                    GlassButton(onClick = ::review, backdrop = backdrop) { Text(stringResource(R.string.ecomp_review)) }
                 }
             }
         }
@@ -347,6 +326,34 @@ private fun ComposerContent(
     draft.conflict?.let { conflict ->
         ConflictDialog(conflict, people, locale, onReview = { draft = draft.acceptConflict() }, onDiscard = onCancel)
     }
+}
+
+/** "Someone else changed this expense": review their version (keeps the reason) or discard. */
+@Composable
+private fun ConflictDialog(
+    conflict: ConflictSnapshot,
+    people: ComposerPeople,
+    locale: Locale,
+    onReview: () -> Unit,
+    onDiscard: () -> Unit,
+) {
+    val form = conflict.form
+    val total = (form.total(locale) as? MoneyParseResult.Ok)?.money
+    AlertDialog(
+        onDismissRequest = {}, // a choice is required
+        title = { Text(stringResource(R.string.ecomp_conflict_title)) },
+        text = {
+            Text(
+                stringResource(
+                    R.string.ecomp_conflict_body,
+                    people.name(conflict.updatedBy), form.title, total?.let { Formatters.money(it, locale) } ?: form.amountText,
+                    people.name(form.payerId),
+                ),
+            )
+        },
+        confirmButton = { TextButton(onClick = onReview) { Text(stringResource(R.string.ecomp_conflict_review)) } },
+        dismissButton = { TextButton(onClick = onDiscard) { Text(stringResource(R.string.ecomp_conflict_discard)) } },
+    )
 }
 
 /** "Allocated X of Y" and what's left; a polite live region so TalkBack hears the remainder change. */

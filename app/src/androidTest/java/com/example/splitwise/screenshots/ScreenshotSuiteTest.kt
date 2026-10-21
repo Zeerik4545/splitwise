@@ -195,8 +195,6 @@ class ScreenshotSuiteTest {
             shot("expense_composer_equal")
             click("Exact"); type("Your share", "30"); type("Sarah Chen's share", "50")
             shot("expense_composer_exact_remainder")
-            type("David Kim's share", "20")
-            button("Review"); shot("expense_composer_review")
             back()
         }
         step("expense_detail") {
@@ -214,7 +212,6 @@ class ScreenshotSuiteTest {
             tab("Overview")
             rule.onAllNodesWithText("Settle")[0].performClick(); rule.waitForIdle()
             shot("record_payment")
-            button("Review"); shot("record_payment_review")
             button("Record payment"); shot("settlement_detail")
             val id = repository.settlements.value.first { it.reversalOf == null }.id
             runBlocking { repository.reverseSettlement(id, "Paid twice").getOrThrow() }

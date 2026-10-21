@@ -12,9 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,21 +52,6 @@ internal fun PaymentPanel(amount: String, modifier: Modifier = Modifier, content
             color = PanelText,
         )
         content()
-    }
-}
-
-/** "From -> To" in panel type; the arrow mirrors in RTL. */
-@Composable
-internal fun PanelParties(from: String, to: String) {
-    val a11y = stringResource(R.string.metro_pay_route_a11y, from, to)
-    Row(
-        Modifier.semantics(mergeDescendants = true) { contentDescription = a11y },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(from, style = MaterialTheme.typography.titleMedium, color = PanelText, modifier = Modifier.weight(1f, fill = false))
-        Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = PanelMuted, modifier = Modifier.size(18.dp))
-        Text(to, style = MaterialTheme.typography.titleMedium, color = PanelText, modifier = Modifier.weight(1f, fill = false))
     }
 }
 

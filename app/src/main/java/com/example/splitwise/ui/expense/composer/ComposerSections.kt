@@ -82,9 +82,9 @@ import com.example.splitwise.R
 import com.example.splitwise.data.model.ExpenseCategory
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.model.SplitMethodKind
+import com.example.splitwise.domain.ledger.ExpensePolicy
 import com.example.splitwise.domain.ledger.LedgerValidation
 import com.example.splitwise.domain.money.Money
-import com.example.splitwise.theme.lineColorFor
 import com.example.splitwise.ui.GroupUiModel
 import com.example.splitwise.ui.components.AvatarBadge
 import com.example.splitwise.ui.components.CurrencyPicker
@@ -139,7 +139,10 @@ private const val PERSON_PREFIX = "p:"
 /** More people than this and Paid by becomes a searchable picker instead of chips. */
 private const val MAX_PAYER_CHIPS = 6
 
-/** The scrolling form: context, amount (the hero), description, payer, split, date, category, notes. */
+/**
+ * The scrolling form: a save error, context, amount (the hero), description, payer, split, date, category, notes,
+ * and for an edit the required reason (last, so the screen scrolls there when it's missing).
+ */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 internal fun ComposerFormSections(
@@ -149,6 +152,7 @@ internal fun ComposerFormSections(
     locale: Locale,
     onChange: (ExpenseForm) -> Unit,
     onMethod: (SplitMethodKind) -> Unit,
+    onReason: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val form = draft.form
@@ -158,6 +162,7 @@ internal fun ComposerFormSections(
     val guestBadge = stringResource(R.string.badge_guest)
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FieldError(draft.saveError)
         HeroPanel(draft, people, errors, onChange, onPickContext = { picking = Pick.CONTEXT })
         if (form.groupId == null && form.personId != null) {
             if (draft.editing) {
@@ -242,6 +247,20 @@ internal fun ComposerFormSections(
             minLines = 2,
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         )
+
+        if (draft.editing) {
+            val reasonError = if (draft.showErrors && !draft.reasonValid) stringResource(R.string.ecomp_reason_error) else null
+            OutlinedTextField(
+                value = draft.reason,
+                onValueChange = { if (it.length <= ExpensePolicy.MAX_REASON_LENGTH) onReason(it) },
+                label = { Text(stringResource(R.string.ecomp_reason)) },
+                isError = reasonError != null,
+                supportingText = {
+                    SupportingText(reasonError, stringResource(R.string.ecomp_char_count, draft.reason.length, ExpensePolicy.MAX_REASON_LENGTH))
+                },
+                modifier = Modifier.fillMaxWidth().semantics { reasonError?.let { error(it) } },
+            )
+        }
     }
 
     when (picking) {
@@ -290,7 +309,7 @@ internal fun ComposerFormSections(
 
 /** The expense's context mark: the group's line badge, or the other person's avatar. Decorative. */
 @Composable
-internal fun ContextBadge(form: ExpenseForm, people: ComposerPeople, size: Int = 32) {
+private fun ContextBadge(form: ExpenseForm, people: ComposerPeople, size: Int = 32) {
     val group = people.group(form.groupId)
     when {
         group != null -> LineBadge(group.group.id, group.group.name, size = size)
@@ -299,11 +318,6 @@ internal fun ContextBadge(form: ExpenseForm, people: ComposerPeople, size: Int =
         }
     }
 }
-
-/** The context's line colour for routes; direct expenses ride the primary line. */
-@Composable
-internal fun contextLine(groupId: String?): Color =
-    if (groupId != null) lineColorFor(groupId).fill else MaterialTheme.colorScheme.primary
 
 @Composable
 private fun SplitSection(
@@ -512,19 +526,21 @@ private fun HeroPanel(draft: ComposerDraft, people: ComposerPeople, errors: Form
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp).semantics { amountError?.let { error(it) } },
         )
         HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = Color.White.copy(alpha = 0.12f))
-        val titleError = if (errors.title) stringResource(R.string.ecomp_description_error) else null
         TextField(
             value = form.title,
             onValueChange = { if (it.length <= LedgerValidation.MAX_TITLE_LENGTH) onChange(form.copy(title = it)) },
             label = { Text(stringResource(R.string.ecomp_description)) },
-            isError = titleError != null,
+            // Optional: left blank, the category's name is saved (see toExpense).
             supportingText = {
-                SupportingText(titleError, stringResource(R.string.ecomp_char_count, form.title.length, LedgerValidation.MAX_TITLE_LENGTH))
+                Text(
+                    if (form.title.isBlank()) stringResource(R.string.ecomp_description_optional, form.category.displayName)
+                    else stringResource(R.string.ecomp_char_count, form.title.length, LedgerValidation.MAX_TITLE_LENGTH),
+                )
             },
             textStyle = MaterialTheme.typography.titleMedium,
             singleLine = true,
             colors = panelFieldColors(),
-            modifier = Modifier.fillMaxWidth().semantics { titleError?.let { error(it) } },
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }

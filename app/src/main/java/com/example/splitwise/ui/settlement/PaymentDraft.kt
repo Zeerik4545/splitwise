@@ -44,13 +44,8 @@ data class PaymentDraft(
     val debt: DebtRef? = null,
     val amountText: String = "",
     val note: String = "",
-    val reviewing: Boolean = false,
-    /** Field errors show after the first Review attempt. */
+    /** Field errors show after the first Record attempt. */
     val showErrors: Boolean = false,
-    /** The outstanding debt (minor units) the review was built on; the save re-checks it. */
-    val reviewedOutstandingMinor: Long? = null,
-    /** The debt changed between review and save, so the review was refreshed. */
-    val debtChanged: Boolean = false,
     val saveError: String? = null,
 ) {
     fun checkAmount(outstanding: Money, locale: Locale): AmountCheck {
@@ -66,33 +61,10 @@ data class PaymentDraft(
     fun withDebt(debt: DebtRef, outstanding: Money, locale: Locale): PaymentDraft = copy(
         debt = debt,
         amountText = if (outstanding.isPositive) Formatters.plainAmount(outstanding, locale) else "",
-        reviewing = false, showErrors = false, saveError = null,
+        showErrors = false, saveError = null,
     )
 
-    /** Goes to the review step when the amount fits [outstanding]; otherwise shows the field errors. */
-    fun review(outstanding: Money, locale: Locale): PaymentDraft =
-        if (checkAmount(outstanding, locale) is AmountCheck.Ok) {
-            copy(reviewing = true, showErrors = true, reviewedOutstandingMinor = outstanding.minorUnits, debtChanged = false, saveError = null)
-        } else {
-            copy(showErrors = true)
-        }
-
-    /**
-     * Save-time re-validation: unchanged when the debt is what the review showed. Otherwise the review
-     * is refreshed against the new [outstanding] (flagged with [debtChanged]), or, when the amount no
-     * longer fits, the form comes back with the error.
-     */
-    fun revalidated(outstanding: Money, locale: Locale): PaymentDraft {
-        if (outstanding.minorUnits == reviewedOutstandingMinor) return this
-        return copy(
-            reviewedOutstandingMinor = outstanding.minorUnits,
-            debtChanged = true,
-            reviewing = checkAmount(outstanding, locale) is AmountCheck.Ok,
-            showErrors = true,
-        )
-    }
-
-    /** The payment to record, or null while the amount doesn't fit. */
+    /** The payment to record, or null while the amount doesn't fit [outstanding] (pass it fresh at save time). */
     fun settlement(outstanding: Money, locale: Locale): Settlement? {
         val d = debt ?: return null
         val amount = (checkAmount(outstanding, locale) as? AmountCheck.Ok)?.amount ?: return null

@@ -95,11 +95,8 @@ data class ComposerDraft(
     val loadedVersion: Int = 1,
     val createdBy: String = "",
     val reason: String = "",
-    val reviewing: Boolean = false,
-    /** Field errors show after the first Review attempt, then live. */
+    /** Field and reason errors show after the first Save attempt, then live. */
     val showErrors: Boolean = false,
-    /** The reason error shows after the first Save attempt. */
-    val saveAttempted: Boolean = false,
     val saveError: String? = null,
     val conflict: ConflictSnapshot? = null,
 ) {
@@ -112,6 +109,9 @@ data class ComposerDraft(
 
     /** Edit "before": the form as loaded, rebuilt the same way (prefill guarantees it reproduces the stored splits). */
     fun before(locale: Locale): Expense? = initial.toExpense(expenseId, createdBy, loadedVersion, locale)
+
+    /** An edit that changes nothing yet: Save stays off. */
+    fun unchanged(locale: Locale): Boolean = editing && expense(locale)?.let { it == before(locale) } == true
 
     /** A save hit [com.example.splitwise.data.model.ExpenseConflictException]: remember their version for the dialog. */
     fun withConflict(latest: Expense, currentUserId: String, locale: Locale): ComposerDraft = copy(
@@ -128,7 +128,7 @@ data class ComposerDraft(
         val latest = conflict ?: return this
         return copy(
             form = latest.form, initial = latest.form, loadedVersion = latest.version, createdBy = latest.createdBy,
-            conflict = null, reviewing = false, saveError = null, saveAttempted = false,
+            conflict = null, saveError = null,
         )
     }
 
@@ -248,32 +248,33 @@ fun ExpenseForm.allocation(locale: Locale): Allocation {
 
 // ---- Validation + building ----
 
-/** Field-attached errors shown after the first Review attempt. [amount] is the parser's reason. */
+/** Field-attached errors shown after the first Save attempt. [amount] is the parser's reason. */
 data class FormErrors(
     val context: Boolean = false,
-    val title: Boolean = false,
     val amount: MoneyParseResult.Invalid.Reason? = null,
     val payer: Boolean = false,
     val split: Boolean = false,
 ) {
-    val hasAny: Boolean get() = context || title || amount != null || payer || split
+    val hasAny: Boolean get() = context || amount != null || payer || split
 }
 
 fun ExpenseForm.validate(locale: Locale): FormErrors {
     val amount = (total(locale) as? MoneyParseResult.Invalid)?.reason
     return FormErrors(
         context = !hasContext,
-        title = title.isBlank(),
         amount = amount,
         payer = payerId.isBlank(),
         split = amount == null && !allocation(locale).isComplete,
     )
 }
 
-/** The expense to save, or null while the form doesn't allocate exactly. */
+/**
+ * The expense to save, or null while the form doesn't allocate exactly. The description is optional:
+ * left blank, the expense is titled with its category's name, so the stored title is never empty.
+ */
 fun ExpenseForm.toExpense(id: String, createdBy: String, version: Int, locale: Locale): Expense? {
     val allocation = allocation(locale)
-    if (!allocation.isComplete || !hasContext || title.isBlank() || payerId.isBlank()) return null
+    if (!allocation.isComplete || !hasContext || payerId.isBlank()) return null
     val inputs: Map<String, Long> = when (val m = splitMethod(locale)) {
         is SplitMethod.Equal -> emptyMap()
         is SplitMethod.Exact -> m.amountsMinor
@@ -283,7 +284,7 @@ fun ExpenseForm.toExpense(id: String, createdBy: String, version: Int, locale: L
     return Expense(
         id = id,
         groupId = groupId,
-        title = title.trim(),
+        title = title.trim().ifEmpty { category.displayName },
         total = allocation.total!!,
         paidById = payerId,
         splits = allocation.shares.toSortedMap().map { (member, amount) -> Split(member, amount) },
@@ -332,60 +333,5 @@ fun formFromExpense(expense: Expense, currentUserId: String, locale: Locale): Ex
     return base.copy(
         method = SplitMethodKind.EXACT,
         inputs = expense.splits.associate { it.memberId to Formatters.plainAmount(it.amount, locale) },
-    )
-}
-
-// ---- Review ----
-
-/** How the expense changes the signed-in user's balance. */
-sealed interface UserEffect {
-    data class Lent(val amount: Money) : UserEffect
-    data class Owes(val payerId: String, val amount: Money) : UserEffect
-    data object None : UserEffect
-}
-
-fun userEffect(expense: Expense, userId: String): UserEffect {
-    val share = expense.splits.firstOrNull { it.memberId == userId }?.amount ?: Money.zero(expense.total.currency)
-    return when {
-        expense.paidById == userId -> (expense.total - share).let { if (it.isPositive) UserEffect.Lent(it) else UserEffect.None }
-        share.isPositive -> UserEffect.Owes(expense.paidById, share)
-        else -> UserEffect.None
-    }
-}
-
-data class ShareChange(val memberId: String, val before: Money, val after: Money) {
-    val changed: Boolean get() = before != after
-}
-
-/** Before → after for an edit's review. [shares] lists everyone in either version. */
-data class EditDiff(
-    val title: Pair<String, String>?,
-    val total: Pair<Money, Money>?,
-    val payer: Pair<String, String>?,
-    val date: Pair<Long, Long>?,
-    val category: Pair<ExpenseCategory, ExpenseCategory>?,
-    val notesChanged: Boolean,
-    val methodChanged: Boolean,
-    val shares: List<ShareChange>,
-) {
-    val hasChanges: Boolean
-        get() = title != null || total != null || payer != null || date != null || category != null ||
-            notesChanged || methodChanged || shares.any { it.changed }
-}
-
-fun editDiff(before: Expense, after: Expense): EditDiff {
-    fun <T> change(b: T, a: T): Pair<T, T>? = if (b == a) null else b to a
-    val zero = Money.zero(after.total.currency)
-    val b = before.splits.associate { it.memberId to it.amount }
-    val a = after.splits.associate { it.memberId to it.amount }
-    return EditDiff(
-        title = change(before.title, after.title),
-        total = change(before.total, after.total),
-        payer = change(before.paidById, after.paidById),
-        date = change(before.timestamp, after.timestamp),
-        category = change(before.category, after.category),
-        notesChanged = before.notes != after.notes,
-        methodChanged = before.splitMethod != after.splitMethod || before.splitInputs != after.splitInputs,
-        shares = (b.keys + a.keys).sorted().map { ShareChange(it, b[it] ?: zero, a[it] ?: zero) },
     )
 }

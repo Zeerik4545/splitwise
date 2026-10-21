@@ -2,9 +2,7 @@
 <resources>
     <!-- M6 record payment composer (ui/settlement/RecordPaymentScreen.kt). Always "Record payment", never "Send money": the app doesn't move money. -->
     <string name="pay_title">Record payment</string>
-    <string name="pay_title_review">Review payment</string>
     <string name="pay_cancel">Cancel payment</string>
-    <string name="pay_back_to_form">Back to payment details</string>
     <string name="pay_choose_heading">Which debt are you settling?</string>
     <string name="pay_nothing_title">Nothing to settle</string>
     <string name="pay_nothing_body">You\'re all settled up here, so there\'s no payment to record.</string>
@@ -26,18 +24,8 @@
     <string name="pay_date_choose">Change payment date</string>
     <string name="pay_note">Note (optional)</string>
     <string name="pay_char_count">%1$d / %2$d</string>
-    <string name="pay_review">Review</string>
     <string name="pay_record">Record payment</string>
     <string name="pay_recording">Recording…</string>
-    <!-- Review sentence. %1$s other person, %2$s amount, %3$s group name (group variants), last one the date -->
-    <string name="pay_sentence_you_paid_group">You paid %1$s %2$s for %3$s on %4$s</string>
-    <string name="pay_sentence_you_paid_direct">You paid %1$s %2$s on %3$s</string>
-    <string name="pay_sentence_paid_you_group">%1$s paid you %2$s for %3$s on %4$s</string>
-    <string name="pay_sentence_paid_you_direct">%1$s paid you %2$s on %3$s</string>
-    <!-- %1$s is a formatted amount -->
-    <string name="pay_remaining">Remaining after this: %1$s</string>
-    <string name="pay_settles_all">This settles the debt in full.</string>
-    <string name="pay_debt_changed">The balance changed since you started. Check the amounts, then record the payment again.</string>
     <string name="pay_save_failed">Couldn\'t record the payment. Try again.</string>
 
     <!-- M6 settlement detail (ui/settlement/SettlementDetailScreen.kt) -->

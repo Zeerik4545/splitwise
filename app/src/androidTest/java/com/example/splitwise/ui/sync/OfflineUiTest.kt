@@ -96,8 +96,8 @@ class OfflineUiTest {
         rule.onNodeWithText("Edit and retry").performClick()
         rule.waitForIdle()
 
-        // The composer reopens on review, prefilled, with the reason.
-        rule.onNodeWithText("Review expense").assertIsDisplayed()
+        // The composer reopens prefilled, with the reason above the form.
+        rule.onNodeWithContentDescription("Cancel expense").assertIsDisplayed()
         rule.onAllNodesWithText("Flat white", substring = true).onFirst().assertExists()
         rule.onNodeWithText("The server didn't accept this expense. Check the details and save again.").assertExists()
     }
