@@ -1,6 +1,15 @@
 package com.example.splitwise.ui.settlement
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextDirection
+import com.example.splitwise.theme.TabularFigures
+import com.example.splitwise.theme.lineColorFor
+import com.example.splitwise.ui.components.LineBadge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -158,11 +167,13 @@ fun RecordPaymentScreen(
         },
         bottomBar = {
             if (debt != null && outstanding != null && me.id in setOf(debt.fromId, debt.toId)) {
-                Surface(tonalElevation = 3.dp, modifier = Modifier.imePadding()) {
+                Surface(modifier = Modifier.imePadding()) {
+                    Column {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Spacer(Modifier.weight(1f))
                         if (draft.reviewing) {
-                            Button(onClick = ::save, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Button(onClick = ::save, enabled = !saving, shape = MaterialTheme.shapes.small, modifier = Modifier.heightIn(min = 48.dp)) {
                                 if (saving) {
                                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                                     Spacer(Modifier.width(8.dp))
@@ -175,9 +186,11 @@ fun RecordPaymentScreen(
                             Button(
                                 onClick = { draft = draft.review(outstanding, locale) },
                                 enabled = outstanding.isPositive,
+                                shape = MaterialTheme.shapes.small,
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) { Text(stringResource(R.string.pay_review)) }
                         }
+                    }
                     }
                 }
             }
@@ -247,17 +260,30 @@ private fun DebtChooser(
         Message(stringResource(R.string.pay_nothing_title), stringResource(R.string.pay_nothing_body), onBack, modifier)
         return
     }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier) {
         SectionLabel(stringResource(R.string.pay_choose_heading))
+        Spacer(Modifier.height(4.dp))
         debts.forEach { debt ->
             val context = debt.groupId?.let(groupNameOf)?.let { stringResource(R.string.pay_in_group, it) } ?: stringResource(R.string.pay_direct)
-            OutlinedButton(onClick = { onPick(debt) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-                Column(Modifier.fillMaxWidth()) {
-                    Text(debtLine(DebtRef.of(debt), debt.amount, meId, nameOf, locale), style = MaterialTheme.typography.bodyLarge)
-                    Text(context, style = MaterialTheme.typography.bodySmall)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button) { onPick(debt) }.padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                debt.groupId?.let {
+                    LineBadge(it, groupNameOf(it).orEmpty(), size = 32)
+                    Spacer(Modifier.width(12.dp))
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        debtLine(DebtRef.of(debt), debt.amount, meId, nameOf, locale),
+                        style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = TabularFigures),
+                    )
+                    Text(context, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
@@ -275,21 +301,32 @@ private fun PaymentForm(
     modifier: Modifier,
 ) {
     val money = { m: Money -> Formatters.money(m, locale) }
+    val you = stringResource(R.string.name_you)
+    val line = debt.groupId?.let { lineColorFor(it).fill } ?: MaterialTheme.colorScheme.primary
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Context first: which line, then who pays whom as two stations on it.
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            debt.groupId?.let { LineBadge(it, groupName.orEmpty(), size = 24) }
+            Text(
+                groupName?.let { stringResource(R.string.pay_in_group, it) } ?: stringResource(R.string.pay_direct),
+                style = MaterialTheme.typography.titleSmall,
+            )
+        }
+        StationPair(
+            from = if (debt.fromId == meId) you else nameOf(debt.fromId),
+            to = if (debt.toId == meId) you else nameOf(debt.toId),
+            lineColor = line,
+            modifier = Modifier.padding(vertical = 4.dp),
+        )
         if (outstanding.isPositive) {
-            Text(debtLine(debt, outstanding, meId, nameOf, locale), style = MaterialTheme.typography.titleLarge)
+            Text(debtLine(debt, outstanding, meId, nameOf, locale), style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TabularFigures))
         } else {
             Text(
                 stringResource(R.string.pay_settled_now),
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
-        Text(
-            groupName?.let { stringResource(R.string.pay_in_group, it) } ?: stringResource(R.string.pay_direct),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-        )
 
         val amountError = when (val check = draft.checkAmount(outstanding, locale)) {
             is AmountCheck.Invalid -> if (draft.showErrors) stringResource(check.reason.messageRes()) else null
@@ -297,10 +334,12 @@ private fun PaymentForm(
             is AmountCheck.OverMax -> stringResource(R.string.pay_amount_over, money(check.max))
             else -> null
         }
+        // The amount is the hero entry.
         OutlinedTextField(
             value = draft.amountText,
             onValueChange = { onChange(draft.copy(amountText = it)) },
             label = { Text(stringResource(R.string.pay_amount, debt.currency)) },
+            textStyle = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = TabularFigures, textDirection = TextDirection.Ltr),
             isError = amountError != null,
             supportingText = {
                 Text(
@@ -311,23 +350,30 @@ private fun PaymentForm(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             singleLine = true,
             enabled = outstanding.isPositive,
+            shape = MaterialTheme.shapes.medium,
             modifier = Modifier.fillMaxWidth().semantics { amountError?.let { error(it) } },
         )
 
         val dateLabel = stringResource(R.string.pay_date, Formatters.shortDate(draft.dateMillis, locale))
         val chooseDate = stringResource(R.string.pay_date_choose)
-        OutlinedButton(
-            onClick = onPickDate,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { contentDescription = "$dateLabel. $chooseDate" },
-        ) { Text(dateLabel) }
+        Column(
+            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.large).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            OutlinedButton(
+                onClick = onPickDate,
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { contentDescription = "$dateLabel. $chooseDate" },
+            ) { Text(dateLabel) }
 
-        OutlinedTextField(
-            value = draft.note,
-            onValueChange = { if (it.length <= SettlementPolicy.MAX_NOTE_LENGTH) onChange(draft.copy(note = it)) },
-            label = { Text(stringResource(R.string.pay_note)) },
-            supportingText = { Text(stringResource(R.string.pay_char_count, draft.note.length, SettlementPolicy.MAX_NOTE_LENGTH)) },
-            modifier = Modifier.fillMaxWidth(),
-        )
+            OutlinedTextField(
+                value = draft.note,
+                onValueChange = { if (it.length <= SettlementPolicy.MAX_NOTE_LENGTH) onChange(draft.copy(note = it)) },
+                label = { Text(stringResource(R.string.pay_note)) },
+                supportingText = { Text(stringResource(R.string.pay_char_count, draft.note.length, SettlementPolicy.MAX_NOTE_LENGTH)) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         FieldError(draft.saveError)
     }
 }
@@ -348,6 +394,7 @@ private fun PaymentReview(
     val money = { m: Money -> Formatters.money(m, locale) }
     val date = Formatters.shortDate(draft.dateMillis, locale)
     val youPaid = debt.fromId == meId
+    val you = stringResource(R.string.name_you)
     val other = nameOf(if (youPaid) debt.toId else debt.fromId)
     val sentence = when {
         youPaid && groupName != null -> stringResource(R.string.pay_sentence_you_paid_group, other, money(amount), groupName, date)
@@ -364,11 +411,14 @@ private fun PaymentReview(
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
-        Text(sentence, style = MaterialTheme.typography.titleMedium)
+        PaymentPanel(money(amount)) {
+            PanelParties(from = if (youPaid) you else other, to = if (youPaid) other else you)
+        }
+        Text(sentence, style = MaterialTheme.typography.bodyLarge)
         val remaining = outstanding - amount
         Text(
             if (remaining.isZero) stringResource(R.string.pay_settles_all) else stringResource(R.string.pay_remaining, money(remaining)),
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TabularFigures),
         )
         if (draft.note.isNotBlank()) {
             SectionLabel(stringResource(R.string.sdetail_note))
@@ -386,6 +436,6 @@ private fun Message(title: String, body: String?, onBack: () -> Unit, modifier: 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(title, style = MaterialTheme.typography.titleMedium)
         if (body != null) Text(body, style = MaterialTheme.typography.bodyMedium)
-        Button(onClick = onBack, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.common_state_go_back)) }
+        Button(onClick = onBack, shape = MaterialTheme.shapes.small, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.common_state_go_back)) }
     }
 }
