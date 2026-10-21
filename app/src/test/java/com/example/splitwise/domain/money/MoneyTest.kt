@@ -47,7 +47,14 @@ class MoneyTest {
     @Test
     fun currencies() {
         assertEquals(listOf("USD", "EUR", "GBP", "PKR", "INR", "AED", "SAR"), Currencies.supported.map { it.code })
-        assertEquals(Currencies.USD, Currencies.default)
+        assertEquals(Currencies.PKR, Currencies.default) // nothing set it: no device country in unit tests
+        assertEquals(Currencies.PKR, Currencies.forCountry("pk"))
+        assertEquals(Currencies.AED, Currencies.forCountry("AE"))
+        assertEquals(Currencies.EUR, Currencies.forCountry("de"))
+        assertNull(Currencies.forCountry("JP")) // unsupported currency
+        assertNull(Currencies.forCountry(""))
+        assertNull(Currencies.forCountry(null))
+        assertNull(Currencies.forCountry("not a country"))
         assertTrue(Currencies.isSupported("PKR"))
         assertFalse(Currencies.isSupported("JPY"))
         assertFalse(Currencies.isSupported("usd"))

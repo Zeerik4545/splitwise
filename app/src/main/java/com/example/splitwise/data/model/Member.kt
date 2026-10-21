@@ -12,7 +12,7 @@ data class Member(
     val friendIds: List<String> = emptyList(),
     /** True for a group [Guest] shown alongside members (no account). */
     val isGuest: Boolean = false,
-    /** M9: ISO code of the user's preferred currency; null = not chosen (USD). Read via `preferredCurrency`. */
+    /** M9: ISO code of the user's preferred currency; null = not chosen (the location-based Currencies.default). Read via `preferredCurrency`. */
     val defaultCurrency: String? = null
 ) {
     val initials: String

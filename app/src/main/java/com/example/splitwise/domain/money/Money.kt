@@ -1,5 +1,8 @@
 package com.example.splitwise.domain.money
 
+import java.util.Currency
+import java.util.Locale
+
 /**
  * An ISO 4217 currency code: exactly three uppercase ASCII letters.
  *
@@ -28,7 +31,14 @@ object Currencies {
     /** Supported currencies in display order. */
     val supported: List<CurrencyCode> = listOf(USD, EUR, GBP, PKR, INR, AED, SAR)
 
-    val default: CurrencyCode = USD
+    /** A user's currency until they pick one: their country's, set at app start (SplitwiseApp); PKR otherwise. */
+    var default: CurrencyCode = PKR
+        internal set
+
+    /** The supported currency of an ISO 3166 country code (any case, e.g. "pk"), or null. */
+    fun forCountry(country: String?): CurrencyCode? = runCatching {
+        fromCode(Currency.getInstance(Locale.Builder().setRegion(country).build()).currencyCode)
+    }.getOrNull()
 
     fun isSupported(code: String): Boolean = supported.any { it.code == code }
 

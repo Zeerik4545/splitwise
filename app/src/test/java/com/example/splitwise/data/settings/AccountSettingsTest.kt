@@ -24,9 +24,9 @@ class AccountSettingsTest {
     }
 
     @Test
-    fun defaultCurrency_missingOrUnsupportedFallsBackToUsd() {
-        assertEquals(Currencies.USD, Member(id = "u", name = "U").preferredCurrency)
-        assertEquals(Currencies.USD, Member(id = "u", name = "U", defaultCurrency = "XXX").preferredCurrency)
+    fun defaultCurrency_missingOrUnsupportedFallsBackToDefault() {
+        assertEquals(Currencies.default, Member(id = "u", name = "U").preferredCurrency)
+        assertEquals(Currencies.default, Member(id = "u", name = "U", defaultCurrency = "XXX").preferredCurrency)
         assertEquals(Currencies.EUR, Member(id = "u", name = "U", defaultCurrency = "EUR").preferredCurrency)
     }
 

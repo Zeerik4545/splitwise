@@ -23,7 +23,7 @@ class ComposerStateTest {
     private fun usd(minor: Long) = Money(minor, Currencies.USD)
 
     private fun form(amount: String, method: SplitMethodKind = SplitMethodKind.EQUAL, vararg inputs: Pair<String, String>) = ExpenseForm(
-        groupId = "g", title = "Dinner", amountText = amount, payerId = "a",
+        groupId = "g", title = "Dinner", amountText = amount, currency = "USD", payerId = "a",
         participantIds = listOf("a", "b", "c"), method = method, inputs = inputs.toMap(), dateMillis = 1L,
     )
 

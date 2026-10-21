@@ -81,6 +81,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
             id = "group_tokyo",
             name = "Trip to Tokyo 🇯🇵",
             category = GroupCategory.TRIP,
+            currency = Currencies.USD,
             memberIds = listOf(userMe.id, memberSarah.id, memberDavid.id),
             createdBy = userMe.id,
             guests = listOf(Guest(id = "guest_kenji", name = "Kenji"))
@@ -89,6 +90,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
             id = "group_apt",
             name = "Apartment 4B 🏠",
             category = GroupCategory.HOME,
+            currency = Currencies.USD,
             memberIds = listOf(userMe.id, memberDavid.id, memberEmma.id),
             createdBy = memberDavid.id
         ),
@@ -96,6 +98,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
             id = "group_bbq",
             name = "Weekend BBQ 🍖",
             category = GroupCategory.OTHER,
+            currency = Currencies.USD,
             memberIds = listOf(userMe.id, memberSarah.id, memberEmma.id, memberMichael.id),
             createdBy = memberMichael.id
         ),
@@ -112,6 +115,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
             id = "group_ski",
             name = "Ski Weekend ⛷️",
             category = GroupCategory.TRIP,
+            currency = Currencies.USD,
             memberIds = listOf(memberDavid.id, memberSarah.id),
             createdBy = memberDavid.id
         )
