@@ -1,6 +1,10 @@
 package com.example.splitwise.ui.auth
 
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -105,6 +109,7 @@ internal fun rememberBusyState(): BusyState {
 internal fun AuthScaffold(
     title: String,
     modifier: Modifier = Modifier,
+    @DrawableRes illustration: Int? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -112,9 +117,16 @@ internal fun AuthScaffold(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .safeDrawingPadding()
-            .padding(horizontal = 24.dp, vertical = 32.dp),
+            .padding(horizontal = 16.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        if (illustration != null) {
+            Image(
+                painter = painterResource(illustration),
+                contentDescription = null, // decorative: the headline carries the meaning
+                modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp),
+            )
+        }
         Text(
             text = title,
             style = MaterialTheme.typography.headlineMedium,
@@ -224,8 +236,8 @@ internal fun ProgressButton(
         }
     }
     if (outlined) {
-        OutlinedButton(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth()) { content() }
+        OutlinedButton(onClick = onClick, enabled = enabled, shape = MaterialTheme.shapes.small, modifier = modifier.fillMaxWidth()) { content() }
     } else {
-        Button(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth()) { content() }
+        Button(onClick = onClick, enabled = enabled, shape = MaterialTheme.shapes.small, modifier = modifier.fillMaxWidth()) { content() }
     }
 }

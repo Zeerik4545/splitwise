@@ -7,7 +7,10 @@ import android.os.Build
 import android.provider.Settings
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -95,18 +98,31 @@ private fun SubScreen(@StringRes title: Int, onBack: () -> Unit, content: @Compo
                 .consumeWindowInsets(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) { content() }
     }
 }
 
 @Composable
 private fun Heading(@StringRes text: Int) =
-    Text(stringResource(text), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+    Text(
+        stringResource(text),
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.padding(top = 8.dp).semantics { heading() },
+    )
 
 @Composable
 private fun Body(text: String, modifier: Modifier = Modifier) =
     Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
+
+/** Grouped settings content: flat block on surfaceContainerLow. */
+@Composable
+private fun Block(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(12.dp),
+        content = content,
+    )
+}
 
 @Composable
 private fun RadioRow(label: String, selected: Boolean, onSelect: () -> Unit) {
@@ -118,7 +134,7 @@ private fun RadioRow(label: String, selected: Boolean, onSelect: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected = selected, onClick = null, modifier = Modifier.padding(12.dp))
-        Text(label)
+        Text(label, style = MaterialTheme.typography.bodyLarge)
     }
 }
 
@@ -150,7 +166,7 @@ fun ProfileScreen(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        Column {
+        Block {
             Text(stringResource(R.string.acct_profile_email_label), style = MaterialTheme.typography.labelMedium)
             Text(member.email, style = MaterialTheme.typography.bodyLarge)
             Body(stringResource(if (verified) R.string.acct_profile_verified else R.string.acct_profile_not_verified))
@@ -165,6 +181,7 @@ fun ProfileScreen(
                 }
             },
             enabled = clean != null && clean != member.name && !saving,
+            shape = MaterialTheme.shapes.small,
             modifier = Modifier.fillMaxWidth(),
         ) { Text(stringResource(R.string.acct_save)) }
     }
@@ -178,7 +195,7 @@ fun DefaultCurrencyScreen(member: Member, viewModel: SplitwiseViewModel, onBack:
     val failed = stringResource(R.string.acct_save_failed)
     SubScreen(R.string.acct_currency_title, onBack) {
         Body(stringResource(R.string.acct_currency_body))
-        Column(Modifier.selectableGroup()) {
+        Block(Modifier.selectableGroup()) {
             Currencies.supported.forEach { currency ->
                 RadioRow(currency.code, selected = currency == member.preferredCurrency) {
                     scope.launch {
@@ -199,7 +216,7 @@ fun AppearanceScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     SubScreen(R.string.acct_appearance_title, onBack) {
         Heading(R.string.acct_theme_heading)
-        Column(Modifier.selectableGroup()) {
+        Block(Modifier.selectableGroup()) {
             listOf(
                 ThemeMode.SYSTEM to R.string.acct_theme_system,
                 ThemeMode.LIGHT to R.string.acct_theme_light,
@@ -255,7 +272,7 @@ fun SecurityScreen(viewModel: SplitwiseViewModel, onBack: () -> Unit, onSignOut:
         Heading(R.string.acct_sessions_heading)
         ThisDevice(info)
         Body(stringResource(R.string.acct_sessions_note))
-        OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = onSignOut, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.acct_sign_out_device))
         }
     }
@@ -264,7 +281,7 @@ fun SecurityScreen(viewModel: SplitwiseViewModel, onBack: () -> Unit, onSignOut:
 @Composable
 private fun ThisDevice(info: SecurityInfo) {
     val method = stringResource(if (info.usesPassword) R.string.acct_sessions_method_password else R.string.acct_sessions_method_google)
-    Column {
+    Block {
         Text(stringResource(R.string.acct_sessions_this_device), style = MaterialTheme.typography.bodyLarge)
         Body(stringResource(R.string.acct_sessions_method, method))
         info.lastSignInAt?.let {
@@ -325,6 +342,7 @@ private fun ChangePasswordForm(viewModel: SplitwiseViewModel, showMessage: (Stri
             }
         },
         enabled = current.isNotEmpty() && new.isNotEmpty() && !busy,
+        shape = MaterialTheme.shapes.small,
         modifier = Modifier.fillMaxWidth(),
     ) { Text(stringResource(R.string.acct_password_change)) }
 }
@@ -340,14 +358,14 @@ fun PrivacyScreen(onBack: () -> Unit) {
             R.string.acct_privacy_deleted_heading to R.string.acct_privacy_deleted_body,
             R.string.acct_privacy_device_heading to R.string.acct_privacy_device_body,
         ).forEach { (heading, body) ->
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Heading(heading)
-                Body(stringResource(body))
+            Block {
+                Text(stringResource(heading), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                Body(stringResource(body), Modifier.padding(top = 4.dp))
             }
         }
         // Public-beta items: shown as disabled rather than faked.
         listOf(R.string.acct_privacy_export, R.string.acct_privacy_delete).forEach { label ->
-            OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = {}, enabled = false, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()) {
                 Text("${stringResource(label)} (${stringResource(R.string.acct_coming_soon)})")
             }
         }

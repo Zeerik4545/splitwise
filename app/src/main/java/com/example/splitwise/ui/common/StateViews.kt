@@ -17,6 +17,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -71,6 +74,7 @@ fun ErrorState(message: String, onRetry: () -> Unit, modifier: Modifier = Modifi
         actionLabel = stringResource(R.string.common_state_retry),
         onAction = onRetry,
         announce = true,
+        icon = Icons.Outlined.ErrorOutline,
     )
 }
 
@@ -83,6 +87,7 @@ fun PermissionLostState(onBack: () -> Unit, modifier: Modifier = Modifier) {
         modifier = modifier,
         actionLabel = stringResource(R.string.common_state_go_back),
         onAction = onBack,
+        icon = Icons.Outlined.Lock,
     )
 }
 
@@ -90,18 +95,19 @@ fun PermissionLostState(onBack: () -> Unit, modifier: Modifier = Modifier) {
 @Composable
 fun OfflineBanner(lastSyncedAt: Long?, modifier: Modifier = Modifier) {
     Surface(
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        // Calm signage strip: neutral surface, no alarm colour.
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = modifier
             .fillMaxWidth()
             .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Outlined.CloudOff, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(Icons.Outlined.CloudOff, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Column {
                 Text(stringResource(R.string.common_state_offline), style = MaterialTheme.typography.bodyMedium)
                 // ---- M8 ---- lastSyncedAt is persisted per user, so it survives restarts.
@@ -109,6 +115,7 @@ fun OfflineBanner(lastSyncedAt: Long?, modifier: Modifier = Modifier) {
                     if (lastSyncedAt != null) stringResource(R.string.common_state_last_synced, Formatters.dateTime(lastSyncedAt))
                     else stringResource(R.string.m8_waiting_first_sync),
                     style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -156,13 +163,14 @@ private fun StateMessage(
     onAction: (() -> Unit)?,
     announce: Boolean = false,
     @DrawableRes illustration: Int? = null,
+    icon: ImageVector? = null,
 ) {
     Column(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (illustration != null) {
@@ -172,10 +180,13 @@ private fun StateMessage(
                 modifier = Modifier.widthIn(max = 220.dp).fillMaxWidth().aspectRatio(1f).padding(bottom = 8.dp),
             )
         }
+        if (icon != null) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         if (title != null) {
             Text(
                 title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.semantics { heading() },
             )
@@ -188,7 +199,7 @@ private fun StateMessage(
             modifier = if (announce) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
         )
         if (actionLabel != null && onAction != null) {
-            Button(onClick = onAction, modifier = Modifier.padding(top = 8.dp)) { Text(actionLabel) }
+            Button(onClick = onAction, shape = MaterialTheme.shapes.small, modifier = Modifier.padding(top = 4.dp)) { Text(actionLabel) }
         }
     }
 }
