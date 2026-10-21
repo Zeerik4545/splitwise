@@ -248,6 +248,15 @@ Status (2026-10-21, on `main`): **automated work done; human/device gates open.*
 
 Public beta (after M10): notifications + deep links, receipts, statements/export, account export/deletion, group roles/archive/leave.
 
+### Post-M10 additions (2026-10-21, on `main`)
+
+Status: **done; full device suite green (203 run, 5 skipped; 4 failures fixed and re-run); rules deployed to production 2026-10-21; Hosting deployed.**
+- Liquid Glass UI (Kyant `backdrop` 1.0.6): tab pill, "+" FAB, Groups & People search and segments, top-bar buttons and menus, Add expense redesign (ink hero, capsule rows, floating glass dock). Rules in `docs/design/METRO_UI_GUIDE.md`.
+- Location-based default currency (network, then SIM, then locale country; PKR fallback).
+- Custom group and expense categories with auto-assigned icons (rules: any 1–30 char string).
+- Contacts picker (READ_CONTACTS), email checker (offline + DNS MX), join links (`groupLinks/{token}`, App Links verified on `splitwise-9d8c08.web.app`), group activity log (`groups/{id}/activity`), zero balance panel on Overview.
+- Release builds use the live Firebase project and are signed with the debug key for testers; a Play upload key (and its SHAs in Firebase and `assetlinks.json`) and a non-`com.example` application id are needed before publishing.
+
 ---
 
 ## 5. Validation rules (target behaviour)
