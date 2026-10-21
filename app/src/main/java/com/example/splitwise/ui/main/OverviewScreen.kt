@@ -113,6 +113,7 @@ fun OverviewScreen(
                         }
                     },
                     lineColor = if (leadGroup != null) lineColorFor(leadGroup).fill else MaterialTheme.colorScheme.primary,
+                    emptyRouteNote = stringResource(R.string.overview_no_balances),
                     modifier = Modifier.padding(bottom = 12.dp),
                 )
             }
@@ -147,12 +148,20 @@ fun OverviewScreen(
                 }
             }
 
-            if (recent.isNotEmpty()) {
-                item {
-                    SectionHeader(stringResource(R.string.overview_recent_activity)) {
-                        TextButton(onClick = onSeeAllActivity) { Text(stringResource(R.string.overview_see_all)) }
-                    }
+            item {
+                SectionHeader(stringResource(R.string.overview_recent_activity)) {
+                    if (recent.isNotEmpty()) TextButton(onClick = onSeeAllActivity) { Text(stringResource(R.string.overview_see_all)) }
                 }
+            }
+            if (recent.isEmpty()) {
+                item {
+                    Text(
+                        text = stringResource(R.string.overview_no_activity),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
                 itemsIndexed(recent, key = { _, it -> it.id }) { index, item ->
                     if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     ActivityEventRow(

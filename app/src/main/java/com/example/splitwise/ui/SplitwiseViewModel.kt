@@ -17,6 +17,7 @@ import com.example.splitwise.data.model.Invitation
 import com.example.splitwise.data.model.InvitationStatus
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.model.Settlement
+import com.example.splitwise.data.settings.preferredCurrency
 import com.example.splitwise.data.sync.QueuedWrite
 import com.example.splitwise.domain.ledger.ExpensePolicy
 import com.example.splitwise.domain.ledger.LedgerCalculator
@@ -71,7 +72,10 @@ data class SplitwiseUiState(
     /** M7: soft-deleted expenses the user can still read (same visibility as [allExpenses]); never in balances. */
     val allDeletedExpenses: List<Expense> = emptyList(),
     val overallDebts: List<Debt> = emptyList(),
-    /** One entry per currency the user has activity in, ordered by currency code. */
+    /**
+     * One entry per currency the user has activity in, ordered by currency code; a single zero entry in
+     * the user's preferred currency when they have none yet, so Overview always has a balance panel.
+     */
     val summaries: List<CurrencySummary> = emptyList(),
     /** Pending invitations addressed to the user. */
     val incomingInvitations: List<Invitation> = emptyList(),
@@ -224,7 +228,7 @@ class SplitwiseViewModel(
                     youAreOwed = inCurrency.filter { it.toMemberId == currentUserId }.fold(zero) { sum, d -> sum + d.amount },
                     youOwe = inCurrency.filter { it.fromMemberId == currentUserId }.fold(zero) { sum, d -> sum + d.amount }
                 )
-            }
+            }.ifEmpty { Money.zero(currentUser.preferredCurrency).let { listOf(CurrencySummary(it, it, it)) } }
 
             SplitwiseUiState(
                 currentUser = currentUser,

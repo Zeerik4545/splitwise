@@ -49,7 +49,8 @@ private val PanelMuted = Color(0xFFA9B4C0) // 8.8:1 on Ink
 /**
  * The user's balance in one currency as an ink signage panel; Overview shows one per currency (never a
  * converted total). [stops] is the route that led here, drawn as a line strip: filled station = confirmed,
- * ring = still waiting to sync. [lineColor] is the leading group's line.
+ * ring = still waiting to sync. [lineColor] is the leading group's line. [emptyRouteNote] stands in for the
+ * strip when there are no stops yet.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -59,6 +60,7 @@ fun BalanceSummaryCard(
     stops: List<RouteStop> = emptyList(),
     stopLabel: @Composable (RouteStop) -> String = { it.title.orEmpty() },
     lineColor: Color = MaterialTheme.colorScheme.primary,
+    emptyRouteNote: String? = null,
 ) {
     val net = summary.net
     // Dark theme: lift the panel off the near-ink ground.
@@ -99,6 +101,9 @@ fun BalanceSummaryCard(
         if (stops.isNotEmpty()) {
             Spacer(Modifier.height(16.dp))
             RouteStrip(stops, stopLabel, lineColor, panel)
+        } else if (emptyRouteNote != null) {
+            Spacer(Modifier.height(12.dp))
+            Text(emptyRouteNote, style = MaterialTheme.typography.bodyMedium, color = PanelMuted)
         }
 
         Spacer(Modifier.height(16.dp))
