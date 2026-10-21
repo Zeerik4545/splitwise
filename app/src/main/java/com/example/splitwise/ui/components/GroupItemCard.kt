@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -72,7 +73,8 @@ fun GroupItemCard(
             ) {
                 Text(
                     text = emoji,
-                    fontSize = 28.sp
+                    fontSize = 28.sp,
+                    modifier = Modifier.clearAndSetSemantics {}, // decorative
                 )
             }
 

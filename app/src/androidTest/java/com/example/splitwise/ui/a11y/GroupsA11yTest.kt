@@ -1,0 +1,35 @@
+package com.example.splitwise.ui.a11y
+
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.runners.Parameterized
+
+/** Groups & People hub, group/person detail and the group composer with its validation errors. */
+@RunWith(Parameterized::class)
+class GroupsA11yTest(mode: A11yMode) : ShellA11yTest(mode) {
+
+    @Test
+    fun groupsAndPeople() {
+        launch()
+        tab("Groups & People")
+        check("Groups list")
+        assertReachable("New group")
+
+        click("Trip to Tokyo 🇯🇵")
+        check("Group detail")
+        back()
+
+        click("People")
+        check("People list")
+        click("Sarah Chen")
+        check("Person detail")
+        back()
+
+        click("Groups")
+        click("New group")
+        check("Group composer")
+        click("Create group")
+        check("Group composer errors")
+        assertReachable("Create group")
+    }
+}

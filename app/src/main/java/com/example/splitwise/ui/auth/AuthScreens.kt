@@ -3,7 +3,6 @@ package com.example.splitwise.ui.auth
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -23,6 +22,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -329,11 +330,13 @@ private fun GoogleButton(busy: BusyState, onGoogleSignIn: suspend () -> AuthResu
 }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun LinkRow(@StringRes prompt: Int, @StringRes action: Int, enabled: Boolean, onClick: () -> Unit) {
-    Row(
+    // FlowRow: at large font sizes the link wraps under the prompt instead of being squeezed.
+    FlowRow(
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         Text(stringResource(prompt), style = MaterialTheme.typography.bodyMedium)
         TextButton(onClick = onClick, enabled = enabled) { Text(stringResource(action)) }

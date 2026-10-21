@@ -39,6 +39,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -73,7 +79,7 @@ private fun SubScreen(@StringRes title: Int, onBack: () -> Unit, content: @Compo
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(title)) },
+                title = { Text(stringResource(title), Modifier.semantics { heading() }) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.acct_back))
@@ -95,7 +101,8 @@ private fun SubScreen(@StringRes title: Int, onBack: () -> Unit, content: @Compo
 }
 
 @Composable
-private fun Heading(@StringRes text: Int) = Text(stringResource(text), style = MaterialTheme.typography.titleMedium)
+private fun Heading(@StringRes text: Int) =
+    Text(stringResource(text), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
 
 @Composable
 private fun Body(text: String, modifier: Modifier = Modifier) =
@@ -106,6 +113,7 @@ private fun RadioRow(label: String, selected: Boolean, onSelect: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .selectable(selected = selected, onClick = onSelect, role = Role.RadioButton),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -170,7 +178,7 @@ fun DefaultCurrencyScreen(member: Member, viewModel: SplitwiseViewModel, onBack:
     val failed = stringResource(R.string.acct_save_failed)
     SubScreen(R.string.acct_currency_title, onBack) {
         Body(stringResource(R.string.acct_currency_body))
-        Column {
+        Column(Modifier.selectableGroup()) {
             Currencies.supported.forEach { currency ->
                 RadioRow(currency.code, selected = currency == member.preferredCurrency) {
                     scope.launch {
@@ -191,7 +199,7 @@ fun AppearanceScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     SubScreen(R.string.acct_appearance_title, onBack) {
         Heading(R.string.acct_theme_heading)
-        Column {
+        Column(Modifier.selectableGroup()) {
             listOf(
                 ThemeMode.SYSTEM to R.string.acct_theme_system,
                 ThemeMode.LIGHT to R.string.acct_theme_light,
@@ -290,7 +298,14 @@ private fun ChangePasswordForm(viewModel: SplitwiseViewModel, showMessage: (Stri
     field(R.string.acct_password_current, current) { current = it }
     field(R.string.acct_password_new, new) { new = it }
     field(R.string.acct_password_confirm, confirm) { confirm = it }
-    error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+    error?.let {
+        Text(
+            stringResource(it),
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    }
     Button(
         onClick = {
             if (new != confirm) {

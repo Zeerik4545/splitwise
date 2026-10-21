@@ -4,7 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,6 +18,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -35,6 +38,7 @@ import com.example.splitwise.ui.CurrencySummary
 import com.example.splitwise.ui.format.Formatters
 
 /** The user's balance in one currency; Overview shows one card per currency (never a converted total). */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BalanceSummaryCard(
     summary: CurrencySummary,
@@ -69,10 +73,12 @@ fun BalanceSummaryCard(
 
             val net = summary.net
 
-            Row(verticalAlignment = Alignment.Bottom) {
+            // FlowRow: at large font sizes the label moves under the amount instead of squeezing it.
+            FlowRow(itemVerticalAlignment = Alignment.Bottom) {
                 Text(
                     text = if (net.isPositive) "+" + Formatters.money(net) else Formatters.money(net),
-                    style = MaterialTheme.typography.headlineLarge,
+                    // Ltr: a leading +/- would otherwise land after the number in RTL layouts.
+                    style = MaterialTheme.typography.headlineLarge.copy(textDirection = TextDirection.Ltr),
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
                 )
@@ -92,9 +98,11 @@ fun BalanceSummaryCard(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                maxItemsInEachRow = if (LocalDensity.current.fontScale >= 1.5f) 1 else 2, // large font: stack, so amounts don't wrap
             ) {
                 BalanceMetric(
                     label = stringResource(R.string.balance_metric_owed),
@@ -135,7 +143,7 @@ private fun BalanceMetric(
             Spacer(modifier = Modifier.height(3.dp))
             Text(
                 text = Formatters.money(amount),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Ltr),
                 fontWeight = FontWeight.Bold,
                 color = amountColor,
             )

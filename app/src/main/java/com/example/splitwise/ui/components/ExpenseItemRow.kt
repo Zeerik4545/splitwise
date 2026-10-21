@@ -19,6 +19,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.res.stringResource
+import com.example.splitwise.R
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -52,12 +55,12 @@ fun ExpenseItemRow(
         ExpenseCategory.OTHER -> "📄"
     }
 
-    val dateStr = Formatters.shortDate(expense.timestamp)
+    val openLabel = stringResource(R.string.a11y_open_expense, expense.title)
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClickLabel = "Open ${expense.title}", onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(onClickLabel = openLabel, onClick = onClick) else Modifier)
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -69,7 +72,7 @@ fun ExpenseItemRow(
                 .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center
         ) {
-            Text(text = categoryEmoji, fontSize = 20.sp)
+            Text(text = categoryEmoji, fontSize = 20.sp, modifier = Modifier.clearAndSetSemantics {}) // decorative
         }
 
         Spacer(modifier = Modifier.width(12.dp))
