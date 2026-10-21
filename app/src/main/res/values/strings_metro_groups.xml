@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Metro Line redesign: Groups & People hub, group/person detail, group composer. -->
+    <string name="mg_friends_title">Your friends</string>
+    <!-- %1$s is a group name -->
+    <string name="mg_balance_in_group">Your balance in %1$s</string>
+    <!-- %1$s is a formatted amount -->
+    <string name="mg_total_spend">Total group spend: %1$s</string>
+    <!-- %1$d members, %2$d guests -->
+    <plurals name="mg_member_count">
+        <item quantity="one">%1$d member</item>
+        <item quantity="other">%1$d members</item>
+    </plurals>
+    <string name="mg_route_title">How your balance got here</string>
+    <string name="mg_route_now">Your balance now</string>
+    <string name="mg_debts_title">Who owes whom</string>
+    <string name="mg_other_expenses_title">Other expenses in this group</string>
+    <string name="mg_no_expenses">No expenses recorded in this group yet.</string>
+    <!-- %1$s is a payment label such as "Paid Sarah Chen" -->
+    <string name="mg_open_payment">Open payment: %1$s</string>
+    <string name="mg_shared_groups_title">Shared groups</string>
+    <!-- %1$d is a count -->
+    <string name="mg_shared_expenses_title">Shared expenses (%1$d)</string>
+    <string name="mg_payment_history_title">Payment history</string>
+    <!-- %1$s is a person's name -->
+    <string name="mg_no_shared_expenses">No shared expenses with %1$s yet.</string>
+    <string name="mg_settled_with">You and %1$s are settled up!</string>
+    <string name="mg_balance_with">BALANCE WITH %1$s</string>
+    <string name="mg_composer_basics">Name and currency</string>
+    <!-- Captions next to a signed amount on the person panel; %1$s is a name -->
+    <string name="mg_friend_owes_you">%1$s owes you</string>
+    <string name="mg_you_owe_friend">you owe %1$s</string>
+</resources>

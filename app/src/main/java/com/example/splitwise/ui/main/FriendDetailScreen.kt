@@ -1,28 +1,24 @@
 package com.example.splitwise.ui.main
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,30 +32,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.ui.semantics.contentDescription
-import com.example.splitwise.R
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.example.splitwise.R
 import com.example.splitwise.data.model.Debt
 import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.Group
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.model.Settlement
 import com.example.splitwise.domain.money.Money
-import com.example.splitwise.theme.OwedGreen
-import com.example.splitwise.theme.OwesOrange
 import com.example.splitwise.ui.components.AvatarBadge
 import com.example.splitwise.ui.components.ExpenseItemRow
-import com.example.splitwise.ui.format.Formatters
+import com.example.splitwise.ui.components.LineBadge
 import com.example.splitwise.ui.settlement.SettlementRow
 
+/** [onGroupClick] opens a shared group; its rows are plain labels when it's null. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun FriendDetailScreen(
@@ -75,27 +65,24 @@ fun FriendDetailScreen(
     onSettleUp: (Debt) -> Unit,
     onExpenseClick: (Expense) -> Unit,
     modifier: Modifier = Modifier,
-    onSettlementClick: (Settlement) -> Unit = {}
+    onSettlementClick: (Settlement) -> Unit = {},
+    onGroupClick: ((String) -> Unit)? = null,
 ) {
     val memberMap = allMembers.associateBy { it.id }
     val groupMap = allGroups.associateBy { it.id }
+    val sharedGroups = allGroups.filter { friend.id in it.memberIds }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        AvatarBadge(
-                            initials = friend.initials,
-                            colorHex = friend.avatarColorHex,
-                            size = 36.dp
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
+                        AvatarBadge(initials = friend.initials, colorHex = friend.avatarColorHex, size = 36.dp)
+                        Spacer(modifier = Modifier.width(12.dp))
                         Column {
                             Text(
                                 text = friend.name,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 18.sp,
+                                style = MaterialTheme.typography.titleMedium,
                                 maxLines = 1,
                                 modifier = Modifier.semantics { heading() }
                             )
@@ -114,9 +101,7 @@ fun FriendDetailScreen(
                         Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
             )
         }
     ) { innerPadding ->
@@ -124,150 +109,104 @@ fun FriendDetailScreen(
             modifier = modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 40.dp),
         ) {
-            // Balance Banner
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                    )
-                ) {
-                    Column(modifier = Modifier.padding(20.dp)) {
-                        Text(
-                            text = "BALANCE WITH ${friend.name.uppercase()}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-
+            item(key = "balance") {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    // One panel; one line per currency, never netted against each other.
+                    InkPanel(stringResource(R.string.mg_balance_with, friend.name.uppercase())) {
                         if (balancesWithUser.isEmpty()) {
-                            Text(
-                                text = "You and ${friend.name} are settled up!",
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary
+                            PanelNote(stringResource(R.string.mg_settled_with, friend.name))
+                        }
+                        balancesWithUser.forEach { balance ->
+                            PanelBalance(
+                                net = balance,
+                                owedCaption = stringResource(R.string.mg_friend_owes_you, friend.name),
+                                oweCaption = stringResource(R.string.mg_you_owe_friend, friend.name),
                             )
                         }
-                        // One line per currency; currencies are never netted against each other.
-                        balancesWithUser.forEach { balance ->
-                            if (balance.isPositive) {
-                                Text(
-                                    text = "${friend.name} owes you ${Formatters.money(balance)}",
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = OwedGreen
-                                )
-                            } else {
-                                Text(
-                                    text = "You owe ${friend.name} ${Formatters.money(-balance)}",
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = OwesOrange
-                                )
-                            }
+                    }
+
+                    val settleLabel = stringResource(R.string.a11y_settle_up_person, friend.name)
+                    // FlowRow: at large font sizes the buttons stack instead of breaking their labels.
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        maxItemsInEachRow = if (LocalDensity.current.fontScale >= 1.5f) 1 else 2,
+                    ) {
+                        Button(onClick = onAddExpenseWithFriend, modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.small) {
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Add Expense")
                         }
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        val settleLabel = stringResource(R.string.a11y_settle_up_person, friend.name)
-                        // FlowRow: at large font sizes the buttons stack instead of breaking their labels.
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            maxItemsInEachRow = if (LocalDensity.current.fontScale >= 1.5f) 1 else 2,
-                        ) {
-                            Button(
-                                onClick = onAddExpenseWithFriend,
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(12.dp)
+                        val firstBalance = balancesWithUser.firstOrNull()
+                        if (firstBalance != null) {
+                            OutlinedButton(
+                                onClick = {
+                                    val debt = if (firstBalance.isPositive) {
+                                        Debt(fromMemberId = friend.id, toMemberId = currentUserId, amount = firstBalance)
+                                    } else {
+                                        Debt(fromMemberId = currentUserId, toMemberId = friend.id, amount = -firstBalance)
+                                    }
+                                    onSettleUp(debt)
+                                },
+                                modifier = Modifier.weight(1f).semantics { contentDescription = settleLabel },
+                                shape = MaterialTheme.shapes.small
                             ) {
-                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Add Expense")
-                            }
-
-                            val firstBalance = balancesWithUser.firstOrNull()
-                            if (firstBalance != null) {
-                                OutlinedButton(
-                                    onClick = {
-                                        val debt = if (firstBalance.isPositive) {
-                                            Debt(fromMemberId = friend.id, toMemberId = currentUserId, amount = firstBalance)
-                                        } else {
-                                            Debt(fromMemberId = currentUserId, toMemberId = friend.id, amount = -firstBalance)
-                                        }
-                                        onSettleUp(debt)
-                                    },
-                                    modifier = Modifier.weight(1f).semantics { contentDescription = settleLabel },
-                                    shape = RoundedCornerShape(12.dp)
-                                ) {
-                                    Text("Settle Up")
-                                }
+                                Text("Settle Up")
                             }
                         }
                     }
                 }
             }
 
-            // Shared Expenses Header
-            item {
-                Text(
-                    text = "Shared Expenses (${sharedExpenses.size})",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.semantics { heading() }
-                )
+            if (sharedGroups.isNotEmpty()) {
+                item(key = "groups_header") { SectionHeader(stringResource(R.string.mg_shared_groups_title)) }
+                itemsIndexed(sharedGroups, key = { _, it -> "group_" + it.id }) { index, group ->
+                    if (index > 0) RowDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (onGroupClick != null) Modifier.clickable { onGroupClick(group.id) } else Modifier)
+                            .padding(vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        LineBadge(group.id, group.name, size = 32)
+                        Text(group.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    }
+                }
             }
 
+            item(key = "expenses_header") { SectionHeader(stringResource(R.string.mg_shared_expenses_title, sharedExpenses.size)) }
             if (sharedExpenses.isEmpty()) {
-                item {
+                item(key = "no_expenses") {
                     Text(
-                        text = "No shared expenses with ${friend.name} yet.",
+                        text = stringResource(R.string.mg_no_shared_expenses, friend.name),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             } else {
-                items(sharedExpenses, key = { it.id }) { expense ->
-                    val group = expense.groupId?.let { groupMap[it] }
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-                    ) {
-                        Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
-                            ExpenseItemRow(
-                                expense = expense,
-                                payer = memberMap[expense.paidById],
-                                currentUserId = currentUserId,
-                                groupName = group?.name,
-                                onClick = { onExpenseClick(expense) }
-                            )
-                        }
-                    }
+                itemsIndexed(sharedExpenses, key = { _, it -> it.id }) { index, expense ->
+                    if (index > 0) RowDivider()
+                    ExpenseItemRow(
+                        expense = expense,
+                        payer = memberMap[expense.paidById],
+                        currentUserId = currentUserId,
+                        groupName = expense.groupId?.let { groupMap[it] }?.name,
+                        onClick = { onExpenseClick(expense) }
+                    )
                 }
             }
 
-            // Shared Settlements
             if (sharedSettlements.isNotEmpty()) {
-                item {
-                    Text(
-                        text = "Payment History",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(top = 8.dp).semantics { heading() }
-                    )
-                }
-
+                item(key = "payments_header") { SectionHeader(stringResource(R.string.mg_payment_history_title)) }
                 // M6: labelled rows that open the settlement detail.
                 val reversedIds = sharedSettlements.mapNotNull { it.reversalOf }.toSet()
-                items(sharedSettlements, key = { it.id }) { s ->
+                // SettlementRow draws its own divider.
+                itemsIndexed(sharedSettlements, key = { _, it -> it.id }) { _, s ->
                     SettlementRow(
                         settlement = s,
                         reversed = s.id in reversedIds,
@@ -275,10 +214,6 @@ fun FriendDetailScreen(
                         onClick = { onSettlementClick(s) },
                     )
                 }
-            }
-
-            item {
-                Spacer(modifier = Modifier.height(40.dp))
             }
         }
     }
