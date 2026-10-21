@@ -4,18 +4,20 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -27,6 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -34,13 +37,17 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.example.splitwise.R
 import com.example.splitwise.data.model.Expense
+import com.example.splitwise.data.model.Member
 import com.example.splitwise.domain.activity.ActivityEvent
 import com.example.splitwise.domain.activity.searchAll
 import com.example.splitwise.ui.SplitwiseUiState
-import com.example.splitwise.ui.activity.ActivityEventRow
 import com.example.splitwise.ui.activity.DeletedExpenseDialog
+import com.example.splitwise.ui.activity.TimelineRow
 import com.example.splitwise.ui.activity.activityEvents
 import com.example.splitwise.ui.common.EmptyState
+import com.example.splitwise.ui.components.AvatarBadge
+import com.example.splitwise.ui.components.GroupItemCard
+import com.example.splitwise.ui.main.SectionHeader
 
 private const val MAX_ACTIVITY_RESULTS = 25
 
@@ -81,6 +88,7 @@ fun SearchScreen(
                 value = query,
                 onValueChange = { query = it },
                 label = { Text(stringResource(R.string.search_hint)) },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
                         IconButton(onClick = { query = "" }) {
@@ -97,36 +105,32 @@ fun SearchScreen(
                     title = stringResource(R.string.activity_no_matches_title),
                     body = stringResource(R.string.search_no_results, query.trim()),
                 )
-                else -> LazyColumn(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (results.groups.isNotEmpty()) {
-                        item(key = "h-groups") { Heading(stringResource(R.string.search_section_groups)) }
-                        items(results.groups, key = { "g-${it.id}" }) { group ->
-                            ListItem(
-                                headlineContent = { Text(group.name) },
-                                modifier = Modifier.clickable { onGroupClick(group.id) },
-                            )
+                else -> LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+                    // Groups ride their line (badge + your position on it), as on Overview.
+                    val groups = results.groups.mapNotNull { g -> uiState.groups.find { it.group.id == g.id } }
+                    if (groups.isNotEmpty()) {
+                        item(key = "h-groups") { SectionHeader(stringResource(R.string.search_section_groups)) }
+                        itemsIndexed(groups, key = { _, it -> "g-${it.group.id}" }) { index, groupUi ->
+                            if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            GroupItemCard(groupUi = groupUi, onClick = { onGroupClick(groupUi.group.id) })
                         }
                     }
                     if (results.people.isNotEmpty()) {
-                        item(key = "h-people") { Heading(stringResource(R.string.search_section_people)) }
-                        items(results.people, key = { "p-${it.id}" }) { person ->
-                            ListItem(
-                                headlineContent = { Text(person.name) },
-                                supportingContent = person.email.takeIf { it.isNotBlank() }?.let { { Text(it) } },
-                                modifier = Modifier.clickable { onPersonClick(person.id) },
-                            )
+                        item(key = "h-people") { SectionHeader(stringResource(R.string.search_section_people)) }
+                        itemsIndexed(results.people, key = { _, it -> "p-${it.id}" }) { index, person ->
+                            if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            PersonRow(person, onClick = { onPersonClick(person.id) })
                         }
                     }
                     if (results.events.isNotEmpty()) {
-                        item(key = "h-activity") { Heading(stringResource(R.string.search_section_activity)) }
-                        items(results.events.take(MAX_ACTIVITY_RESULTS), key = { "e-${it.id}" }) { event ->
-                            ActivityEventRow(
+                        item(key = "h-activity") { SectionHeader(stringResource(R.string.search_section_activity)) }
+                        // Results, not a sequence: stations without a track, with dates since there are no day headers.
+                        itemsIndexed(results.events.take(MAX_ACTIVITY_RESULTS), key = { _, it -> "e-${it.id}" }) { index, event ->
+                            TimelineRow(
                                 event = event,
                                 currentUserId = me,
                                 showDate = true,
+                                dividerAbove = index > 0,
                                 onClick = when (event) {
                                     is ActivityEvent.ExpenseAdded -> { { onExpenseClick(event.expense) } }
                                     is ActivityEvent.ExpenseEdited -> { { onExpenseClick(event.expense) } }
@@ -146,7 +150,20 @@ fun SearchScreen(
     }
 }
 
+/** A person: avatar (decorative), name and email. */
 @Composable
-private fun Heading(text: String) {
-    Text(text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+private fun PersonRow(person: Member, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AvatarBadge(initials = person.initials, colorHex = person.avatarColorHex)
+        Column(Modifier.weight(1f)) {
+            Text(person.name, style = MaterialTheme.typography.titleMedium)
+            if (person.email.isNotBlank()) {
+                Text(person.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
 }
