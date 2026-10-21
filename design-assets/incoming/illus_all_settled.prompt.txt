@@ -1,0 +1,8 @@
+Use case: illustration-story
+Asset type: mobile app success-state illustration
+Primary request: A metro line ending at a terminus station drawn as a large filled circle, with a small green tick inside the circle.
+Style/medium: Flat vector illustration in the style of metro and airport wayfinding pictograms. Simple geometric objects drawn with thick, rounded strokes of equal weight. The transit-map line is a thick coloured band with round station dots.
+Color palette: Use only ink #101820, orange #C8480F, cobalt #1F5FBF, magenta #C2185B, green #00843D, and light grey #E9EDF1.
+Composition/framing: Generous empty space; subject centered; square canvas; keep all important content at least 8% away from every edge.
+Cultural setting: Young flatmates and friends in Pakistan and the Gulf. Everyday objects only; nothing touristic or stereotyped; no flags or religious symbols.
+Constraints: The tick is a simple pictographic check mark, not a letter. Transparent background. Flat fills and strokes only. Uniform stroke weight across the whole illustration. No gradients, no shadows, no 3D, no texture, no text, no letters, no numbers, no logos, no watermark. Do not use any colors outside the specified palette.

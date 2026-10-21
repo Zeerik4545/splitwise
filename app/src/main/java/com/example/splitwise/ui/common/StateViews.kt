@@ -1,6 +1,11 @@
 package com.example.splitwise.ui.common
 
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -50,8 +55,10 @@ fun EmptyState(
     modifier: Modifier = Modifier,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
+    /** An `R.drawable.illus_*` illustration (decorative; light and night variants ship). */
+    @DrawableRes illustration: Int? = null,
 ) {
-    StateMessage(title = title, body = body, modifier = modifier, actionLabel = actionLabel, onAction = onAction)
+    StateMessage(title = title, body = body, modifier = modifier, actionLabel = actionLabel, onAction = onAction, illustration = illustration)
 }
 
 /** A load failed; keeps the user in place and offers retry. */
@@ -148,6 +155,7 @@ private fun StateMessage(
     actionLabel: String?,
     onAction: (() -> Unit)?,
     announce: Boolean = false,
+    @DrawableRes illustration: Int? = null,
 ) {
     Column(
         modifier = modifier
@@ -157,6 +165,13 @@ private fun StateMessage(
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        if (illustration != null) {
+            Image(
+                painter = painterResource(illustration),
+                contentDescription = null, // decorative: the title and body carry the message
+                modifier = Modifier.widthIn(max = 220.dp).fillMaxWidth().aspectRatio(1f).padding(bottom = 8.dp),
+            )
+        }
         if (title != null) {
             Text(
                 title,

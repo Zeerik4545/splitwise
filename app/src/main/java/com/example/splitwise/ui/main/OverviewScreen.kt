@@ -68,6 +68,7 @@ fun OverviewScreen(
                 body = stringResource(R.string.overview_empty_body),
                 actionLabel = stringResource(R.string.overview_create_group),
                 onAction = onNewGroup,
+                illustration = R.drawable.illus_empty_overview,
             )
         },
     ) {
