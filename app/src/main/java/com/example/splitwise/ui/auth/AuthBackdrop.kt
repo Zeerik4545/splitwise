@@ -43,12 +43,18 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.example.splitwise.R
 import com.example.splitwise.theme.Ink
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.layout.ContentScale
 import com.example.splitwise.ui.main.glassStyle
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 
 /** Muted text on the ink ground (8.5:1 on [Ink]). */
 private val OnInkMuted = Color(0xFFA9B4C0)
+
+/** Skyline fill: [InkSoft] was too faint to read on ink; still well under the lines. */
+private val SkylineTint = Color(0xFF222D39)
 
 private const val DRAW_MS = 900
 private const val STAGGER_MS = 90
@@ -111,6 +117,20 @@ internal fun LineMap(animate: Boolean, modifier: Modifier = Modifier) {
             drawCircle(Ink, r, at)
             drawCircle(Color.White, r, at, style = Stroke(6.dp.toPx()))
         }
+    }
+}
+
+/** City silhouette, one step above [Ink], on the ink ground, its base at the bottom of [modifier]'s box; decorative. */
+@Composable
+internal fun Skyline(modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+        Image(
+            painterResource(R.drawable.auth_skyline),
+            contentDescription = null,
+            contentScale = ContentScale.FillWidth,
+            colorFilter = ColorFilter.tint(SkylineTint),
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

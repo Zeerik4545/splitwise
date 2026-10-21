@@ -41,3 +41,16 @@ for name in sorted(os.listdir(src)):
         subprocess.run(["cwebp", "-quiet", "-q", "90", "-alpha_q", "100", tmp, "-o", os.path.join(out_dir, base + ".webp")], check=True)
         os.remove(tmp)
     print(base, "ok")
+
+# Auth skyline: one-colour silhouette on white -> white alpha mask (ink = opaque, white sky and windows = clear),
+# cropped to the buildings and 1440px wide. Tinted in code, so it ships once (no night variant).
+SKYLINE = "auth_skyline_c.png"  # chosen of a/b/c
+im = Image.open(os.path.join(src, SKYLINE)).convert("L")
+mask = im.point(lambda v: 255 - v)
+mask = mask.crop(mask.getbbox())
+mask = mask.resize((1440, mask.height * 1440 // mask.width), Image.LANCZOS)
+out = Image.new("RGBA", mask.size, (255, 255, 255, 0)); out.putalpha(mask)
+tmp = os.path.join(light_dir, "auth_skyline.png"); out.save(tmp)
+subprocess.run(["cwebp", "-quiet", "-lossless", tmp, "-o", os.path.join(light_dir, "auth_skyline.webp")], check=True)
+os.remove(tmp)
+print("auth_skyline ok", mask.size)

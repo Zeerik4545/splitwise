@@ -1,0 +1,8 @@
+Use case: illustration-story
+Asset type: mobile app sign-in background skyline, variation A
+Primary request: A single flat silhouette of a generic modern city skyline as a long horizontal strip, for a mobile app background. It feels like Karachi, Lahore, Dubai or Riyadh without being any of them: mid-rise apartment blocks with rooftop water tanks and AC units, a few slim residential towers of different heights, two construction cranes, a few date palms, and low shopfronts at street level.
+Variation direction: Balanced rhythm with clustered low-rise blocks on the left, a gradual rise through the centre, and two slim towers in the right third.
+Style/medium: Perfectly flat, front-on vector-like elevation.
+Composition/framing: Very wide 21:9 panoramic canvas. Buildings run off the left and right edges. Their base is one straight line flush with the bottom edge. At least the top 30% is empty white sky. Taller buildings sit in the right third and lower buildings on the left.
+Color palette: Everything is one solid flat ink colour #101820 on a solid pure white #FFFFFF background. Windows are small rectangular white cut-outs in a sparse, irregular rhythm.
+Constraints: No landmarks, no domes, no minarets, no flags, no religious symbols, no signs, no text, no letters, no numbers, no people, no vehicles, no logos, no watermark. No outlines, no gradients, no shadows, no texture, no perspective, no transparency, no checkerboard. Use only #101820 and #FFFFFF.

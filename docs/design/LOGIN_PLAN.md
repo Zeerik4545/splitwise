@@ -1,6 +1,6 @@
 # Sign-in redesign: premium, branded, with Liquid Glass
 
-Status: phase 1 built (2026-10-21). §2 answered: glass card yes; mark A2; tagline "Who owes whom, and exactly why." Still waiting on assets: the skyline and the official Google "G". Not yet done: §8 reduced-motion check on a device, §9 startup benchmark, screenshots of RTL / 200% font / 320dp.
+Status: phase 1 built (2026-10-21). §2 answered: glass card yes; mark A2; tagline "Who owes whom, and exactly why." Skyline: variant C, wired 2026-10-21. Still waiting on: the official Google "G". Not yet done: §8 reduced-motion check on a device, §9 startup benchmark, screenshots of RTL / 200% font / 320dp.
 Who does what: Gemini in Antigravity makes the assets from [LOGIN_ASSET_PROMPTS.md](LOGIN_ASSET_PROMPTS.md). Claude builds the screens, wires the assets in and checks the result.
 
 ## 1. Where it is now

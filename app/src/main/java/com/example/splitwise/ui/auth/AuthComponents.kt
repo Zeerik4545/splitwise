@@ -2,7 +2,9 @@ package com.example.splitwise.ui.auth
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.safeDrawing
@@ -134,8 +136,13 @@ internal fun AuthScaffold(
     val animate = rememberFirstBackdrop()
     LightSystemBarIcons()
     BoxWithConstraints(modifier.fillMaxSize().background(Ink)) {
-        LineMap(animate, Modifier.fillMaxSize().hazeSource(hazeState))
         val fullLockup = hero && LocalDensity.current.fontScale < 1.5f && maxWidth >= 340.dp
+        val skyline = fullLockup && maxHeight >= 600.dp
+        val skylineBase = maxHeight * 0.34f // just above the card top on common phones; under the card it blurs
+        Box(Modifier.fillMaxSize().hazeSource(hazeState)) {
+            if (skyline) Skyline(Modifier.height(skylineBase))
+            LineMap(animate, Modifier.fillMaxSize())
+        }
         val insets = WindowInsets.safeDrawing.asPaddingValues()
         Column(
             modifier = Modifier
