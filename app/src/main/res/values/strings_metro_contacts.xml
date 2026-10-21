@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Contact picker: pick people from the phone's contacts. -->
+    <string name="contacts_close">Close</string>
+    <string name="contacts_add">Add</string>
+    <!-- %1$d is how many contacts are selected -->
+    <string name="contacts_add_count">Add (%1$d)</string>
+    <plurals name="contacts_add_description">
+        <item quantity="one">Add %1$d contact</item>
+        <item quantity="other">Add %1$d contacts</item>
+    </plurals>
+    <string name="contacts_search">Search contacts</string>
+    <string name="contacts_disclosure_title">Find people in your contacts</string>
+    <string name="contacts_disclosure_body">Splitwise reads the contacts on this phone only to help you find people to invite. Your contacts aren\'t uploaded or stored.</string>
+    <string name="contacts_continue">Continue</string>
+    <string name="contacts_not_now">Not now</string>
+    <string name="contacts_denied_title">Contacts access is off</string>
+    <string name="contacts_denied_body">To pick people from your contacts, allow Contacts for Splitwise in Settings. You can still add people by email.</string>
+    <string name="contacts_open_settings">Open settings</string>
+    <string name="contacts_empty_email_title">No contacts with an email</string>
+    <string name="contacts_empty_email_body">Only contacts with an email address can be invited here. You can still type an email.</string>
+    <string name="contacts_empty_title">No contacts on this phone</string>
+    <string name="contacts_empty_body">People you save in your phone\'s contacts will show up here.</string>
+    <!-- %1$s is what the user typed -->
+    <string name="contacts_no_matches">No matches for “%1$s”</string>
+    <!-- %1$d is how many contacts were left out because they have no email -->
+    <plurals name="contacts_hidden_no_email">
+        <item quantity="one">%1$d contact without an email isn\'t shown.</item>
+        <item quantity="other">%1$d contacts without an email aren\'t shown.</item>
+    </plurals>
+</resources>

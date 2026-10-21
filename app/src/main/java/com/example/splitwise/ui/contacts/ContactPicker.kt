@@ -1,0 +1,293 @@
+package com.example.splitwise.ui.contacts
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
+import android.telephony.PhoneNumberUtils
+import android.text.BidiFormatter
+import android.text.TextDirectionHeuristics
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.Contacts
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import com.example.splitwise.R
+import com.example.splitwise.data.contacts.DeviceContact
+import com.example.splitwise.data.contacts.filterContacts
+import com.example.splitwise.data.contacts.loadDeviceContacts
+import com.example.splitwise.ui.common.EmptyState
+import com.example.splitwise.ui.common.LoadingState
+import com.example.splitwise.ui.components.AvatarBadge
+import com.example.splitwise.ui.main.GlassSearchField
+import com.example.splitwise.ui.main.LocalBottomGlassPadding
+import com.example.splitwise.ui.main.RowDivider
+import com.example.splitwise.ui.main.rememberGlassBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import java.util.Locale
+
+private enum class Access { Ask, Granted, Denied }
+
+/**
+ * Full-screen, searchable multi-select over the phone's contacts. It asks for READ_CONTACTS itself, after a short
+ * disclosure. With [includePhoneOnly] false only email rows are offered (each one an email invitation); true adds a
+ * phone row for each contact without an email, for sending a join link instead. [onPicked] gets the selection in
+ * list order; the caller closes the dialog.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ContactPickerDialog(
+    title: String,
+    includePhoneOnly: Boolean,
+    onDismiss: () -> Unit,
+    onPicked: (List<DeviceContact>) -> Unit,
+) {
+    val context = LocalContext.current
+    fun granted() = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+    // Not saveable: re-checked on every fresh composition, since access can be revoked while we're away.
+    var access by remember { mutableStateOf(if (granted()) Access.Granted else Access.Ask) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        access = if (it) Access.Granted else Access.Denied
+    }
+    // Back from Settings with Contacts now allowed.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (access != Access.Granted && granted()) access = Access.Granted }
+
+    var all by remember { mutableStateOf<List<DeviceContact>?>(null) }
+    LaunchedEffect(access) { if (access == Access.Granted) all = loadDeviceContacts(context) }
+    val contacts = all?.let { list -> if (includePhoneOnly) list else list.filter { it.email != null } }
+    val hidden = all.orEmpty().size - contacts.orEmpty().size
+    var query by rememberSaveable { mutableStateOf("") }
+    var selected by rememberSaveable { mutableStateOf(setOf<String>()) }
+
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        // No tab pill in here, so the state views need no room for it.
+        CompositionLocalProvider(LocalBottomGlassPadding provides 0.dp) {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                Column {
+                    TopAppBar(
+                        title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }) },
+                        navigationIcon = {
+                            IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, contentDescription = stringResource(R.string.contacts_close)) }
+                        },
+                        actions = {
+                            if (access == Access.Granted) {
+                                val n = selected.size
+                                val description = if (n > 0) pluralStringResource(R.plurals.contacts_add_description, n, n) else stringResource(R.string.contacts_add)
+                                TextButton(
+                                    onClick = { onPicked(contacts.orEmpty().filter { it.key in selected }) },
+                                    enabled = n > 0,
+                                    // Announces the running count as rows are ticked.
+                                    modifier = Modifier.semantics {
+                                        contentDescription = description
+                                        liveRegion = LiveRegionMode.Polite
+                                    },
+                                ) {
+                                    Text(if (n > 0) stringResource(R.string.contacts_add_count, n) else stringResource(R.string.contacts_add))
+                                }
+                            }
+                        },
+                    )
+                    when {
+                        access == Access.Ask -> PermissionMessage(
+                            title = stringResource(R.string.contacts_disclosure_title),
+                            body = stringResource(R.string.contacts_disclosure_body),
+                            actionLabel = stringResource(R.string.contacts_continue),
+                            onAction = { launcher.launch(Manifest.permission.READ_CONTACTS) },
+                            onNotNow = onDismiss,
+                        )
+                        access == Access.Denied -> PermissionMessage(
+                            title = stringResource(R.string.contacts_denied_title),
+                            body = stringResource(R.string.contacts_denied_body),
+                            actionLabel = stringResource(R.string.contacts_open_settings),
+                            onAction = {
+                                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+                            },
+                            onNotNow = onDismiss,
+                            announce = true,
+                        )
+                        contacts == null -> LoadingState()
+                        contacts.isEmpty() -> if (includePhoneOnly) {
+                            EmptyState(title = stringResource(R.string.contacts_empty_title), body = stringResource(R.string.contacts_empty_body))
+                        } else {
+                            EmptyState(title = stringResource(R.string.contacts_empty_email_title), body = stringResource(R.string.contacts_empty_email_body))
+                        }
+                        else -> {
+                            val visible = remember(contacts, query) { filterContacts(contacts, query) }
+                            // The search field floats on Liquid Glass; the list scrolls under it.
+                            val backdrop = rememberGlassBackdrop()
+                            val density = LocalDensity.current
+                            var headerHeight by remember { mutableStateOf(0.dp) }
+                            Box(Modifier.fillMaxSize()) {
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxSize().layerBackdrop(backdrop),
+                                    contentPadding = PaddingValues(start = 16.dp, top = headerHeight, end = 16.dp, bottom = 16.dp),
+                                ) {
+                                    if (hidden > 0) {
+                                        item(key = "hidden") {
+                                            Text(
+                                                pluralStringResource(R.plurals.contacts_hidden_no_email, hidden, hidden),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.padding(vertical = 8.dp),
+                                            )
+                                        }
+                                    }
+                                    if (visible.isEmpty()) {
+                                        item(key = "no_matches") {
+                                            Text(
+                                                stringResource(R.string.contacts_no_matches, query.trim()),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier
+                                                    .padding(vertical = 12.dp)
+                                                    .semantics { liveRegion = LiveRegionMode.Polite },
+                                            )
+                                        }
+                                    }
+                                    itemsIndexed(visible, key = { _, it -> it.key }) { index, contact ->
+                                        if (index > 0) RowDivider()
+                                        ContactRow(contact, contact.key in selected) {
+                                            selected = if (it) selected + contact.key else selected - contact.key
+                                        }
+                                    }
+                                }
+                                GlassSearchField(
+                                    backdrop,
+                                    query,
+                                    { query = it },
+                                    stringResource(R.string.contacts_search),
+                                    Modifier
+                                        .onSizeChanged { headerHeight = with(density) { it.height.toDp() } }
+                                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The disclosure before the system prompt, or the way back after a denial. Scrolls at large font sizes. */
+@Composable
+private fun PermissionMessage(
+    title: String,
+    body: String,
+    actionLabel: String,
+    onAction: () -> Unit,
+    onNotNow: () -> Unit,
+    announce: Boolean = false,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(Icons.Outlined.Contacts, contentDescription = null, modifier = Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
+        Text(
+            body,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = if (announce) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
+        )
+        Button(onClick = onAction, shape = MaterialTheme.shapes.small, modifier = Modifier.padding(top = 4.dp)) { Text(actionLabel) }
+        TextButton(onClick = onNotNow) { Text(stringResource(R.string.contacts_not_now)) }
+    }
+}
+
+/** One address; the whole row toggles it. */
+@Composable
+private fun ContactRow(contact: DeviceContact, selected: Boolean, onToggle: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = selected, role = Role.Checkbox, onValueChange = onToggle)
+            .heightIn(min = 56.dp)
+            .padding(vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Colour keyed on the name, so a person's email rows share one avatar tone.
+        AvatarBadge(initials = initialsOf(contact.name), colorHex = contact.name.hashCode().toLong())
+        Column(Modifier.weight(1f)) {
+            Text(contact.name, style = MaterialTheme.typography.titleMedium)
+            Text(
+                contact.email ?: phoneForDisplay(contact.phone.orEmpty()),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Checkbox(checked = selected, onCheckedChange = null)
+    }
+}
+
+/** First letters of the first two words, whole code points so an emoji initial stays intact. */
+private fun initialsOf(name: String) = name.split(' ').filter { it.isNotBlank() }.take(2)
+    .joinToString("") { String(Character.toChars(it.codePointAt(0))).uppercase() }.ifEmpty { "?" }
+
+/** "+923001234567" -> "+92 300 1234567", kept left-to-right inside RTL text so the digits don't reorder. */
+private fun phoneForDisplay(phone: String): String {
+    val formatted = PhoneNumberUtils.formatNumber(phone, Locale.getDefault().country) ?: phone
+    return BidiFormatter.getInstance().unicodeWrap(formatted, TextDirectionHeuristics.LTR)
+}
