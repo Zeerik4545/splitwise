@@ -1,6 +1,20 @@
 package com.example.splitwise.ui.account
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PrivacyTip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -61,17 +75,20 @@ fun AccountScreen(
             }
         }
 
-        Column {
-            HubRow(R.string.acct_row_profile, null) { onOpen(AccountProfile) }
-            HubRow(R.string.acct_row_currency, member.preferredCurrency.code) { onOpen(AccountCurrency) }
-            HubRow(R.string.acct_row_appearance, null) { onOpen(AccountAppearance) }
-            HubRow(R.string.acct_row_security, null) { onOpen(AccountSecurity) }
-            HubRow(R.string.acct_row_privacy, null) { onOpen(AccountPrivacy) }
+        Column(
+            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainerLow),
+        ) {
+            HubRow(Icons.Outlined.Person, R.string.acct_row_profile, null) { onOpen(AccountProfile) }
+            HubRow(Icons.Outlined.Payments, R.string.acct_row_currency, member.preferredCurrency.code) { onOpen(AccountCurrency) }
+            HubRow(Icons.Outlined.Palette, R.string.acct_row_appearance, null) { onOpen(AccountAppearance) }
+            HubRow(Icons.Outlined.Lock, R.string.acct_row_security, null) { onOpen(AccountSecurity) }
+            HubRow(Icons.Outlined.PrivacyTip, R.string.acct_row_privacy, null, divider = false) { onOpen(AccountPrivacy) }
         }
 
         OutlinedButton(
             onClick = onSignOut,
             modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.small,
             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
         ) {
             Text(stringResource(R.string.account_sign_out))
@@ -80,11 +97,18 @@ fun AccountScreen(
 }
 
 @Composable
-private fun HubRow(label: Int, value: String?, onClick: () -> Unit) {
+private fun HubRow(icon: ImageVector, label: Int, value: String?, divider: Boolean = true, onClick: () -> Unit) {
     ListItem(
         headlineContent = { Text(stringResource(label)) },
-        trailingContent = value?.let { { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
-        modifier = Modifier.clickable(onClick = onClick),
+        leadingContent = { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+        trailingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (value != null) Text(value, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.heightIn(min = 56.dp).clickable(onClick = onClick),
     )
-    HorizontalDivider()
+    if (divider) HorizontalDivider(Modifier.padding(start = 56.dp), color = MaterialTheme.colorScheme.outlineVariant)
 }

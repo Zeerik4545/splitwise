@@ -95,7 +95,7 @@ fun SignInScreen(
         busy.launch(SUBMIT) { formError = onSignIn(email.trim(), password).errorMessage() }
     }
 
-    AuthScaffold(title = stringResource(R.string.auth_sign_in_title), modifier = modifier) {
+    AuthScaffold(title = stringResource(R.string.auth_sign_in_title), modifier = modifier, illustration = R.drawable.illus_signin) {
         EmailField(
             value = email,
             onValueChange = { email = it; emailError = null },
