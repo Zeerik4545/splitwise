@@ -38,6 +38,8 @@ import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.ui.SplitwiseUiState
 import com.example.splitwise.ui.SplitwiseViewModel
+import com.example.splitwise.ui.components.EmailWarning
+import com.example.splitwise.ui.components.rememberEmailIssue
 import com.example.splitwise.ui.dialogs.DeleteExpenseConfirmationDialog
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -142,6 +144,7 @@ private fun AddFriendDialog(
     var error by remember { mutableStateOf<String?>(null) }
     var invitedEmail by remember { mutableStateOf<String?>(null) }
     var isAdding by remember { mutableStateOf(false) }
+    val emailIssue = rememberEmailIssue(email)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -176,6 +179,7 @@ private fun AddFriendDialog(
                         supportingText = error?.let { message -> { Text(message) } },
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    if (error == null) EmailWarning(emailIssue, onUseSuggestion = { email = it })
                 }
             }
         },
