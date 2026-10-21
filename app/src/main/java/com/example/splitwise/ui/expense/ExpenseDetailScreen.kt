@@ -24,7 +24,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import com.example.splitwise.ui.main.GlassTopAppBar
+import com.example.splitwise.ui.main.LocalBottomGlassPadding
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -103,9 +106,13 @@ fun ExpenseDetailScreen(
     }
 
     var menuOpen by remember { mutableStateOf(false) }
+    val scroll = rememberScrollState()
+    val topBarHaze = remember { HazeState() }
     Scaffold(
         topBar = {
-            TopAppBar(
+            GlassTopAppBar(
+                hazeState = topBarHaze,
+                scrolled = scroll.canScrollBackward,
                 title = { Text(expense?.title ?: stringResource(R.string.expense_detail_title), maxLines = 1) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -153,7 +160,13 @@ fun ExpenseDetailScreen(
                 groupName = uiState.groups.find { it.group.id == expense.groupId }?.group?.name,
                 revisions = revisions,
                 onRetryHistory = { historyAttempt++ },
-                modifier = modifier,
+                // Scrolls under the glass top bar and clear of the tab pill.
+                modifier = Modifier
+                    .fillMaxSize()
+                    .hazeSource(topBarHaze)
+                    .verticalScroll(scroll)
+                    .padding(padding)
+                    .padding(bottom = LocalBottomGlassPadding.current),
                 offlineEditNotice = canModify && !isOnline,
             )
             !uiState.isLoaded || currentSync == SyncState.Loading -> LoadingState(modifier)
@@ -167,7 +180,7 @@ fun ExpenseDetailScreen(
 @Composable
 private fun UnavailableState(onBack: () -> Unit, modifier: Modifier) {
     Column(
-        modifier = modifier.verticalScroll(rememberScrollState()).padding(24.dp),
+        modifier = modifier.verticalScroll(rememberScrollState()).padding(bottom = LocalBottomGlassPadding.current).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -204,7 +217,7 @@ private fun ExpenseDetailContent(
     val line = if (expense.groupId != null) lineColorFor(expense.groupId).fill else MaterialTheme.colorScheme.primary
 
     Column(
-        modifier = modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+        modifier = modifier.padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         // The headline: one ink panel with the total and who paid.

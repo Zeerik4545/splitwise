@@ -13,7 +13,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -23,7 +26,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -115,9 +117,9 @@ fun AppShell(viewModel: SplitwiseViewModel, modifier: Modifier = Modifier) {
 
     // Frosted chrome: content is the haze source; the tab pill and FAB float over it.
     val hazeState = remember { HazeState() }
-    // Overview and Groups lists pad themselves (FabClearance) and scroll under the glass; every other
-    // screen keeps the pill's space reserved so nothing actionable can hide behind it.
-    val scrollsUnderGlass = showFab
+    // Every screen scrolls under the pill: each adds this to its scroll's bottom padding (Overview and
+    // Groups use FabClearance, which includes it) so its last item can scroll clear of the glass.
+    val bottomGlassPadding = if (inComposer) 0.dp else GlassBarReserve
     Scaffold(
         modifier = modifier,
         snackbarHost = {
@@ -139,7 +141,6 @@ fun AppShell(viewModel: SplitwiseViewModel, modifier: Modifier = Modifier) {
             Column(
                 Modifier
                     .fillMaxSize()
-                    .padding(bottom = if (inComposer || scrollsUnderGlass) 0.dp else GlassBarReserve)
                     .hazeSource(hazeState),
             ) {
                 if (!inComposer) {
@@ -149,7 +150,7 @@ fun AppShell(viewModel: SplitwiseViewModel, modifier: Modifier = Modifier) {
                         onDiscard = { viewModel.discardRejectedWrite(it.id) },
                     )
                 }
-                CompositionLocalProvider(LocalPendingIds provides pendingIds) {
+                CompositionLocalProvider(LocalPendingIds provides pendingIds, LocalBottomGlassPadding provides bottomGlassPadding) {
                     ShellNavDisplay(
                         nav = nav,
                         uiState = uiState,
@@ -226,8 +227,11 @@ private fun ShellNavDisplay(
     val resources = LocalResources.current
     val provider = entryProvider<NavKey> {
         entry<Overview> {
-            TopLevelScaffold(R.string.nav_overview, onSearch = openSearch) {
+            val list = rememberLazyListState()
+            TopLevelScaffold(R.string.nav_overview, onSearch = openSearch, scrollState = list) { top ->
                 OverviewScreen(
+                    listState = list,
+                    topPadding = top,
                     uiState = uiState,
                     currentUserId = currentUser.id,
                     syncState = syncState,
@@ -293,8 +297,9 @@ private fun ShellNavDisplay(
         }
         // ---- end M7 ----
         entry<Account> {
-            TopLevelScaffold(R.string.nav_account) {
-                AccountScreen(member = currentUser, onSignOut = viewModel::signOut, onOpen = nav::push)
+            val scroll = rememberScrollState()
+            TopLevelScaffold(R.string.nav_account, scrollState = scroll) { top ->
+                AccountScreen(member = currentUser, onSignOut = viewModel::signOut, onOpen = nav::push, scrollState = scroll, topPadding = top)
             }
         }
         // ---- M9 ----: account sub-screens
@@ -444,14 +449,25 @@ private fun ShellNavDisplay(
     )
 }
 
-/** Top bar for a bottom-bar destination; detail screens bring their own bar with a back button. */
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Top bar for a bottom-bar destination; detail screens bring their own bar with a back button.
+ * With a [scrollState] the content fills the area under the glass bar and gets the bar's height as `top`
+ * to pad inside its scroll; without one (screens with a fixed search header) it sits below the bar and `top` is 0.
+ */
 @Composable
-private fun TopLevelScaffold(@StringRes title: Int, onSearch: (() -> Unit)? = null, content: @Composable () -> Unit) {
+private fun TopLevelScaffold(
+    @StringRes title: Int,
+    onSearch: (() -> Unit)? = null,
+    scrollState: ScrollableState? = null,
+    content: @Composable (top: Dp) -> Unit,
+) {
+    val topBarHaze = remember { HazeState() }
     Scaffold(
         topBar = {
-            TopAppBar(
+            GlassTopAppBar(
                 title = { Text(stringResource(title), Modifier.semantics { heading() }) },
+                hazeState = topBarHaze,
+                scrolled = scrollState?.canScrollBackward == true,
                 actions = { // M7: global search entry
                     if (onSearch != null) {
                         IconButton(onClick = onSearch) {
@@ -464,8 +480,8 @@ private fun TopLevelScaffold(@StringRes title: Int, onSearch: (() -> Unit)? = nu
     ) { padding ->
         Box(
             Modifier
-                .padding(padding)
+                .then(if (scrollState != null) Modifier.hazeSource(topBarHaze) else Modifier.padding(padding))
                 .consumeWindowInsets(padding),
-        ) { content() }
+        ) { content(if (scrollState != null) padding.calculateTopPadding() else 0.dp) }
     }
 }

@@ -14,6 +14,9 @@ import com.example.splitwise.domain.ledger.balanceRoute
 import com.example.splitwise.theme.lineColorFor
 import com.example.splitwise.ui.components.GroupItemCard
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -55,13 +58,18 @@ fun OverviewScreen(
     onSettlementClick: (com.example.splitwise.data.model.Settlement) -> Unit = {},
     onGroupClick: (String) -> Unit = {},
     modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
+    topPadding: Dp = 0.dp,
 ) {
     val recent = uiState.activityEvents().take(RECENT_ACTIVITY_LIMIT) // M7: same event model as the Activity tab
+    val isEmpty = uiState.groups.isEmpty() && uiState.friends.isEmpty() && recent.isEmpty()
+    // Only the list scrolls under the glass top bar; the offline banner and empty/loading/error states sit below it.
+    val listUnderBar = syncState is SyncState.Synced && !syncState.fromCache && !isEmpty
     SyncStateContainer(
         syncState = syncState,
-        isEmpty = uiState.groups.isEmpty() && uiState.friends.isEmpty() && recent.isEmpty(),
+        isEmpty = isEmpty,
         onRetry = onRetry,
-        modifier = modifier,
+        modifier = modifier.padding(top = if (listUnderBar) 0.dp else topPadding),
         empty = {
             EmptyState(
                 title = stringResource(R.string.overview_empty_title),
@@ -76,7 +84,13 @@ fun OverviewScreen(
         fun nameOf(id: String) = memberMap[id]?.name ?: ""
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = FabClearance,
+            state = listState,
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                top = FabClearance.calculateTopPadding() + if (listUnderBar) topPadding else 0.dp,
+                end = 16.dp,
+                bottom = FabClearance.calculateBottomPadding(),
+            ),
         ) {
             // One signage panel per currency, each with the route of stops that produced it.
             items(uiState.summaries, key = { it.net.currency.code }) { summary ->

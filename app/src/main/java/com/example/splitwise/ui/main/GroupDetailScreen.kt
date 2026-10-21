@@ -30,9 +30,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -116,9 +117,13 @@ fun GroupDetailScreen(
     val reversedIds = settlements.mapNotNull { it.reversalOf }.toSet()
     val line = lineColorFor(group.id).fill
 
+    val listState = rememberLazyListState()
+    val topBarHaze = remember { HazeState() }
     Scaffold(
         topBar = {
-            TopAppBar(
+            GlassTopAppBar(
+                hazeState = topBarHaze,
+                scrolled = listState.canScrollBackward,
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         LineBadge(group.id, group.name, size = 32)
@@ -136,15 +141,20 @@ fun GroupDetailScreen(
                         Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
             )
         }
     ) { innerPadding ->
         LazyColumn(
             modifier = modifier
                 .fillMaxSize()
-                .padding(innerPadding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 40.dp),
+                .hazeSource(topBarHaze),
+            state = listState,
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                top = innerPadding.calculateTopPadding(),
+                end = 16.dp,
+                bottom = innerPadding.calculateBottomPadding() + 40.dp + LocalBottomGlassPadding.current,
+            ),
         ) {
             item(key = "summary") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

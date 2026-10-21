@@ -22,7 +22,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -31,7 +30,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import com.example.splitwise.ui.main.GlassTopAppBar
+import com.example.splitwise.ui.main.LocalBottomGlassPadding
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -76,12 +78,15 @@ import java.util.Date
 /** Device-local preferences; the activity provides the persisted instance, tests and previews get in-memory. */
 val LocalAppPreferences = compositionLocalOf { AppPreferences() }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SubScreen(@StringRes title: Int, onBack: () -> Unit, content: @Composable () -> Unit) {
+    val scroll = rememberScrollState()
+    val topBarHaze = remember { HazeState() }
     Scaffold(
         topBar = {
-            TopAppBar(
+            GlassTopAppBar(
+                hazeState = topBarHaze,
+                scrolled = scroll.canScrollBackward,
                 title = { Text(stringResource(title), Modifier.semantics { heading() }) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -94,9 +99,11 @@ private fun SubScreen(@StringRes title: Int, onBack: () -> Unit, content: @Compo
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
                 .consumeWindowInsets(padding)
-                .verticalScroll(rememberScrollState())
+                .hazeSource(topBarHaze)
+                .verticalScroll(scroll)
+                .padding(padding)
+                .padding(bottom = LocalBottomGlassPadding.current)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) { content() }

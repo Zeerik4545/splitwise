@@ -24,7 +24,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import com.example.splitwise.ui.main.GlassTopAppBar
+import com.example.splitwise.ui.main.LocalBottomGlassPadding
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,9 +75,13 @@ fun SettlementDetailScreen(
     val me = uiState.currentUser
     val settlement = uiState.allSettlements.find { it.id == settlementId }
 
+    val scroll = rememberScrollState()
+    val topBarHaze = remember { HazeState() }
     Scaffold(
         topBar = {
-            TopAppBar(
+            GlassTopAppBar(
+                hazeState = topBarHaze,
+                scrolled = scroll.canScrollBackward,
                 title = { Text(stringResource(R.string.sdetail_title), Modifier.semantics { heading() }) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -92,7 +99,13 @@ fun SettlementDetailScreen(
                 meId = me.id,
                 viewModel = viewModel,
                 onOpenSettlement = onOpenSettlement,
-                modifier = modifier,
+                // Scrolls under the glass top bar and clear of the tab pill.
+                modifier = Modifier
+                    .fillMaxSize()
+                    .hazeSource(topBarHaze)
+                    .verticalScroll(scroll)
+                    .padding(padding)
+                    .padding(bottom = LocalBottomGlassPadding.current),
             )
             !uiState.isLoaded || sync == SyncState.Loading -> LoadingState(modifier)
             sync is SyncState.Failed && !sync.permissionDenied -> ErrorState(sync.message, viewModel::retrySync, modifier)
@@ -131,7 +144,7 @@ private fun SettlementDetailContent(
     val resources = LocalResources.current
 
     Column(
-        modifier = modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+        modifier = modifier.padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         val who = when (meId) {

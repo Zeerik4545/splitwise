@@ -31,7 +31,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import com.example.splitwise.ui.main.GlassTopAppBar
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -207,9 +209,13 @@ private fun ComposerContent(
 
     BackHandler(enabled = !saving) { close() }
 
+    val scroll = rememberScrollState()
+    val topBarHaze = remember { HazeState() }
     Scaffold(
         topBar = {
-            TopAppBar(
+            GlassTopAppBar(
+                hazeState = topBarHaze,
+                scrolled = scroll.canScrollBackward,
                 title = {
                     Text(
                         stringResource(
@@ -263,11 +269,14 @@ private fun ComposerContent(
             }
         },
     ) { padding ->
+        // Scrolls under the glass top bar; stops at the pinned action footer.
         val content = Modifier
             .fillMaxSize()
-            .padding(padding)
+            .padding(bottom = padding.calculateBottomPadding())
             .consumeWindowInsets(padding)
-            .verticalScroll(rememberScrollState())
+            .hazeSource(topBarHaze)
+            .verticalScroll(scroll)
+            .padding(top = padding.calculateTopPadding())
             .padding(16.dp)
         if (reviewExpense != null) {
             ComposerReview(draft, reviewExpense, people, locale, onReason = { draft = draft.copy(reason = it) }, modifier = content)
