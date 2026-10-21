@@ -20,22 +20,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.Contacts
-import androidx.compose.material.icons.outlined.Celebration
-import androidx.compose.material.icons.outlined.DirectionsCar
-import androidx.compose.material.icons.outlined.FamilyRestroom
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Flight
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Luggage
-import androidx.compose.material.icons.outlined.Movie
-import androidx.compose.material.icons.outlined.Restaurant
-import androidx.compose.material.icons.outlined.School
-import androidx.compose.material.icons.outlined.ShoppingCart
-import androidx.compose.material.icons.outlined.SportsCricket
-import androidx.compose.material.icons.outlined.Work
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -92,6 +81,7 @@ import com.example.splitwise.ui.components.EmailWarning
 import com.example.splitwise.ui.components.PickerOption
 import com.example.splitwise.ui.components.SearchablePickerDialog
 import com.example.splitwise.ui.components.emailIssueText
+import com.example.splitwise.ui.components.iconForCustomCategory
 import com.example.splitwise.ui.components.rememberEmailIssue
 import kotlinx.coroutines.launch
 
@@ -427,27 +417,8 @@ internal val GroupCategory.icon: ImageVector
         GroupCategory.HOME -> Icons.Outlined.Home
         GroupCategory.COUPLE -> Icons.Outlined.FavoriteBorder
         GroupCategory.OTHER -> Icons.Outlined.Groups
-        else -> {
-            val words = value.lowercase().split(' ')
-            CustomCategoryIcons.firstOrNull { (keys, _) -> words.any { word -> keys.any(word::startsWith) } }?.second
-                ?: Icons.Outlined.Category
-        }
+        else -> iconForCustomCategory(value)
     }
-
-// ponytail: keyword match on word starts, English + common Pakistani terms; add rows as users' categories show gaps.
-private val CustomCategoryIcons: List<Pair<List<String>, ImageVector>> = listOf(
-    listOf("work", "office", "team", "job", "colleague") to Icons.Outlined.Work,
-    listOf("family", "parent", "cousin", "kid", "ammi", "abbu") to Icons.Outlined.FamilyRestroom,
-    listOf("food", "dinner", "lunch", "breakfast", "restaurant", "cafe", "chai", "biryani") to Icons.Outlined.Restaurant,
-    listOf("party", "wedding", "shaadi", "birthday", "event", "eid", "celebrat") to Icons.Outlined.Celebration,
-    listOf("cricket", "football", "futsal", "sport", "gym", "padel", "tennis") to Icons.Outlined.SportsCricket,
-    listOf("school", "class", "uni", "college", "study", "course") to Icons.Outlined.School,
-    listOf("car", "ride", "commute", "fuel", "petrol") to Icons.Outlined.DirectionsCar,
-    listOf("shop", "grocer", "mart") to Icons.Outlined.ShoppingCart,
-    listOf("travel", "vacation", "holiday", "tour", "hike", "hiking", "camp") to Icons.Outlined.Luggage,
-    listOf("flat", "house", "hostel", "rent", "roommate") to Icons.Outlined.Home,
-    listOf("movie", "cinema", "game", "gaming", "netflix") to Icons.Outlined.Movie,
-)
 
 /** Preset chips, the chosen custom category's chip, and "New category", which opens a name field. */
 @OptIn(ExperimentalLayoutApi::class)

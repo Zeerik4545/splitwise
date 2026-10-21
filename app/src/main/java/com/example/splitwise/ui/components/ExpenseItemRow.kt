@@ -39,7 +39,7 @@ import com.example.splitwise.theme.TabularFigures
 import com.example.splitwise.ui.format.Formatters
 import com.example.splitwise.ui.sync.PendingLabel
 
-/** The category's Material symbol (emoji are not an icon system). */
+/** The category's Material symbol (emoji are not an icon system). Custom names get one picked from their words. */
 val ExpenseCategory.icon: ImageVector
     get() = when (this) {
         ExpenseCategory.FOOD_AND_DRINKS -> Icons.Outlined.Restaurant
@@ -49,6 +49,7 @@ val ExpenseCategory.icon: ImageVector
         ExpenseCategory.RENT_AND_UTILITIES -> Icons.Outlined.Home
         ExpenseCategory.SHOPPING -> Icons.Outlined.ShoppingBag
         ExpenseCategory.OTHER -> Icons.AutoMirrored.Outlined.ReceiptLong
+        else -> iconForCustomCategory(value)
     }
 
 /** The category symbol in a small rounded square. Decorative: the row's text carries the meaning. */

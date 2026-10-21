@@ -341,7 +341,8 @@ service cloud.firestore {
         isValidSplitItem(data.splits[0]) && isValidSplitItem(data.splits[data.splits.size() - 1]) &&
         data.participantIds is list && data.participantIds.size() >= 1 && data.participantIds.size() <= 101 &&
         data.paidById in data.participantIds &&
-        data.category is string && data.category in ['FOOD_AND_DRINKS', 'GROCERIES', 'TRANSPORT', 'ENTERTAINMENT', 'RENT_AND_UTILITIES', 'SHOPPING', 'OTHER'] &&
+        // A preset code (FOOD_AND_DRINKS, GROCERIES, ...) or a custom name the user typed.
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 30 &&
         isNumber(data.timestamp) &&
         data.notes is string && data.notes.size() <= 1000 &&
         (!('splitMethod' in data) || (data.splitMethod is string && data.splitMethod in ['EQUAL', 'EXACT', 'PERCENTAGE', 'SHARES'])) &&
