@@ -224,7 +224,7 @@ class AppShellTest {
     composeTestRule.waitForIdle()
 
     composeTestRule.onNode(hasText("Amount (USD)") and hasSetTextAction()).performTextReplacement("99999")
-    composeTestRule.onNode(hasText("Review") and hasClickAction()).performClick()
+    composeTestRule.onNode(hasText("Record payment") and hasClickAction()).performClick()
     composeTestRule.waitForIdle()
 
     composeTestRule.onNodeWithText("That's more than the $10.00 owed", substring = true).assertExists()

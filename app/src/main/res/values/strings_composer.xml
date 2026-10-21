@@ -3,9 +3,7 @@
     <!-- Expense composer (ui/expense/ExpenseComposerScreen.kt, ui/expense/composer/**) -->
     <string name="ecomp_title_new">Add expense</string>
     <string name="ecomp_title_edit">Edit expense</string>
-    <string name="ecomp_title_review">Review expense</string>
     <string name="ecomp_cancel">Cancel expense</string>
-    <string name="ecomp_back_to_form">Back to editing</string>
 
     <!-- Context -->
     <string name="ecomp_context">Group or person</string>
@@ -18,7 +16,8 @@
 
     <!-- Fields -->
     <string name="ecomp_description">Description</string>
-    <string name="ecomp_description_error">Enter a description</string>
+    <!-- Shown under an empty description. %1$s is the category's name, saved as the description when left blank -->
+    <string name="ecomp_description_optional">Optional. Leave blank to use “%1$s”.</string>
     <!-- %1$d characters typed, %2$d the limit -->
     <string name="ecomp_char_count">%1$d / %2$d</string>
     <!-- %1$s is a currency code, e.g. "PKR" -->
@@ -60,10 +59,9 @@
     <string name="ecomp_needs_participants">Choose at least one person to split with</string>
     <string name="ecomp_needs_shares">Give at least one person a share</string>
     <string name="ecomp_invalid_inputs">Fix the highlighted values</string>
-    <string name="ecomp_split_error">The split has to add up to the total before you can review it</string>
-    <string name="ecomp_review">Review</string>
-    <string name="ecomp_save">Save expense</string>
-    <string name="ecomp_save_changes">Save changes</string>
+    <string name="ecomp_split_error">The split has to add up to the total before you can save it</string>
+    <string name="ecomp_save">Add expense</string>
+    <string name="ecomp_save_changes">Save</string>
     <string name="ecomp_saving">Saving…</string>
 
     <!-- Dialogs -->
@@ -75,25 +73,7 @@
     <string name="ecomp_discard_confirm">Discard</string>
     <string name="ecomp_keep_editing">Keep editing</string>
 
-    <!-- Review. %1$s payer ("You" or a name), %2$s amount, %3$s description, %4$s group or person, %5$s date -->
-    <string name="ecomp_sentence_group">%1$s paid %2$s for %3$s in %4$s on %5$s</string>
-    <string name="ecomp_sentence_direct">%1$s paid %2$s for %3$s with %4$s on %5$s</string>
-    <string name="ecomp_shares_heading">Shares</string>
-    <string name="ecomp_effect_lent">You lent %1$s</string>
-    <!-- %1$s is the payer's name, %2$s the amount -->
-    <string name="ecomp_effect_owe">You owe %1$s %2$s</string>
-    <string name="ecomp_effect_none">This doesn\'t change your balance</string>
-    <string name="ecomp_payer_not_in_split">%1$s paid but isn\'t part of the split</string>
-    <string name="ecomp_changes_heading">Changes</string>
-    <!-- %1$s before, %2$s after -->
-    <string name="ecomp_change_value">%1$s → %2$s</string>
-    <string name="ecomp_change_title">Description</string>
-    <string name="ecomp_change_total">Total</string>
-    <string name="ecomp_change_payer">Paid by</string>
-    <string name="ecomp_change_date">Date</string>
-    <string name="ecomp_change_category">Category</string>
-    <string name="ecomp_change_notes">Notes changed</string>
-    <string name="ecomp_no_changes">You haven\'t changed anything yet.</string>
+    <!-- Edit -->
     <string name="ecomp_reason">Reason for the change</string>
     <string name="ecomp_reason_error">Say briefly why you\'re changing it</string>
     <string name="ecomp_save_failed">Couldn\'t save the expense. Try again.</string>

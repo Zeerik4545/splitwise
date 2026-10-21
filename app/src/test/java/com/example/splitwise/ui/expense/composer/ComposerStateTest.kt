@@ -2,6 +2,7 @@ package com.example.splitwise.ui.expense.composer
 
 import com.example.splitwise.data.DefaultSplitwiseRepository
 import com.example.splitwise.data.model.Expense
+import com.example.splitwise.data.model.ExpenseCategory
 import com.example.splitwise.data.model.ExpenseConflictException
 import com.example.splitwise.data.model.Split
 import com.example.splitwise.data.model.SplitMethodKind
@@ -115,11 +116,19 @@ class ComposerStateTest {
     fun validate_attachesEachProblemToItsField() {
         val errors = ExpenseForm(amountText = "abc", payerId = "a", participantIds = listOf("a")).validate(us)
         assertTrue(errors.context)
-        assertTrue(errors.title)
         assertEquals(MoneyParseResult.Invalid.Reason.NOT_A_NUMBER, errors.amount)
         assertFalse(errors.split) // no split error on top of an amount error
         assertTrue(form("100", SplitMethodKind.EXACT, "a" to "1").validate(us).split)
         assertFalse(form("100").validate(us).hasAny)
+    }
+
+    @Test
+    fun blankDescription_isOptional_andSavesTheCategoryName() {
+        val blank = form("30").copy(title = "  ", category = ExpenseCategory.FOOD_AND_DRINKS)
+        assertFalse(blank.validate(us).hasAny)
+        assertEquals("Food & Drinks", blank.toExpense("id1", "a", 1, us)!!.title)
+        assertEquals("General", blank.copy(category = ExpenseCategory.OTHER).toExpense("id1", "a", 1, us)!!.title)
+        assertEquals("Sushi", blank.copy(title = " Sushi ").toExpense("id1", "a", 1, us)!!.title)
     }
 
     @Test
@@ -158,32 +167,13 @@ class ComposerStateTest {
         assertFalse(draft.copy(form = toggled).isDirty)
     }
 
-    // ---- review ----
-
     @Test
-    fun userEffect_lentOweOrNone() {
-        val e = Expense(
-            id = "e", groupId = "g", title = "Dinner", total = usd(8347), paidById = "me",
-            splits = listOf(Split("me", usd(2087)), Split("sarah", usd(2087)), Split("tom", usd(4173))),
-        )
-        assertEquals(UserEffect.Lent(usd(6260)), userEffect(e, "me"))
-        assertEquals(UserEffect.Owes("me", usd(2087)), userEffect(e, "sarah"))
-        assertEquals(UserEffect.None, userEffect(e, "stranger"))
-        assertEquals(UserEffect.None, userEffect(e.copy(splits = listOf(Split("me", usd(8347)))), "me"))
-    }
-
-    @Test
-    fun editDiff_listsTotalPayerAndEveryShare() {
-        val before = form("90").toExpense("e", "a", 1, us)!!
-        val after = form("120").copy(payerId = "b").toExpense("e", "a", 1, us)!!
-        val diff = editDiff(before, after)
-        assertTrue(diff.hasChanges)
-        assertEquals(usd(9000) to usd(12_000), diff.total)
-        assertEquals("a" to "b", diff.payer)
-        assertNull(diff.title)
-        assertEquals(listOf("a", "b", "c"), diff.shares.map { it.memberId })
-        assertEquals(ShareChange("a", usd(3000), usd(4000)), diff.shares.first())
-        assertFalse(editDiff(before, before).hasChanges)
+    fun unchanged_onlyForAnEditThatChangesNothing() {
+        val edit = ComposerDraft.forEdit(form("90").toExpense("e", "a", 1, us)!!, "a", us)
+        assertTrue(edit.unchanged(us))
+        assertFalse(edit.copy(form = edit.form.copy(amountText = "120")).unchanged(us))
+        assertFalse(edit.copy(form = edit.form.copy(payerId = "b")).unchanged(us))
+        assertFalse(ComposerDraft.forCreate("e", form("90")).unchanged(us))
     }
 
     @Test

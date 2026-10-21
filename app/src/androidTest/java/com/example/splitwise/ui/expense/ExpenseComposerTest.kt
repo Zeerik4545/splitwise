@@ -2,6 +2,7 @@ package com.example.splitwise.ui.expense
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -84,7 +85,7 @@ class ExpenseComposerTest {
   private fun pkr(minor: Long) = Money(minor, Currencies.PKR)
 
   @Test
-  fun equalGroupExpense_fromFab_reviewsAndLandsOnDetail() {
+  fun equalGroupExpense_fromFab_savesAndLandsOnDetail() {
     setShell()
     composeTestRule.onNodeWithText("Add expense").performClick()
     composeTestRule.onNodeWithText("Choose a group or person").performClick() // placeholder doubles as the label
@@ -93,20 +94,16 @@ class ExpenseComposerTest {
     type("Amount (USD)", "40")
     exists("Fully allocated")
 
-    clickButton("Review")
-    exists("You paid $40.00 for Ramen in Trip to Tokyo", substring = true)
-    exists("You lent $30.00") // you, Sarah, David and guest Kenji: $10 each
-    clickButton("Save expense")
+    clickButton("Add expense") // saves straight from the form
 
     val saved = expense("Ramen")
     assertEquals(SplitMethodKind.EQUAL, saved.splitMethod)
-    assertEquals(4, saved.splits.size)
-    composeTestRule.onNodeWithText("Review expense").assertDoesNotExist()
+    assertEquals(4, saved.splits.size) // you, Sarah, David and guest Kenji: $10 each
     composeTestRule.onNodeWithContentDescription("Cancel expense").assertDoesNotExist()
   }
 
   @Test
-  fun exactSplit_showsRemaining_andBlocksReviewUntilZero() {
+  fun exactSplit_showsRemaining_andBlocksSaveUntilZero() {
     setComposer(ExpenseComposer(groupId = "group_tokyo"))
     type("Description", "Museum")
     type("Amount (USD)", "100")
@@ -115,16 +112,16 @@ class ExpenseComposerTest {
     type("Sarah Chen's share", "50")
     exists("Remaining $20.00")
 
-    clickButton("Review")
-    composeTestRule.onNodeWithText("Review expense").assertDoesNotExist()
-    exists("The split has to add up to the total before you can review it")
+    clickButton("Add expense")
+    assertNull(savedId)
+    exists("The split has to add up to the total before you can save it")
 
     type("David Kim's share", "30")
     exists("Over by $10.00")
     field("David Kim's share").performTextReplacement("20")
     exists("Fully allocated")
-    clickButton("Review")
-    exists("Review expense")
+    clickButton("Add expense")
+    assertEquals(savedId, expense("Museum").id)
   }
 
   @Test
@@ -136,8 +133,7 @@ class ExpenseComposerTest {
     type("Your percent", "60")
     exists("%: 40 left")
     type("David Kim's percent", "40")
-    clickButton("Review")
-    clickButton("Save expense")
+    clickButton("Add expense")
 
     val saved = expense("Hotel")
     assertEquals(savedId, saved.id)
@@ -154,8 +150,7 @@ class ExpenseComposerTest {
     click("Shares")
     type("Your shares", "2")
     type("David Kim's shares", "1")
-    clickButton("Review")
-    clickButton("Save expense")
+    clickButton("Add expense")
 
     val saved = expense("Fuel")
     assertEquals(SplitMethodKind.SHARES, saved.splitMethod)
@@ -173,8 +168,7 @@ class ExpenseComposerTest {
     tap("Add expense")
     type("Description", "Chai")
     type("Amount (PKR)", "500")
-    clickButton("Review")
-    clickButton("Save expense")
+    clickButton("Add expense")
 
     assertEquals(pkr(50_000), expense("Chai").total)
     assertEquals("group_lahore", expense("Chai").groupId)
@@ -185,12 +179,22 @@ class ExpenseComposerTest {
     setComposer(ExpenseComposer(groupId = "group_tokyo"))
     type("Description", "Taxi")
     type("Amount (USD)", "abc")
-    clickButton("Review")
+    clickButton("Add expense")
 
     exists("Enter a number, like 12.50")
-    composeTestRule.onNodeWithText("Review expense").assertDoesNotExist()
+    assertNull(savedId)
     field("Amount (USD)").performTextReplacement("12.345")
     exists("Use at most 2 decimal places")
+  }
+
+  @Test
+  fun blankDescription_savesTheCategoryName() {
+    setComposer(ExpenseComposer(groupId = "group_tokyo"))
+    exists("Optional. Leave blank to use “General”.")
+    type("Amount (USD)", "12")
+    clickButton("Add expense")
+
+    assertEquals("General", repository.expenses.value.first { it.id == savedId }.title)
   }
 
   @Test
@@ -201,10 +205,7 @@ class ExpenseComposerTest {
     // Metro redesign: small groups pick the payer from chips (a searchable picker only for big groups).
     composeTestRule.onNodeWithContentDescription("Paid by Kenji").performScrollTo().performClick()
     composeTestRule.waitForIdle()
-    clickButton("Review")
-    exists("Kenji paid $40.00 for Snacks", substring = true)
-    exists("You owe Kenji $10.00")
-    clickButton("Save expense")
+    clickButton("Add expense")
 
     assertEquals("guest_kenji", expense("Snacks").paidById)
   }
@@ -240,15 +241,13 @@ class ExpenseComposerTest {
   @Test
   fun edit_withReason_bumpsVersion() {
     setComposer(ExpenseComposer(expenseId = "exp_1"))
+    composeTestRule.onNode(hasText("Save") and hasClickAction()).assertIsNotEnabled() // nothing changed yet
     field("Description").performTextReplacement("Sushi")
-    clickButton("Review")
-    exists("Changes")
-    exists("Sushi Dinner at Shibuya → Sushi")
 
-    clickButton("Save changes")
+    clickButton("Save")
     exists("Say briefly why you're changing it")
     type("Reason for the change", "Shorter name")
-    clickButton("Save changes")
+    clickButton("Save")
 
     val saved = repository.expenses.value.first { it.id == "exp_1" }
     assertEquals(2, saved.version)
@@ -260,22 +259,20 @@ class ExpenseComposerTest {
   fun edit_conflict_reviewTheirVersion_keepsReason() {
     setComposer(ExpenseComposer(expenseId = "exp_1"))
     field("Description").performTextReplacement("Sushi")
-    clickButton("Review")
     type("Reason for the change", "Shorter name")
 
     // Someone else saves between load and save.
     val loaded = repository.expenses.value.first { it.id == "exp_1" }
     runBlocking { repository.updateExpense(loaded.copy(title = "Omakase"), 1, "Rename").getOrThrow() }
-    clickButton("Save changes")
+    clickButton("Save")
 
     exists("Someone else changed this expense")
     clickButton("Review their version")
     composeTestRule.onNode(hasText("Omakase") and hasSetTextAction()).assertExists()
 
     field("Description").performTextReplacement("Sushi")
-    clickButton("Review")
     composeTestRule.onNode(hasText("Shorter name") and hasSetTextAction()).assertExists()
-    clickButton("Save changes")
+    clickButton("Save")
 
     assertEquals(3, repository.expenses.value.first { it.id == "exp_1" }.version)
     assertEquals("Sushi", repository.expenses.value.first { it.id == "exp_1" }.title)

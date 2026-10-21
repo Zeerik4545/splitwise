@@ -32,7 +32,7 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * M6 settle-up on the in-memory repository: Overview debt → Record payment → review → detail,
+ * M6 settle-up on the in-memory repository: Overview debt → Record payment → detail (no review step),
  * overpayment blocked, partial payments, linked reversal, draft restoration, nothing to settle.
  * Sample data: the first Overview debt is "David Kim owes You $10.00" in Trip to Tokyo.
  */
@@ -73,21 +73,16 @@ class SettlementFlowTest {
   private fun usd(minor: Long) = Money(minor, Currencies.USD)
 
   @Test
-  fun settleFromOverviewDebt_partial_reviewThenRecordedDetail() {
+  fun settleFromOverviewDebt_partial_recordsAndShowsDetail() {
     setShell()
     settleFirstOverviewDebt()
 
-    exists("Record payment")
+    composeTestRule.onNode(hasText("Record payment") and hasClickAction()).assertExists()
     exists("David Kim owes you $10.00")
     exists("In Trip to Tokyo 🇯🇵")
     field("Amount (USD)").assertExists()
     exists("10.00") // defaults to the whole debt
     field("Amount (USD)").performTextReplacement("6")
-    clickButton("Review")
-
-    exists("Review payment")
-    exists("David Kim paid you $6.00 for Trip to Tokyo 🇯🇵 on", substring = true)
-    exists("Remaining after this: $4.00")
     clickButton("Record payment")
 
     val payment = repository.settlements.value.single()
@@ -97,7 +92,7 @@ class SettlementFlowTest {
     exists("David Kim paid you")
     exists("In Trip to Tokyo 🇯🇵")
     exists("Recorded by You")
-    composeTestRule.onNodeWithText("Review payment").assertDoesNotExist()
+    composeTestRule.onNodeWithContentDescription("Cancel payment").assertDoesNotExist()
     assertEquals(usd(400), viewModel.outstanding("user_david", "user_me", Currencies.USD, "group_tokyo"))
   }
 
@@ -109,9 +104,8 @@ class SettlementFlowTest {
 
     field("Amount (USD)").performTextReplacement("30")
     exists("That's more than the $22.00 owed", substring = true)
-    clickButton("Review")
+    clickButton("Record payment")
 
-    composeTestRule.onNodeWithText("Review payment").assertDoesNotExist()
     assertTrue(repository.settlements.value.isEmpty())
     assertNull(savedId)
   }
@@ -120,9 +114,7 @@ class SettlementFlowTest {
   fun fullPayment_thenReverseWithReason_bothLabelled() {
     setShell()
     settleFirstOverviewDebt()
-    clickButton("Review")
-    exists("This settles the debt in full.")
-    clickButton("Record payment")
+    clickButton("Record payment") // the whole $10.00
     val payment = repository.settlements.value.single()
 
     composeTestRule.onNodeWithContentDescription("Reverse payment of $10.00").performScrollTo().performClick()
@@ -170,8 +162,10 @@ class SettlementFlowTest {
 
     exists("12.34")
     exists("Taxi home")
-    clickButton("Review")
-    exists("Remaining after this: $9.66")
+    clickButton("Record payment")
+    val payment = repository.settlements.value.single()
+    assertEquals(savedId, payment.id)
+    assertEquals(usd(1_234) to "Taxi home", payment.amount to payment.note)
   }
 
   @Test
@@ -181,7 +175,7 @@ class SettlementFlowTest {
     }
     setComposer(RecordPayment(groupId = "group_empty"))
     exists("Nothing to settle")
-    composeTestRule.onNodeWithText("Review").assertDoesNotExist()
+    composeTestRule.onNode(hasText("Record payment") and hasClickAction()).assertDoesNotExist()
   }
 
   @Test
@@ -190,7 +184,6 @@ class SettlementFlowTest {
     exists("Which debt are you settling?")
     clickButton("Sarah Chen owes you $7.00")
     exists("Up to $7.00")
-    clickButton("Review")
     clickButton("Record payment")
     assertEquals(usd(700), repository.settlements.value.single().amount)
     assertNull(repository.settlements.value.single().groupId)

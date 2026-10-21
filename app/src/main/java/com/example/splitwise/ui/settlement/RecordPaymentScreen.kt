@@ -1,7 +1,6 @@
 package com.example.splitwise.ui.settlement
 
 import com.example.splitwise.ui.main.GlassIconButton
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.height
@@ -27,7 +26,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -85,8 +83,8 @@ import kotlinx.coroutines.launch
 /**
  * Full-screen "Record payment" composer (M6, UC-08). Starts from one debt ([route] from/to/currency/
  * group); without one it lists the user's debts in scope, or says there's nothing to settle. The amount
- * defaults to the whole debt and can't exceed it; a review step comes before saving, and the debt is
- * checked again at save time. The draft is one [PaymentDraft] in rememberSerializable.
+ * defaults to the whole debt and can't exceed it; "Record payment" saves straight from the form, checking
+ * the amount against the debt as it is at that moment. The draft is one [PaymentDraft] in rememberSerializable.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -126,20 +124,14 @@ fun RecordPaymentScreen(
     val nameOf: (String) -> String = { known[it]?.name ?: someone }
     val groupName = debt?.groupId?.let { id -> uiState.groups.find { it.group.id == id }?.group?.name }
 
-    fun close() {
-        if (draft.reviewing) draft = draft.copy(reviewing = false, saveError = null) else onCancel()
-    }
-
     fun save() {
         val d = debt ?: return
         if (saving) return
-        val fresh = outstandingOf(d)
-        val checked = draft.revalidated(fresh, locale)
-        if (checked != draft) {
-            draft = checked // the debt moved: show the refreshed review (or the form) before saving
+        val settlement = draft.settlement(outstandingOf(d), locale)
+        if (settlement == null) {
+            draft = draft.copy(showErrors = true)
             return
         }
-        val settlement = draft.settlement(fresh, locale) ?: return
         saving = true
         scope.launch {
             val result = viewModel.settleUp(settlement)
@@ -151,8 +143,6 @@ fun RecordPaymentScreen(
         }
     }
 
-    BackHandler(enabled = !saving) { close() }
-
     val scroll = rememberScrollState()
     val topBarHaze = remember { HazeState() }
     Scaffold(
@@ -160,12 +150,12 @@ fun RecordPaymentScreen(
             GlassTopAppBar(
                 hazeState = topBarHaze,
                 scrolled = scroll.canScrollBackward,
-                title = { Text(stringResource(if (draft.reviewing) R.string.pay_title_review else R.string.pay_title), Modifier.semantics { heading() }) },
+                title = { Text(stringResource(R.string.pay_title), Modifier.semantics { heading() }) },
                 navigationIcon = {
                     GlassIconButton(
-                        onClick = ::close,
-                        icon = if (draft.reviewing) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.Close,
-                        contentDescription = stringResource(if (draft.reviewing) R.string.pay_back_to_form else R.string.pay_cancel),
+                        onClick = onCancel,
+                        icon = Icons.Default.Close,
+                        contentDescription = stringResource(R.string.pay_cancel),
                         enabled = !saving,
                     )
                 },
@@ -178,23 +168,19 @@ fun RecordPaymentScreen(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Spacer(Modifier.weight(1f))
-                        if (draft.reviewing) {
-                            Button(onClick = ::save, enabled = !saving, shape = MaterialTheme.shapes.small, modifier = Modifier.heightIn(min = 48.dp)) {
-                                if (saving) {
-                                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(stringResource(R.string.pay_recording))
-                                } else {
-                                    Text(stringResource(R.string.pay_record))
-                                }
+                        Button(
+                            onClick = ::save,
+                            enabled = !saving && outstanding.isPositive,
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            if (saving) {
+                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                Spacer(Modifier.width(8.dp))
+                                Text(stringResource(R.string.pay_recording))
+                            } else {
+                                Text(stringResource(R.string.pay_record))
                             }
-                        } else {
-                            Button(
-                                onClick = { draft = draft.review(outstanding, locale) },
-                                enabled = outstanding.isPositive,
-                                shape = MaterialTheme.shapes.small,
-                                modifier = Modifier.heightIn(min = 48.dp),
-                            ) { Text(stringResource(R.string.pay_review)) }
                         }
                     }
                     }
@@ -223,7 +209,6 @@ fun RecordPaymentScreen(
                 modifier = content,
             )
             me.id !in setOf(debt.fromId, debt.toId) -> Message(stringResource(R.string.pay_not_party), null, onCancel, content)
-            draft.reviewing && outstanding != null -> PaymentReview(draft, debt, outstanding, me.id, nameOf, groupName, locale, content)
             outstanding != null -> PaymentForm(
                 draft = draft,
                 debt = debt,
@@ -382,56 +367,6 @@ private fun PaymentForm(
                 supportingText = { Text(stringResource(R.string.pay_char_count, draft.note.length, SettlementPolicy.MAX_NOTE_LENGTH)) },
                 modifier = Modifier.fillMaxWidth(),
             )
-        }
-        FieldError(draft.saveError)
-    }
-}
-
-/** "You paid Sarah $25.00 for Beach Trip on Oct 20", what remains, and the note. */
-@Composable
-private fun PaymentReview(
-    draft: PaymentDraft,
-    debt: DebtRef,
-    outstanding: Money,
-    meId: String,
-    nameOf: (String) -> String,
-    groupName: String?,
-    locale: Locale,
-    modifier: Modifier,
-) {
-    val amount = (draft.checkAmount(outstanding, locale) as? AmountCheck.Ok)?.amount ?: return
-    val money = { m: Money -> Formatters.money(m, locale) }
-    val date = Formatters.shortDate(draft.dateMillis, locale)
-    val youPaid = debt.fromId == meId
-    val you = stringResource(R.string.name_you)
-    val other = nameOf(if (youPaid) debt.toId else debt.fromId)
-    val sentence = when {
-        youPaid && groupName != null -> stringResource(R.string.pay_sentence_you_paid_group, other, money(amount), groupName, date)
-        youPaid -> stringResource(R.string.pay_sentence_you_paid_direct, other, money(amount), date)
-        groupName != null -> stringResource(R.string.pay_sentence_paid_you_group, other, money(amount), groupName, date)
-        else -> stringResource(R.string.pay_sentence_paid_you_direct, other, money(amount), date)
-    }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (draft.debtChanged) {
-            Text(
-                stringResource(R.string.pay_debt_changed),
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
-        }
-        PaymentPanel(money(amount)) {
-            PanelParties(from = if (youPaid) you else other, to = if (youPaid) other else you)
-        }
-        Text(sentence, style = MaterialTheme.typography.bodyLarge)
-        val remaining = outstanding - amount
-        Text(
-            if (remaining.isZero) stringResource(R.string.pay_settles_all) else stringResource(R.string.pay_remaining, money(remaining)),
-            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TabularFigures),
-        )
-        if (draft.note.isNotBlank()) {
-            SectionLabel(stringResource(R.string.sdetail_note))
-            Text(draft.note.trim(), style = MaterialTheme.typography.bodyMedium)
         }
         FieldError(draft.saveError)
     }

@@ -18,8 +18,8 @@ class ExpenseA11yTest(mode: A11yMode) : ShellA11yTest(mode) {
         tab("Overview")
         click("Add expense")
         check("Expense composer")
-        click("Review")
+        click("Add expense") // the dock's save button, on an empty form: field errors
         check("Expense composer errors")
-        assertReachable("Review")
+        assertReachable("Add expense")
     }
 }
