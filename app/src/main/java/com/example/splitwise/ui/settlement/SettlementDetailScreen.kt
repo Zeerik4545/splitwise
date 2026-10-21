@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -40,6 +42,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.splitwise.ui.sync.PendingLabel
+import com.example.splitwise.ui.sync.LocalPendingIds
+import com.example.splitwise.theme.lineColorFor
 import com.example.splitwise.R
 import com.example.splitwise.data.SyncState
 import com.example.splitwise.data.model.Settlement
@@ -48,7 +52,6 @@ import com.example.splitwise.ui.SplitwiseViewModel
 import com.example.splitwise.ui.common.ErrorState
 import com.example.splitwise.ui.common.LoadingState
 import com.example.splitwise.ui.expense.composer.FieldError
-import com.example.splitwise.ui.expense.composer.SectionLabel
 import com.example.splitwise.ui.format.Formatters
 import kotlinx.coroutines.launch
 
@@ -96,7 +99,7 @@ fun SettlementDetailScreen(
             else -> Column(modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.sdetail_unavailable_title), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.sdetail_unavailable_body), style = MaterialTheme.typography.bodyMedium)
-                Button(onClick = onBack, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.sdetail_back)) }
+                Button(onClick = onBack, shape = MaterialTheme.shapes.small, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.sdetail_back)) }
             }
         }
     }
@@ -131,27 +134,53 @@ private fun SettlementDetailContent(
         modifier = modifier.verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(amount, style = MaterialTheme.typography.headlineMedium)
-        PendingLabel(settlement.id) // M8
         val who = when (meId) {
             settlement.fromMemberId -> stringResource(R.string.sdetail_you_paid, nameOf(settlement.toMemberId))
             settlement.toMemberId -> stringResource(R.string.sdetail_paid_you, nameOf(settlement.fromMemberId))
             else -> stringResource(R.string.sdetail_paid, nameOf(settlement.fromMemberId), nameOf(settlement.toMemberId))
         }
-        Text(who, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
         val groupName = settlement.groupId?.let { id -> uiState.groups.find { it.group.id == id }?.group?.name }
-        Text(
-            if (settlement.groupId != null) stringResource(R.string.sdetail_in_group, groupName ?: someone) else stringResource(R.string.sdetail_direct),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-        )
-        Text(stringResource(R.string.sdetail_date, Formatters.shortDate(settlement.timestamp)), style = MaterialTheme.typography.bodyLarge)
+        PaymentPanel(amount) {
+            Text(who, style = MaterialTheme.typography.titleLarge, color = PanelText, modifier = Modifier.semantics { heading() })
+            Text(
+                if (settlement.groupId != null) stringResource(R.string.sdetail_in_group, groupName ?: someone) else stringResource(R.string.sdetail_direct),
+                style = MaterialTheme.typography.titleSmall,
+                color = PanelMuted,
+            )
+            Text(stringResource(R.string.sdetail_date, Formatters.shortDate(settlement.timestamp)), style = MaterialTheme.typography.bodyMedium, color = PanelMuted)
+            if (settlement.note.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Text(stringResource(R.string.sdetail_note), style = MaterialTheme.typography.labelMedium, color = PanelMuted)
+                Text(settlement.note, style = MaterialTheme.typography.bodyMedium, color = PanelText)
+            }
+        }
+        PendingLabel(settlement.id) // M8
+
+        // Route language: the payment and its reversal as two stations on one short line, the reversed one struck.
+        val line = settlement.groupId?.let { lineColorFor(it).fill } ?: MaterialTheme.colorScheme.primary
+        val pair = when {
+            reversal != null -> settlement to reversal
+            original != null -> original to settlement
+            else -> null
+        }
+        pair?.let { (first, second) ->
+            StationPair(
+                from = stringResource(R.string.metro_pay_station_payment, Formatters.shortDate(first.timestamp)),
+                to = stringResource(R.string.metro_pay_station_reversal, Formatters.shortDate(second.timestamp)),
+                lineColor = line,
+                fromSub = Formatters.money(first.amount),
+                toSub = Formatters.money(second.amount),
+                struckFrom = true,
+                toPending = second.id in LocalPendingIds.current,
+                modifier = Modifier.padding(vertical = 4.dp),
+            )
+        }
 
         // Status + links: a reversed payment and its reversal point at each other.
         if (reversal != null) {
             StatusLabel(stringResource(R.string.sdetail_status_reversed))
             Text(stringResource(R.string.sdetail_reason_value, reversal.reason), style = MaterialTheme.typography.bodyMedium)
-            OutlinedButton(onClick = { onOpenSettlement(reversal.id) }, modifier = Modifier.heightIn(min = 48.dp)) {
+            OutlinedButton(onClick = { onOpenSettlement(reversal.id) }, shape = MaterialTheme.shapes.small, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.sdetail_view_reversal))
             }
         }
@@ -164,17 +193,13 @@ private fun SettlementDetailContent(
             )
             Text(stringResource(R.string.sdetail_reason_value, settlement.reason), style = MaterialTheme.typography.bodyMedium)
             if (original != null) {
-                OutlinedButton(onClick = { onOpenSettlement(original.id) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                OutlinedButton(onClick = { onOpenSettlement(original.id) }, shape = MaterialTheme.shapes.small, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.sdetail_view_original))
                 }
             }
         }
 
-        if (settlement.note.isNotBlank()) {
-            SectionLabel(stringResource(R.string.sdetail_note))
-            Text(settlement.note, style = MaterialTheme.typography.bodyMedium)
-        }
-        HorizontalDivider()
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Text(
             stringResource(R.string.sdetail_recorded_by, if (settlement.createdBy == meId) you else nameOf(settlement.createdBy)),
             style = MaterialTheme.typography.bodySmall,
@@ -185,6 +210,7 @@ private fun SettlementDetailContent(
             val label = stringResource(R.string.sdetail_reverse_label, amount)
             OutlinedButton(
                 onClick = { confirming = true },
+                shape = MaterialTheme.shapes.small,
                 modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = label },
             ) { Text(stringResource(R.string.sdetail_reverse)) }
         }

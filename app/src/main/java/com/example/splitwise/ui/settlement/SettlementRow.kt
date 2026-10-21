@@ -7,8 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -16,18 +15,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.splitwise.ui.sync.PendingLabel
 import com.example.splitwise.R
 import com.example.splitwise.data.model.Settlement
+import com.example.splitwise.theme.TabularFigures
 import com.example.splitwise.ui.format.Formatters
+import com.example.splitwise.ui.sync.PendingLabel
 
 /**
  * One payment in a list (Activity, person detail): "Sarah paid You $25.00", its date, and a
  * "Reversed" / "Reversal" label so both halves of a correction stay visible. Opens the detail.
+ * A flat row that draws its own divider.
  */
 @Composable
 fun SettlementRow(
@@ -46,22 +47,23 @@ fun SettlementRow(
         else -> null
     }
     val open = stringResource(R.string.srow_open, listOfNotNull(text, label).joinToString(", "))
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-    ) {
+    Column(modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
-                .clickable(onClick = onClick)
+                .clickable(role = Role.Button, onClick = onClick)
                 .semantics(mergeDescendants = true) { contentDescription = open }
-                .padding(14.dp),
+                .padding(vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(Modifier.weight(1f)) {
-                Text(text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    text,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = TabularFigures),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
                 Text(
                     stringResource(R.string.activity_settlement_subtitle, Formatters.shortDate(settlement.timestamp)),
                     style = MaterialTheme.typography.bodySmall,
@@ -71,12 +73,18 @@ fun SettlementRow(
             }
             if (label != null) StatusLabel(label)
         }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
 @Composable
 internal fun StatusLabel(text: String) {
     Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.small) {
-        Text(text, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+        Text(
+            text,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+        )
     }
 }
