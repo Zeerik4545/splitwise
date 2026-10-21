@@ -1,0 +1,54 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=390">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:390px;height:844px;overflow:hidden;background:#F7F8FA;color:#1B2430;font:400 14px/1.4 Roboto,sans-serif}
+.mono{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.board{background:#0B1F3A;color:#E9EEF5;padding:28px 0 14px}
+.bar{display:flex;justify-content:space-between;align-items:center;height:52px;padding:0 20px}
+.bar h1{font:500 20px Roboto}.bar .ic{width:24px;height:24px;border:2px solid #E9EEF5;border-radius:50%;opacity:.8}
+.cols{display:grid;grid-template-columns:1fr 64px 92px;padding:6px 20px;font:500 10px Roboto;letter-spacing:.1em;text-transform:uppercase;color:#8DA0B8;border-bottom:1px solid #1E3658}
+.r{display:grid;grid-template-columns:1fr 64px 92px;align-items:center;padding:11px 20px;border-bottom:1px solid #1E3658}
+.r b{font:500 15px Roboto}.r small{display:block;font:400 12px Roboto;color:#8DA0B8}
+.r .s{font:700 11px 'Roboto Mono';letter-spacing:.06em}
+.r .a{text-align:right;font:700 15px 'Roboto Mono'}
+.lit{background:#1A2E10;box-shadow:inset 3px 0 0 #FFB000}
+.lit .s{color:#FFB000}
+.ok{color:#7FD1A6}.du{color:#F2A08F}
+.sec{padding:18px 20px 8px;font:700 12px Roboto;letter-spacing:.08em;text-transform:uppercase;color:#4A5668}
+.pass{margin:0 20px;background:#fff;border-radius:12px;box-shadow:0 1px 3px rgba(11,31,58,.14);display:flex;overflow:hidden}
+.main{flex:1;padding:14px 16px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px}
+.seg .k{font:500 10px Roboto;letter-spacing:.1em;text-transform:uppercase;color:#6B778A}
+.seg .v{font:500 15px Roboto}
+.big{font:700 26px 'Roboto Mono';margin-top:12px}
+.stub{width:92px;border-left:2px dashed #CFD6E0;padding:14px 12px;display:flex;flex-direction:column;justify-content:space-between}
+.code{height:54px;background:repeating-linear-gradient(90deg,#1B2430 0 2px,#fff 2px 4px,#1B2430 4px 5px,#fff 5px 8px)}
+.stub .k{font:500 10px Roboto;letter-spacing:.1em;text-transform:uppercase;color:#6B778A}
+.stub .v{font:700 13px 'Roboto Mono'}
+.btn{margin:14px 20px 0;height:48px;border-radius:24px;background:#0B1F3A;color:#fff;font:500 15px Roboto;display:flex;align-items:center;justify-content:center}
+nav{position:absolute;bottom:0;left:0;right:0;height:80px;background:#EEF1F5;display:flex;justify-content:space-around;padding-top:12px}
+nav div{text-align:center;font:500 12px Roboto;color:#4A5668;width:90px}
+nav i{display:block;margin:0 auto 4px;width:56px;height:30px;border-radius:15px}
+nav .on{color:#0B1F3A}nav .on i{background:#D6E0EE}
+</style></head><body>
+<div class="board">
+  <div class="bar"><h1>Overview</h1><div class="ic"></div></div>
+  <div class="cols"><span>Person · group</span><span>Status</span><span style="text-align:right">PKR</span></div>
+  <div class="r lit"><div><b>Hira</b><small>Groceries edited · E-0142</small></div><div class="s">CHANGED</div><div class="a ok">+6,000</div></div>
+  <div class="r"><div><b>Bilal</b><small>Flatmates</small></div><div class="s" style="color:#8DA0B8">PENDING</div><div class="a ok">+3,750</div></div>
+  <div class="r"><div><b>Amina</b><small>Weekend in Murree</small></div><div class="s">OPEN</div><div class="a du">−5,500</div></div>
+  <div class="r"><div><b>Zain</b><small>Weekend in Murree</small></div><div class="s" style="color:#7FD1A6">SETTLED</div><div class="a" style="color:#8DA0B8">0</div></div>
+</div>
+<div class="sec">Next payment</div>
+<div class="pass">
+  <div class="main">
+    <div class="seg"><div><div class="k">From</div><div class="v">You</div></div><div><div class="k">To</div><div class="v">Amina</div></div><div><div class="k">Group</div><div class="v">Murree trip</div></div><div><div class="k">Method</div><div class="v">Bank transfer</div></div></div>
+    <div class="big">PKR 5,500</div>
+  </div>
+  <div class="stub"><div><div class="k">Ref</div><div class="v">P-0031</div></div><div class="code"></div></div>
+</div>
+<div class="btn">Record payment</div>
+<nav><div class="on"><i></i>Overview</div><div><i></i>Groups</div><div><i></i>Activity</div><div><i></i>Account</div></nav>
+</body></html>

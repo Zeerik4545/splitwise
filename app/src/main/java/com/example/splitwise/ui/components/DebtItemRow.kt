@@ -11,9 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,6 +31,7 @@ import com.example.splitwise.data.model.Debt
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.theme.OwedGreen
 import com.example.splitwise.theme.OwesOrange
+import com.example.splitwise.theme.TabularFigures
 import com.example.splitwise.ui.format.Formatters
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -46,18 +44,12 @@ fun DebtItemRow(
     onSettle: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    ) {
+    // Flat signage row: the list draws the dividers, no card or shadow.
+    Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Avatars: decorative, the names are in the text next to them.
@@ -117,11 +109,11 @@ fun DebtItemRow(
                 val statusColor = when {
                     isToMe -> OwedGreen
                     isFromMe -> OwesOrange
-                    else -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.onSurface
                 }
                 Text(
                     text = Formatters.money(debt.amount),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TabularFigures),
                     fontWeight = FontWeight.Bold,
                     color = statusColor
                 )
@@ -138,7 +130,7 @@ fun DebtItemRow(
                 onClick = onSettle,
                 modifier = Modifier.semantics { contentDescription = settleLabel },
                 // Default tonal colors: the brand blue on its 15% tint was 4.2:1 (light) / 2.9:1 (dark).
-                shape = RoundedCornerShape(12.dp),
+                shape = MaterialTheme.shapes.small,
             ) {
                 Text(text = "Settle", fontWeight = FontWeight.SemiBold)
             }

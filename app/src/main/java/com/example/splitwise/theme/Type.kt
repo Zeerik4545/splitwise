@@ -2,24 +2,42 @@ package com.example.splitwise.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.example.splitwise.R
 
-private val BrandSans = FontFamily.SansSerif
+/** Figtree, the sign face (OFL, docs/design/licenses). Latin only; Urdu and Arabic fall back to the system face. */
+val Figtree = FontFamily(
+    Font(R.font.figtree_regular, FontWeight.Normal),
+    Font(R.font.figtree_medium, FontWeight.Medium),
+    Font(R.font.figtree_semibold, FontWeight.SemiBold),
+    Font(R.font.figtree_bold, FontWeight.Bold),
+    Font(R.font.figtree_extrabold, FontWeight.ExtraBold),
+)
+
+/** Money in every list and panel: tabular figures so amounts align on the decimal. */
+const val TabularFigures = "tnum"
+
+private fun style(weight: FontWeight, size: Int, line: Int, tracking: Double = 0.0) = TextStyle(
+    fontFamily = Figtree, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp, letterSpacing = tracking.sp,
+)
 
 val Typography = Typography(
-    displaySmall = TextStyle(fontFamily = BrandSans, fontWeight = FontWeight.Bold, fontSize = 36.sp, lineHeight = 42.sp, letterSpacing = (-0.5).sp),
-    headlineLarge = TextStyle(fontFamily = BrandSans, fontWeight = FontWeight.Bold, fontSize = 32.sp, lineHeight = 38.sp, letterSpacing = (-0.35).sp),
-    headlineMedium = TextStyle(fontFamily = BrandSans, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 34.sp, letterSpacing = (-0.2).sp),
-    headlineSmall = TextStyle(fontFamily = BrandSans, fontWeight = FontWeight.SemiBold, fontSize = 24.sp, lineHeight = 30.sp),
-    titleLarge = TextStyle(fontFamily = BrandSans, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 28.sp),
-    titleMedium = TextStyle(fontFamily = BrandSans, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 24.sp),
-    titleSmall = TextStyle(fontFamily = BrandSans, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp),
-    bodyLarge = TextStyle(fontFamily = BrandSans, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 24.sp, letterSpacing = 0.2.sp),
-    bodyMedium = TextStyle(fontFamily = BrandSans, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.2.sp),
-    bodySmall = TextStyle(fontFamily = BrandSans, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 17.sp, letterSpacing = 0.25.sp),
-    labelLarge = TextStyle(fontFamily = BrandSans, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.15.sp),
-    labelMedium = TextStyle(fontFamily = BrandSans, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.4.sp),
-    labelSmall = TextStyle(fontFamily = BrandSans, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 16.sp, letterSpacing = 0.4.sp),
+    displayLarge = style(FontWeight.ExtraBold, 52, 58, -1.0),
+    displayMedium = style(FontWeight.ExtraBold, 44, 50, -0.8),
+    displaySmall = style(FontWeight.ExtraBold, 36, 42, -0.6),
+    headlineLarge = style(FontWeight.ExtraBold, 32, 38, -0.5),
+    headlineMedium = style(FontWeight.Bold, 28, 34, -0.3),
+    headlineSmall = style(FontWeight.Bold, 24, 30, -0.2),
+    titleLarge = style(FontWeight.Bold, 22, 28, -0.1),
+    titleMedium = style(FontWeight.SemiBold, 16, 22),
+    titleSmall = style(FontWeight.SemiBold, 14, 20),
+    bodyLarge = style(FontWeight.Normal, 16, 24, 0.1),
+    bodyMedium = style(FontWeight.Normal, 14, 20, 0.1),
+    bodySmall = style(FontWeight.Normal, 12, 16, 0.2),
+    labelLarge = style(FontWeight.SemiBold, 14, 20, 0.1),
+    labelMedium = style(FontWeight.SemiBold, 12, 16, 0.3),
+    labelSmall = style(FontWeight.SemiBold, 11, 16, 0.4),
 )

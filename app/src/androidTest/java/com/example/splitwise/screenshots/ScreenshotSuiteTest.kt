@@ -186,7 +186,7 @@ class ScreenshotSuiteTest {
         }
         step("expense_composer") {
             tab("Overview")
-            rule.onNodeWithContentDescription("Add expense").performClick(); rule.waitForIdle()
+            rule.onNodeWithText("Add expense").performClick(); rule.waitForIdle()
             rule.onNodeWithContentDescription("Choose a group or person").performClick(); rule.waitForIdle()
             rule.onNodeWithText("Trip to Tokyo 🇯🇵").performClick(); rule.waitForIdle()
             type("Description", "Museum"); type("Amount (USD)", "100")

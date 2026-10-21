@@ -5,6 +5,14 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.runtime.remember
+import com.example.splitwise.domain.ledger.balanceRoute
+import com.example.splitwise.theme.lineColorFor
+import com.example.splitwise.ui.components.GroupItemCard
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +37,7 @@ import com.example.splitwise.ui.components.BalanceSummaryCard
 import com.example.splitwise.ui.components.DebtItemRow
 
 private const val RECENT_ACTIVITY_LIMIT = 5
+private const val ROUTE_STOPS = 4
 
 /** Bottom list padding so the last row can scroll clear of the Add expense FAB. */
 internal val FabClearance = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp)
@@ -44,6 +53,7 @@ fun OverviewScreen(
     onExpenseClick: (com.example.splitwise.data.model.Expense) -> Unit,
     onSeeAllActivity: () -> Unit,
     onSettlementClick: (com.example.splitwise.data.model.Settlement) -> Unit = {},
+    onGroupClick: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val recent = uiState.activityEvents().take(RECENT_ACTIVITY_LIMIT) // M7: same event model as the Activity tab
@@ -62,12 +72,32 @@ fun OverviewScreen(
         },
     ) {
         val memberMap = uiState.displayMembers.associateBy { it.id }
+        fun nameOf(id: String) = memberMap[id]?.name ?: ""
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = FabClearance,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            items(uiState.summaries, key = { it.net.currency.code }) { BalanceSummaryCard(summary = it) }
+            // One signage panel per currency, each with the route of stops that produced it.
+            items(uiState.summaries, key = { it.net.currency.code }) { summary ->
+                val stops = remember(uiState.allExpenses, uiState.allSettlements, summary.net.currency) {
+                    balanceRoute(uiState.allExpenses, uiState.allSettlements, currentUserId, summary.net.currency, limit = ROUTE_STOPS)
+                }
+                val leadGroup = stops.lastOrNull()?.groupId
+                BalanceSummaryCard(
+                    summary = summary,
+                    stops = stops,
+                    stopLabel = { stop ->
+                        val s = stop.settlement
+                        when {
+                            s == null -> stop.title.orEmpty()
+                            s.fromMemberId == currentUserId -> stringResource(R.string.route_you_paid, nameOf(s.toMemberId))
+                            else -> stringResource(R.string.route_paid_you, nameOf(s.fromMemberId))
+                        }
+                    },
+                    lineColor = if (leadGroup != null) lineColorFor(leadGroup).fill else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(bottom = 12.dp),
+                )
+            }
 
             item { SectionHeader(stringResource(R.string.overview_next_actions)) }
             if (uiState.overallDebts.isEmpty()) {
@@ -79,7 +109,8 @@ fun OverviewScreen(
                     )
                 }
             } else {
-                items(uiState.overallDebts) { debt ->
+                itemsIndexed(uiState.overallDebts) { index, debt ->
+                    if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     DebtItemRow(
                         debt = debt,
                         fromMember = memberMap[debt.fromMemberId],
@@ -87,6 +118,14 @@ fun OverviewScreen(
                         currentUserId = currentUserId,
                         onSettle = { onSettleDebt(debt) },
                     )
+                }
+            }
+
+            if (uiState.groups.isNotEmpty()) {
+                item { SectionHeader(stringResource(R.string.overview_your_lines)) }
+                itemsIndexed(uiState.groups, key = { _, g -> "group_" + g.group.id }) { index, groupUi ->
+                    if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    GroupItemCard(groupUi = groupUi, onClick = { onGroupClick(groupUi.group.id) })
                 }
             }
 
@@ -101,6 +140,7 @@ fun OverviewScreen(
                         event = item,
                         currentUserId = currentUserId,
                         showDate = true,
+                        modifier = Modifier.padding(bottom = 8.dp),
                         onClick = when (item) {
                             is ActivityEvent.ExpenseAdded -> { { onExpenseClick(item.expense) } }
                             is ActivityEvent.ExpenseEdited -> { { onExpenseClick(item.expense) } }
@@ -117,13 +157,14 @@ fun OverviewScreen(
 @Composable
 internal fun SectionHeader(title: String, action: @Composable () -> Unit = {}) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        // More space above a section than below it.
+        modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 4.dp).heightIn(min = 48.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.semantics { heading() },
         )
         action()

@@ -213,8 +213,8 @@ class AppShellTest {
   @Test
   fun overview_showsOneBalanceCardPerCurrency() {
     setShell()
-    composeTestRule.onNodeWithText("PKR BALANCE").assertExists()
-    composeTestRule.onNodeWithText("USD BALANCE").assertExists()
+    composeTestRule.onNodeWithText("PKR balance").assertExists()
+    composeTestRule.onNodeWithText("USD balance").assertExists()
   }
 
   @Test

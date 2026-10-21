@@ -9,6 +9,8 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -84,7 +86,7 @@ class ExpenseComposerTest {
   @Test
   fun equalGroupExpense_fromFab_reviewsAndLandsOnDetail() {
     setShell()
-    composeTestRule.onNodeWithContentDescription("Add expense").performClick()
+    composeTestRule.onNodeWithText("Add expense").performClick()
     composeTestRule.onNodeWithText("Choose a group or person").performClick() // placeholder doubles as the label
     tap("Trip to Tokyo 🇯🇵")
     type("Description", "Ramen")
@@ -164,6 +166,9 @@ class ExpenseComposerTest {
   fun pkrGroup_fromGroupDetail_usesPkr() {
     setShell()
     composeTestRule.onNode(hasText("Groups & People") and hasClickAction()).performClick()
+    composeTestRule.waitForIdle()
+    // The fourth group can sit below the fold; scroll the list to it first.
+    composeTestRule.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(hasText("Lahore Visit 🇵🇰"))
     tap("Lahore Visit 🇵🇰")
     tap("Add Expense")
     type("Description", "Chai")

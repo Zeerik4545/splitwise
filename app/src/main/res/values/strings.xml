@@ -65,6 +65,9 @@
     <string name="overview_next_actions">Next actions</string>
     <string name="overview_all_settled">You\'re all settled up.</string>
     <string name="overview_recent_activity">Recent activity</string>
+    <string name="overview_your_lines">Your groups</string>
+    <string name="route_you_paid">Paid %1$s</string>
+    <string name="route_paid_you">%1$s paid</string>
     <string name="overview_see_all">See all</string>
     <string name="overview_empty_title">Nothing to split yet</string>
     <string name="overview_empty_body">Create a group or add a friend, then add your first expense.</string>
@@ -118,7 +121,7 @@
     <string name="money_error_ambiguous">Check the separators: use your device\'s decimal mark, and group thousands correctly</string>
 
     <!-- Money: balances (one card per currency, never converted) -->
-    <string name="balance_card_title">%1$s BALANCE</string>
+    <string name="balance_card_title">%1$s balance</string>
     <string name="balance_you_are_owed">you are owed</string>
     <string name="balance_you_owe">you owe</string>
     <string name="balance_settled_up">settled up</string>

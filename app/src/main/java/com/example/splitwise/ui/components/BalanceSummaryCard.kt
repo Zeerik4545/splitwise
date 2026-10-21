@@ -1,120 +1,158 @@
 package com.example.splitwise.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextDirection
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.example.splitwise.theme.AzureBright
-import com.example.splitwise.theme.AzureDeep
-import com.example.splitwise.theme.InkNavy
+import com.example.splitwise.R
+import com.example.splitwise.domain.ledger.RouteStop
+import com.example.splitwise.domain.money.Money
+import com.example.splitwise.theme.Ink
+import com.example.splitwise.theme.InkSoft
 import com.example.splitwise.theme.OwedGreenOnDark
 import com.example.splitwise.theme.OwesOrangeOnDark
-import androidx.compose.ui.res.stringResource
-import com.example.splitwise.R
-import com.example.splitwise.domain.money.Money
+import com.example.splitwise.theme.TabularFigures
 import com.example.splitwise.ui.CurrencySummary
 import com.example.splitwise.ui.format.Formatters
+import com.example.splitwise.ui.sync.LocalPendingIds
 
-/** The user's balance in one currency; Overview shows one card per currency (never a converted total). */
+private val PanelText = Color.White
+private val PanelMuted = Color(0xFFA9B4C0) // 8.8:1 on Ink
+
+/**
+ * The user's balance in one currency as an ink signage panel; Overview shows one per currency (never a
+ * converted total). [stops] is the route that led here, drawn as a line strip: filled station = confirmed,
+ * ring = still waiting to sync. [lineColor] is the leading group's line.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BalanceSummaryCard(
     summary: CurrencySummary,
     modifier: Modifier = Modifier,
+    stops: List<RouteStop> = emptyList(),
+    stopLabel: @Composable (RouteStop) -> String = { it.title.orEmpty() },
+    lineColor: Color = MaterialTheme.colorScheme.primary,
 ) {
-    val heroShape = RoundedCornerShape(28.dp)
-
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = heroShape,
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+    val net = summary.net
+    // Dark theme: lift the panel off the near-ink ground.
+    val panel = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) InkSoft else Ink
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(panel, MaterialTheme.shapes.large)
+            .padding(horizontal = 20.dp, vertical = 18.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(InkNavy, AzureDeep, AzureBright),
-                    ),
-                )
-                .fillMaxWidth()
-                .padding(22.dp),
-        ) {
+        Text(
+            text = stringResource(R.string.balance_card_title, net.currency.code),
+            style = MaterialTheme.typography.labelLarge,
+            color = PanelMuted,
+        )
+        Spacer(Modifier.height(4.dp))
+        FlowRow(itemVerticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = stringResource(R.string.balance_card_title, summary.net.currency.code),
-                style = MaterialTheme.typography.labelMedium,
-                color = Color.White.copy(alpha = 0.74f),
-                letterSpacing = 1.2.sp,
+                text = signed(net),
+                // Ltr: a leading +/- would otherwise land after the number in RTL layouts.
+                style = MaterialTheme.typography.displaySmall.copy(textDirection = TextDirection.Ltr, fontFeatureSettings = TabularFigures),
+                color = PanelText,
             )
+            Text(
+                text = stringResource(
+                    when {
+                        net.isPositive -> R.string.balance_you_are_owed
+                        net.isNegative -> R.string.balance_you_owe
+                        else -> R.string.balance_settled_up
+                    }
+                ),
+                style = MaterialTheme.typography.titleSmall,
+                color = PanelMuted,
+                modifier = Modifier.padding(bottom = 6.dp),
+            )
+        }
 
-            Spacer(modifier = Modifier.height(6.dp))
+        if (stops.size >= 2) { // one stop is just the balance again
+            Spacer(Modifier.height(16.dp))
+            RouteStrip(stops, stopLabel, lineColor, panel)
+        }
 
-            val net = summary.net
+        Spacer(Modifier.height(16.dp))
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            maxItemsInEachRow = if (LocalDensity.current.fontScale >= 1.5f) 1 else 2, // large font: stack, so amounts don't wrap
+        ) {
+            BalanceMetric(stringResource(R.string.balance_metric_owed), summary.youAreOwed, OwedGreenOnDark)
+            BalanceMetric(stringResource(R.string.balance_metric_owe), summary.youOwe, OwesOrangeOnDark)
+        }
+    }
+}
 
-            // FlowRow: at large font sizes the label moves under the amount instead of squeezing it.
-            FlowRow(itemVerticalAlignment = Alignment.Bottom) {
-                Text(
-                    text = if (net.isPositive) "+" + Formatters.money(net) else Formatters.money(net),
-                    // Ltr: a leading +/- would otherwise land after the number in RTL layouts.
-                    style = MaterialTheme.typography.headlineLarge.copy(textDirection = TextDirection.Ltr),
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                )
-                Text(
-                    text = "  " + stringResource(
-                        when {
-                            net.isPositive -> R.string.balance_you_are_owed
-                            net.isNegative -> R.string.balance_you_owe
-                            else -> R.string.balance_settled_up
+/** The last few stops as a metro strip. Scrolls sideways rather than truncating a label. */
+@Composable
+private fun RouteStrip(stops: List<RouteStop>, stopLabel: @Composable (RouteStop) -> String, lineColor: Color, panel: Color) {
+    val pending = LocalPendingIds.current
+    val waiting = stringResource(R.string.m8_waiting_to_sync)
+    // reverseScrolling: opens on the newest stop; older ones scroll in from the start side.
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState(), reverseScrolling = true)) {
+        stops.forEachIndexed { index, stop ->
+            val isPending = stop.id in pending
+            Column(
+                modifier = Modifier
+                    .widthIn(min = 88.dp)
+                    .semantics(mergeDescendants = true) { if (isPending) stateDescription = waiting }
+                    .drawBehind {
+                        val y = 7.dp.toPx()
+                        val dot = 7.dp.toPx()
+                        val rtl = layoutDirection == LayoutDirection.Rtl
+                        fun x(v: Float) = if (rtl) size.width - v else v
+                        // Track: from this station onward; the last station ends at its dot.
+                        if (index < stops.lastIndex) {
+                            drawLine(lineColor, Offset(x(dot), y), Offset(x(size.width), y), strokeWidth = 4.dp.toPx())
                         }
-                    ),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = Color.White.copy(alpha = 0.78f),
-                    modifier = Modifier.padding(bottom = 4.dp),
-                )
-            }
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                maxItemsInEachRow = if (LocalDensity.current.fontScale >= 1.5f) 1 else 2, // large font: stack, so amounts don't wrap
+                        if (isPending) {
+                            drawCircle(panel, radius = dot - 1.dp.toPx(), center = Offset(x(dot), y))
+                            drawCircle(lineColor, radius = dot - 1.5.dp.toPx(), center = Offset(x(dot), y), style = Stroke(3.dp.toPx()))
+                        } else {
+                            drawCircle(PanelText, radius = dot, center = Offset(x(dot), y))
+                            drawCircle(lineColor, radius = dot - 1.5.dp.toPx(), center = Offset(x(dot), y), style = Stroke(3.dp.toPx()))
+                        }
+                    }
+                    .padding(top = 22.dp, end = 20.dp),
             ) {
-                BalanceMetric(
-                    label = stringResource(R.string.balance_metric_owed),
-                    amount = summary.youAreOwed,
-                    amountColor = OwedGreenOnDark,
-                    modifier = Modifier.weight(1f),
-                )
-                BalanceMetric(
-                    label = stringResource(R.string.balance_metric_owe),
-                    amount = summary.youOwe,
-                    amountColor = OwesOrangeOnDark,
-                    modifier = Modifier.weight(1f),
+                Text(stopLabel(stop), style = MaterialTheme.typography.labelMedium, color = PanelMuted, softWrap = false)
+                Text(
+                    text = if (isPending) waiting else signed(stop.delta),
+                    style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Ltr, fontFeatureSettings = TabularFigures),
+                    color = PanelText,
+                    softWrap = false,
                 )
             }
         }
@@ -122,31 +160,18 @@ fun BalanceSummaryCard(
 }
 
 @Composable
-private fun BalanceMetric(
-    label: String,
-    amount: Money,
-    amountColor: Color,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = 0.12f))
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-    ) {
+private fun BalanceMetric(label: String, amount: Money, amountColor: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.size(8.dp).background(amountColor, MaterialTheme.shapes.extraSmall))
         Column {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.72f),
-            )
-            Spacer(modifier = Modifier.height(3.dp))
+            Text(label, style = MaterialTheme.typography.bodySmall, color = PanelMuted)
             Text(
                 text = Formatters.money(amount),
-                style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Ltr),
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Ltr, fontFeatureSettings = TabularFigures),
                 color = amountColor,
             )
         }
     }
 }
+
+private fun signed(money: Money) = if (money.isPositive) "+" + Formatters.money(money) else Formatters.money(money)
