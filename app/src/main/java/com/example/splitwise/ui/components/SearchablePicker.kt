@@ -76,6 +76,8 @@ fun PickerField(
     actionDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Optional decorative mark before the value, e.g. a group's LineBadge. */
+    leading: (@Composable () -> Unit)? = null,
 ) {
     OutlinedCard(onClick = onClick, modifier = modifier.fillMaxWidth()) {
         Row(
@@ -83,9 +85,10 @@ fun PickerField(
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .padding(horizontal = 14.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            leading?.invoke()
             Text(text = value, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
             // No description when it would only repeat the placeholder text.
             Icon(Icons.Default.ArrowDropDown, contentDescription = actionDescription.takeIf { it != value })

@@ -22,6 +22,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import com.example.splitwise.theme.TabularFigures
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -232,15 +234,17 @@ private fun ComposerContent(
             )
         },
         bottomBar = {
-            Surface(tonalElevation = 3.dp, modifier = Modifier.imePadding()) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!draft.reviewing) AllocationFooter(allocation, locale)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Spacer(Modifier.weight(1f))
+            // Flat footer: a hairline, the running allocation, one full-width primary action.
+            Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.imePadding()) {
+                Column {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (!draft.reviewing) AllocationFooter(allocation, locale)
+                        val buttonModifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         if (draft.reviewing) {
                             val unchanged = draft.editing && reviewExpense != null &&
                                 draft.before(locale)?.let { !editDiff(it, reviewExpense).hasChanges } == true
-                            Button(onClick = ::save, enabled = !saving && !unchanged, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Button(onClick = ::save, enabled = !saving && !unchanged, shape = MaterialTheme.shapes.small, modifier = buttonModifier) {
                                 if (saving) {
                                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                                     Spacer(Modifier.width(8.dp))
@@ -250,7 +254,9 @@ private fun ComposerContent(
                                 }
                             }
                         } else {
-                            Button(onClick = ::review, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.ecomp_review)) }
+                            Button(onClick = ::review, shape = MaterialTheme.shapes.small, modifier = buttonModifier) {
+                                Text(stringResource(R.string.ecomp_review))
+                            }
                         }
                     }
                 }
@@ -320,7 +326,11 @@ private fun AllocationFooter(allocation: Allocation, locale: Locale) {
     val percent = { bp: Int -> NumberFormat.getNumberInstance(locale).format(BigDecimal.valueOf(bp.toLong(), 2).stripTrailingZeros()) }
     Column(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
         if (allocation.total != null && allocation.allocated != null) {
-            Text(stringResource(R.string.ecomp_allocated, money(allocation.allocated), money(allocation.total)), style = MaterialTheme.typography.bodyMedium)
+            Text(
+                stringResource(R.string.ecomp_allocated, money(allocation.allocated), money(allocation.total)),
+                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = TabularFigures),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         val remainder = when (val r = allocation.remainder) {
             Remainder.NeedsAmount -> stringResource(R.string.ecomp_needs_amount)
@@ -335,7 +345,7 @@ private fun AllocationFooter(allocation: Allocation, locale: Locale) {
         }
         Text(
             remainder,
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = TabularFigures),
             color = if (allocation.isComplete) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
         )
     }

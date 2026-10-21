@@ -194,13 +194,13 @@ class ExpenseComposerTest {
   }
 
   @Test
-  fun guestPayer_viaPicker() {
+  fun guestPayer_viaChip() {
     setComposer(ExpenseComposer(groupId = "group_tokyo"))
     type("Description", "Snacks")
     type("Amount (USD)", "40")
-    composeTestRule.onNodeWithContentDescription("Choose who paid").performScrollTo().performClick()
+    // Metro redesign: small groups pick the payer from chips (a searchable picker only for big groups).
+    composeTestRule.onNodeWithContentDescription("Paid by Kenji").performScrollTo().performClick()
     composeTestRule.waitForIdle()
-    tap("Kenji")
     clickButton("Review")
     exists("Kenji paid $40.00 for Snacks", substring = true)
     exists("You owe Kenji $10.00")

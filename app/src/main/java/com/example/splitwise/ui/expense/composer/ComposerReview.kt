@@ -3,9 +3,20 @@ package com.example.splitwise.ui.expense.composer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import com.example.splitwise.theme.OwedGreen
+import com.example.splitwise.theme.OwesOrange
+import com.example.splitwise.theme.TabularFigures
+import com.example.splitwise.ui.expense.PanelMuted
+import com.example.splitwise.ui.expense.PanelText
+import com.example.splitwise.ui.expense.ShareStation
+import com.example.splitwise.ui.expense.SignagePanel
+import com.example.splitwise.ui.expense.TotalStation
+import com.example.splitwise.ui.expense.money
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -18,7 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.splitwise.R
 import com.example.splitwise.data.model.Expense
@@ -39,33 +49,56 @@ internal fun ComposerReview(
     modifier: Modifier = Modifier,
 ) {
     val money = { m: Money -> Formatters.money(m, locale) }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val context = people.contextName(draft.form).orEmpty()
-        Text(
-            text = stringResource(
-                if (expense.groupId != null) R.string.ecomp_sentence_group else R.string.ecomp_sentence_direct,
-                people.name(expense.paidById), money(expense.total), expense.title, context,
-                Formatters.shortDate(expense.timestamp, locale),
-            ),
-            style = MaterialTheme.typography.titleMedium,
-        )
+        // The headline: one ink panel with the total, then the plain sentence that explains it.
+        SignagePanel {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ContextBadge(draft.form, people, size = 24)
+                Text(context, style = MaterialTheme.typography.labelLarge, color = PanelMuted)
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(money(expense.total), style = MaterialTheme.typography.displaySmall.money(), color = PanelText)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = stringResource(
+                    if (expense.groupId != null) R.string.ecomp_sentence_group else R.string.ecomp_sentence_direct,
+                    people.name(expense.paidById), money(expense.total), expense.title, context,
+                    Formatters.shortDate(expense.timestamp, locale),
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = PanelMuted,
+            )
+        }
 
+        // The split as a short route: a station per share, the total at the end of the line.
         SectionLabel(stringResource(R.string.ecomp_shares_heading))
-        expense.splits.forEach { split ->
-            ValueRow(people.name(split.memberId), money(split.amount))
+        val line = contextLine(expense.groupId)
+        Column {
+            expense.splits.forEachIndexed { index, split ->
+                ShareStation(line, people.name(split.memberId), money(split.amount), first = index == 0)
+            }
+            TotalStation(line, stringResource(R.string.metro_exp_total), money(expense.total), first = expense.splits.isEmpty())
         }
         if (expense.splits.none { it.memberId == expense.paidById }) {
             Text(stringResource(R.string.ecomp_payer_not_in_split, people.name(expense.paidById)), style = MaterialTheme.typography.bodyMedium)
         }
-        HorizontalDivider()
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        val effect = userEffect(expense, people.currentUserId)
         Text(
-            text = when (val effect = userEffect(expense, people.currentUserId)) {
+            text = when (effect) {
                 is UserEffect.Lent -> stringResource(R.string.ecomp_effect_lent, money(effect.amount))
                 is UserEffect.Owes -> stringResource(R.string.ecomp_effect_owe, people.name(effect.payerId), money(effect.amount))
                 UserEffect.None -> stringResource(R.string.ecomp_effect_none)
             },
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
+            // The colour always rides with the words ("You lent", "You owe").
+            color = when (effect) {
+                is UserEffect.Lent -> OwedGreen
+                is UserEffect.Owes -> OwesOrange
+                UserEffect.None -> MaterialTheme.colorScheme.onSurface
+            },
+            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TabularFigures),
+            modifier = Modifier.padding(vertical = 4.dp),
         )
 
         if (draft.editing) {
@@ -119,7 +152,7 @@ private fun ValueRow(label: String, value: String) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        Text(value, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 8.dp))
+        Text(value, style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = TabularFigures), modifier = Modifier.padding(start = 8.dp))
     }
 }
 

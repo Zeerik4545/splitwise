@@ -56,6 +56,13 @@ import com.example.splitwise.ui.expense.detail.expenseEffect
 import com.example.splitwise.ui.format.Formatters
 import com.example.splitwise.ui.main.ShellDialog
 import com.example.splitwise.ui.sync.PendingLabel
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import com.example.splitwise.theme.TabularFigures
+import com.example.splitwise.theme.lineColorFor
+import com.example.splitwise.ui.components.LineBadge
+import com.example.splitwise.ui.components.icon
 
 /** Explains one expense (shares, effect on balances, history) and offers edit/delete to who may. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -194,14 +201,42 @@ private fun ExpenseDetailContent(
     val byId = remember(people, me) { (people + me).associateBy { it.id } }
     val nameOf: (String) -> String = { id -> byId[id]?.name ?: someone }
     val money: (Money) -> String = { Formatters.money(it) }
+    val line = if (expense.groupId != null) lineColorFor(expense.groupId).fill else MaterialTheme.colorScheme.primary
 
     Column(
         modifier = modifier.verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // Summary
-        Text(expense.title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
-        Text(money(expense.total), style = MaterialTheme.typography.headlineMedium)
+        // The headline: one ink panel with the total and who paid.
+        val context = if (groupName != null) {
+            stringResource(R.string.expense_detail_in_group, groupName)
+        } else {
+            stringResource(
+                R.string.expense_detail_with_people,
+                expense.participantIds.filter { it != me.id }.joinToString(", ", transform = nameOf),
+            )
+        }
+        val payer = if (expense.paidById == me.id) stringResource(R.string.name_you) else nameOf(expense.paidById)
+        SignagePanel {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (expense.groupId != null && groupName != null) LineBadge(expense.groupId, groupName, size = 24)
+                Text(context, style = MaterialTheme.typography.labelLarge, color = PanelMuted)
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(expense.title, style = MaterialTheme.typography.titleLarge, color = PanelText, modifier = Modifier.semantics { heading() })
+            Text(money(expense.total), style = MaterialTheme.typography.displaySmall.money(), color = PanelText)
+            Spacer(Modifier.height(4.dp))
+            Text(stringResource(R.string.expense_detail_paid_by, payer), style = MaterialTheme.typography.titleSmall, color = PanelText)
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(expense.category.icon, contentDescription = null, tint = PanelMuted, modifier = Modifier.size(16.dp))
+                Text(
+                    "${Formatters.shortDate(expense.timestamp)} · ${expense.category.displayName}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PanelMuted,
+                )
+            }
+        }
         // ---- M8 ----
         PendingLabel(expense.id)
         if (offlineEditNotice) {
@@ -211,21 +246,6 @@ private fun ExpenseDetailContent(
                 color = MaterialTheme.colorScheme.error,
             )
         }
-        val context = if (groupName != null) {
-            stringResource(R.string.expense_detail_in_group, groupName)
-        } else {
-            stringResource(
-                R.string.expense_detail_with_people,
-                expense.participantIds.filter { it != me.id }.joinToString(", ", transform = nameOf),
-            )
-        }
-        Text(context, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-        Text(
-            "${Formatters.shortDate(expense.timestamp)} · ${expense.category.displayName}",
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        val payer = if (expense.paidById == me.id) stringResource(R.string.name_you) else nameOf(expense.paidById)
-        Text(stringResource(R.string.expense_detail_paid_by, payer), style = MaterialTheme.typography.bodyLarge)
         if (expense.notes.isNotBlank()) {
             SectionHeading(stringResource(R.string.expense_detail_notes))
             Text(expense.notes, style = MaterialTheme.typography.bodyMedium)
@@ -233,41 +253,33 @@ private fun ExpenseDetailContent(
 
         // How this affects you
         SectionHeading(stringResource(R.string.expense_detail_effect_heading))
-        Text(effectText(expenseEffect(expense, me.id), nameOf), style = MaterialTheme.typography.bodyLarge)
-
-        // Shares
-        SectionHeading(stringResource(R.string.expense_detail_shares_heading))
-        expense.participantIds.forEach { id ->
-            val member = byId[id]
-            val share = expense.splits.filter { it.memberId == id }.fold(Money.zero(expense.total.currency)) { s, x -> s + x.amount }
-            ShareRow(
-                name = if (id == me.id) stringResource(R.string.expense_detail_you_suffix, nameOf(id)) else nameOf(id),
-                isGuest = member?.isGuest == true,
-                paid = if (id == expense.paidById) money(expense.total) else null,
-                share = money(share),
-            )
-        }
-
-        // Footer
-        HorizontalDivider()
         Text(
-            stringResource(R.string.expense_detail_added_by, nameOf(expense.createdBy)),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            effectText(expenseEffect(expense, me.id), nameOf),
+            style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = TabularFigures),
         )
-        if (expense.version > 1 && expense.updatedBy.isNotBlank()) {
-            val editor = nameOf(expense.updatedBy)
-            Text(
-                expense.updatedAt?.let { stringResource(R.string.expense_detail_edited_by_on, editor, Formatters.dateTime(it)) }
-                    ?: stringResource(R.string.expense_detail_edited_by, editor),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+
+        // How this splits: a station per share on the group's line, the total at the end.
+        SectionHeading(stringResource(R.string.metro_exp_how_it_splits))
+        val guest = stringResource(R.string.expense_detail_guest)
+        Column {
+            expense.participantIds.forEachIndexed { index, id ->
+                val share = expense.splits.filter { it.memberId == id }.fold(Money.zero(expense.total.currency)) { s, x -> s + x.amount }
+                ShareStation(
+                    line = line,
+                    name = if (id == me.id) stringResource(R.string.expense_detail_you_suffix, nameOf(id)) else nameOf(id),
+                    amount = money(share),
+                    first = index == 0,
+                    badge = guest.takeIf { byId[id]?.isGuest == true },
+                ) {
+                    if (id == expense.paidById) StationCaption(stringResource(R.string.expense_detail_paid_amount, money(expense.total)))
+                }
+            }
+            TotalStation(line, stringResource(R.string.metro_exp_total), money(expense.total), first = expense.participantIds.isEmpty())
         }
 
-        // History
+        // History: added → edits → deletes and restores.
         SectionHeading(stringResource(R.string.expense_history_heading))
-        ExpenseHistory(current = expense, revisions = revisions, nameOf = nameOf, onRetry = onRetryHistory)
+        ExpenseHistory(current = expense, revisions = revisions, nameOf = nameOf, onRetry = onRetryHistory, line = line)
     }
 }
 
@@ -284,43 +296,12 @@ private fun effectText(effect: ExpenseEffect, nameOf: (String) -> String): Strin
     ExpenseEffect.NotInvolved -> stringResource(R.string.expense_detail_effect_not_involved)
 }
 
+/** Section header in Overview's SectionHeader style: titleMedium, a heading, more space above than below. */
 @Composable
 internal fun SectionHeading(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.padding(top = 8.dp).semantics { heading() },
+        modifier = Modifier.padding(top = 16.dp).semantics { heading() },
     )
-}
-
-@Composable
-private fun ShareRow(name: String, isGuest: Boolean, paid: String?, share: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics(mergeDescendants = true) {},
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f, fill = false))
-                if (isGuest) {
-                    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.small) {
-                        Text(
-                            stringResource(R.string.expense_detail_guest),
-                            style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
-                    }
-                }
-            }
-            if (paid != null) {
-                Text(
-                    stringResource(R.string.expense_detail_paid_amount, paid),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        Text(share, style = MaterialTheme.typography.bodyLarge)
-    }
 }

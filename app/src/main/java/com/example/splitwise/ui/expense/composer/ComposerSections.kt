@@ -1,6 +1,7 @@
 package com.example.splitwise.ui.expense.composer
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -8,13 +9,20 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
@@ -23,6 +31,8 @@ import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,26 +41,36 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.splitwise.R
 import com.example.splitwise.data.model.ExpenseCategory
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.model.SplitMethodKind
 import com.example.splitwise.domain.ledger.LedgerValidation
+import com.example.splitwise.domain.money.Money
+import com.example.splitwise.theme.lineColorFor
 import com.example.splitwise.ui.GroupUiModel
+import com.example.splitwise.ui.components.AvatarBadge
 import com.example.splitwise.ui.components.CurrencyPicker
+import com.example.splitwise.ui.components.LineBadge
 import com.example.splitwise.ui.components.PickerField
 import com.example.splitwise.ui.components.PickerOption
 import com.example.splitwise.ui.components.SearchablePickerDialog
+import com.example.splitwise.ui.components.icon
 import com.example.splitwise.ui.components.messageRes
+import com.example.splitwise.ui.expense.money
 import com.example.splitwise.ui.format.Formatters
 import java.util.Calendar
 import java.util.Locale
@@ -71,6 +91,8 @@ internal class ComposerPeople(
 
     fun group(id: String?): GroupUiModel? = groups.find { it.group.id == id }
 
+    fun member(id: String): Member? = known[id]
+
     fun contextName(form: ExpenseForm): String? =
         form.groupId?.let { group(it)?.group?.name ?: formerLabel } ?: form.personId?.let(::name)
 
@@ -90,7 +112,10 @@ private enum class Pick { CONTEXT, PAYER }
 private const val GROUP_PREFIX = "g:"
 private const val PERSON_PREFIX = "p:"
 
-/** The scrolling form: context, description, amount, payer, participants + split, date, category, notes. */
+/** More people than this and Paid by becomes a searchable picker instead of chips. */
+private const val MAX_PAYER_CHIPS = 6
+
+/** The scrolling form: context, amount (the hero), description, payer, split, date, category, notes. */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 internal fun ComposerFormSections(
@@ -108,12 +133,15 @@ internal fun ComposerFormSections(
     var pickingDate by rememberSaveable { mutableStateOf(false) }
     val guestBadge = stringResource(R.string.badge_guest)
 
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Context
-        SectionLabel(stringResource(R.string.ecomp_context))
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Context, marked with its line badge (or the person's avatar).
+        SectionLabel(stringResource(R.string.ecomp_context), top = 0.dp)
         val contextName = people.contextName(form)
         if (draft.editing) {
-            Text(contextName.orEmpty(), style = MaterialTheme.typography.bodyLarge)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ContextBadge(form, people)
+                Text(contextName.orEmpty(), style = MaterialTheme.typography.titleMedium)
+            }
             Hint(stringResource(R.string.ecomp_context_fixed))
         } else {
             val contextError = if (errors.context) stringResource(R.string.ecomp_context_error) else null
@@ -122,8 +150,44 @@ internal fun ComposerFormSections(
                 actionDescription = stringResource(R.string.ecomp_context_choose),
                 onClick = { picking = Pick.CONTEXT },
                 modifier = Modifier.semantics { contextError?.let { error(it) } },
+                leading = if (form.hasContext) { { ContextBadge(form, people) } } else null,
             )
             FieldError(contextError)
+        }
+
+        // Amount: the hero, large tabular figures in the context's currency.
+        val amountError = errors.amount?.let { stringResource(it.messageRes()) }
+        TextField(
+            value = form.amountText,
+            onValueChange = { onChange(form.copy(amountText = it)) },
+            label = { Text(stringResource(R.string.ecomp_amount, form.currency)) },
+            prefix = {
+                Text(
+                    form.currency,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(end = 8.dp),
+                )
+            },
+            textStyle = MaterialTheme.typography.displaySmall.money(),
+            isError = amountError != null,
+            supportingText = amountError?.let { { SupportingText(it, null) } },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            singleLine = true,
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = Color.Transparent,
+                unfocusedContainerColor = Color.Transparent,
+                errorContainerColor = Color.Transparent,
+                disabledContainerColor = Color.Transparent,
+            ),
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).semantics { amountError?.let { error(it) } },
+        )
+        if (form.groupId == null && form.personId != null) {
+            if (draft.editing) {
+                Hint(stringResource(R.string.ecomp_currency_fixed))
+            } else {
+                CurrencyPicker(selected = form.currencyCode, onSelect = { onChange(form.copy(currency = it.code)) })
+            }
         }
 
         // Description
@@ -140,36 +204,42 @@ internal fun ComposerFormSections(
             modifier = Modifier.fillMaxWidth().semantics { titleError?.let { error(it) } },
         )
 
-        // Amount
-        val amountError = errors.amount?.let { stringResource(it.messageRes()) }
-        OutlinedTextField(
-            value = form.amountText,
-            onValueChange = { onChange(form.copy(amountText = it)) },
-            label = { Text(stringResource(R.string.ecomp_amount, form.currency)) },
-            isError = amountError != null,
-            supportingText = amountError?.let { { SupportingText(it, null) } },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().semantics { amountError?.let { error(it) } },
-        )
-        if (form.groupId == null && form.personId != null) {
-            if (draft.editing) {
-                Hint(stringResource(R.string.ecomp_currency_fixed))
-            } else {
-                CurrencyPicker(selected = form.currencyCode, onSelect = { onChange(form.copy(currency = it.code)) })
-            }
-        }
-
-        // Paid by
+        // Paid by: one chip per person; a searchable picker for big groups.
         if (form.hasContext) {
             SectionLabel(stringResource(R.string.ecomp_paid_by))
             val payerError = if (errors.payer) stringResource(R.string.ecomp_paid_by_choose) else null
-            PickerField(
-                value = form.payerId.takeIf { it.isNotBlank() }?.let(people::name) ?: stringResource(R.string.ecomp_paid_by_choose),
-                actionDescription = stringResource(R.string.ecomp_paid_by_choose),
-                onClick = { picking = Pick.PAYER },
-                modifier = Modifier.semantics { payerError?.let { error(it) } },
-            )
+            val candidates = people.candidates(form)
+            if (candidates.size <= MAX_PAYER_CHIPS) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.semantics { payerError?.let { error(it) } },
+                ) {
+                    candidates.forEach { id ->
+                        val name = people.name(id)
+                        val selected = form.payerId == id
+                        val label = stringResource(R.string.metro_exp_paid_by_option, name)
+                        FilterChip(
+                            selected = selected,
+                            onClick = { onChange(form.copy(payerId = id)) },
+                            label = { Text(name) },
+                            leadingIcon = if (selected) {
+                                { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+                            } else {
+                                null
+                            },
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = label },
+                        )
+                    }
+                }
+            } else {
+                PickerField(
+                    value = form.payerId.takeIf { it.isNotBlank() }?.let(people::name) ?: stringResource(R.string.ecomp_paid_by_choose),
+                    actionDescription = stringResource(R.string.ecomp_paid_by_choose),
+                    onClick = { picking = Pick.PAYER },
+                    modifier = Modifier.semantics { payerError?.let { error(it) } },
+                )
+            }
             FieldError(payerError)
 
             SplitSection(form, people, allocation, errors.split, locale, onChange, onMethod)
@@ -181,6 +251,7 @@ internal fun ComposerFormSections(
             value = Formatters.shortDate(form.dateMillis, locale),
             actionDescription = stringResource(R.string.ecomp_date_choose),
             onClick = { pickingDate = true },
+            leading = { Icon(Icons.Outlined.Event, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
         )
 
         // Category
@@ -191,6 +262,8 @@ internal fun ComposerFormSections(
                     selected = form.category == category,
                     onClick = { onChange(form.copy(category = category)) },
                     label = { Text(category.displayName) },
+                    leadingIcon = { Icon(category.icon, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
+                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.heightIn(min = 48.dp),
                 )
             }
@@ -203,7 +276,7 @@ internal fun ComposerFormSections(
             label = { Text(stringResource(R.string.ecomp_notes)) },
             supportingText = { Text(stringResource(R.string.ecomp_char_count, form.notes.length, LedgerValidation.MAX_NOTES_LENGTH)) },
             minLines = 2,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         )
     }
 
@@ -251,7 +324,23 @@ internal fun ComposerFormSections(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** The expense's context mark: the group's line badge, or the other person's avatar. Decorative. */
+@Composable
+internal fun ContextBadge(form: ExpenseForm, people: ComposerPeople, size: Int = 32) {
+    val group = people.group(form.groupId)
+    when {
+        group != null -> LineBadge(group.group.id, group.group.name, size = size)
+        form.personId != null -> people.member(form.personId)?.let {
+            Box(Modifier.clearAndSetSemantics {}) { AvatarBadge(it.initials, it.avatarColorHex, size = size.dp) }
+        }
+    }
+}
+
+/** The context's line colour for routes; direct expenses ride the primary line. */
+@Composable
+internal fun contextLine(groupId: String?): Color =
+    if (groupId != null) lineColorFor(groupId).fill else MaterialTheme.colorScheme.primary
+
 @Composable
 private fun SplitSection(
     form: ExpenseForm,
@@ -275,37 +364,59 @@ private fun SplitSection(
                 selected = form.method == kind,
                 onClick = { onMethod(kind) },
                 shape = SegmentedButtonDefaults.itemShape(index, methods.size),
+                // No check mark: the filled segment already says which, and four labels need the width.
+                icon = {},
                 modifier = Modifier.heightIn(min = 48.dp),
             ) { Text(stringResource(label)) }
         }
     }
 
     SectionLabel(stringResource(R.string.ecomp_split_between))
-    people.candidates(form).forEach { id ->
-        val included = id in form.participantIds
-        val name = people.name(id)
-        Column {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .toggleable(value = included, role = Role.Checkbox) { onChange(form.withParticipant(id, it)) },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Checkbox(checked = included, onCheckedChange = null)
-                Text(
-                    text = if (people.isGuest(id)) stringResource(R.string.member_name_guest, name) else name,
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.weight(1f).padding(start = 12.dp),
-                )
-                allocation.shares[id]?.takeIf { included }?.let { Text(Formatters.money(it, locale)) }
-            }
-            if (included && form.method != SplitMethodKind.EQUAL) {
-                SplitInput(form, id, people, allocation, onChange)
+    Column {
+        people.candidates(form).forEachIndexed { index, id ->
+            if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            val included = id in form.participantIds
+            val name = people.name(id)
+            Column(Modifier.padding(vertical = 4.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .toggleable(value = included, role = Role.Checkbox) { onChange(form.withParticipant(id, it)) },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = included, onCheckedChange = null)
+                    Text(
+                        text = if (people.isGuest(id)) stringResource(R.string.member_name_guest, name) else name,
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f).padding(start = 12.dp),
+                    )
+                    allocation.shares[id]?.takeIf { included }?.let {
+                        Text(Formatters.money(it, locale), style = MaterialTheme.typography.titleSmall.money())
+                    }
+                }
+                if (included && form.method != SplitMethodKind.EQUAL) {
+                    SplitInput(form, id, people, allocation, onChange)
+                }
             }
         }
     }
+    equalLeftover(form, allocation)?.let { (unit, ids) ->
+        Hint(stringResource(R.string.metro_exp_rounding, Formatters.money(unit, locale), ids.joinToString(", ", transform = people::name)))
+    }
     FieldError(if (showSplitError) stringResource(R.string.ecomp_split_error) else null)
+}
+
+/**
+ * An equal split that doesn't divide evenly: one minor unit, and who gets it on top of the even
+ * share (the split engine hands leftovers out one each). Null when every share is the same.
+ */
+internal fun equalLeftover(form: ExpenseForm, allocation: Allocation): Pair<Money, List<String>>? {
+    if (form.method != SplitMethodKind.EQUAL || allocation.shares.size < 2) return null
+    val floor = allocation.shares.values.minOf { it.minorUnits }
+    val extra = allocation.shares.filterValues { it.minorUnits > floor }.keys.sorted()
+    if (extra.isEmpty()) return null
+    return Money(1, allocation.shares.values.first().currency) to extra
 }
 
 @Composable
@@ -336,9 +447,10 @@ private fun SplitInput(form: ExpenseForm, id: String, people: ComposerPeople, al
         supportingText = inputError?.let { { SupportingText(it, null) } },
         keyboardOptions = KeyboardOptions(keyboardType = keyboard),
         singleLine = true,
+        textStyle = MaterialTheme.typography.bodyLarge.money(),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 36.dp)
+            .padding(start = 36.dp, bottom = 4.dp)
             .semantics { inputError?.let { error(it) } },
     )
 }
@@ -386,9 +498,10 @@ internal fun utcDateAsLocal(utcMillis: Long, keepTimeOf: Long): Long {
     return minOf(result, System.currentTimeMillis())
 }
 
+/** Section header in Overview's SectionHeader style: titleMedium, a heading, more space above than below. */
 @Composable
-internal fun SectionLabel(text: String) {
-    Text(text, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
+internal fun SectionLabel(text: String, top: Dp = 8.dp) {
+    Text(text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = top).semantics { heading() })
 }
 
 @Composable
