@@ -16,7 +16,7 @@ You are making the assets for the sign-in redesign. Read `docs/design/LOGIN_PLAN
   - muted `#A9B4C0`, light grey `#E9EDF1` and white `#FFFFFF`;
   - orange `#C8480F`, cobalt `#1F5FBF`, magenta `#C2185B` and green `#00843D`.
 
-## Task 1: approval mocks (not shipped)
+## Task 1: approval mocks (dropped 2026-10-21: the built screen is the reference; do not regenerate)
 
 These show the team lead the direction before it's built. Save them as `mock/sign_in_glass_light.png` and `mock/sign_in_glass_dark.png`. Use the tallest portrait ratio available (ideally 9:19.5) at the highest resolution.
 

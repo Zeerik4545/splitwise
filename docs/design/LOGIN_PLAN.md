@@ -1,6 +1,6 @@
 # Sign-in redesign: premium, branded, with Liquid Glass
 
-Status: phase 1 built (2026-10-21). §2 answered: glass card yes; mark A2; tagline "Who owes whom, and exactly why." Skyline: variant C, wired 2026-10-21. Still waiting on: the official Google "G". Not yet done: §8 reduced-motion check on a device, §9 startup benchmark, screenshots of RTL / 200% font / 320dp.
+Status: phase 1 built (2026-10-21). The built screen is the design reference; the Gemini mocks were dropped. §2 answered: glass card yes; mark A2; tagline "Who owes whom, and exactly why." Skyline: variant C, wired 2026-10-21. Still waiting on: the official Google "G". Not yet done: §8 reduced-motion check on a device, §9 startup benchmark, screenshots of RTL / 200% font / 320dp.
 Who does what: Gemini in Antigravity makes the assets from [LOGIN_ASSET_PROMPTS.md](LOGIN_ASSET_PROMPTS.md). Claude builds the screens, wires the assets in and checks the result.
 
 ## 1. Where it is now
@@ -83,7 +83,6 @@ Tokens: card `shapes.extraLarge` (24dp), 16dp side margins, blur radius 28dp, no
 
 | Asset | Made by | Ships as | When |
 |---|---|---|---|
-| Approval mocks, light and dark (`mock/sign_in_glass_*.png`) | Gemini, image | Not shipped; for the team lead | Before the build |
 | Brand mark concepts (`brand_mark/*.svg` and `index.html`) | Gemini, SVG written as code | `res/drawable/brand_mark.xml` (the chosen one) | Phase 1 |
 | Skyline (`auth_skyline_{a,b,c}.png`) | Gemini, image | `res/drawable-nodpi/auth_skyline.webp` (alpha mask) | Phase 1 |
 | Google "G" | Download from developers.google.com/identity/branding-guidelines | `res/drawable/ic_google_g.xml` | Phase 1 |
