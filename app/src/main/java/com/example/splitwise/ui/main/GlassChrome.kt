@@ -1,0 +1,129 @@
+package com.example.splitwise.ui.main
+
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+
+/** Pill height plus its bottom margin: what a screen must leave clear when content doesn't scroll under it. */
+internal val GlassBarReserve: Dp = 64.dp + 12.dp + 16.dp
+
+/**
+ * Frosted glass for floating chrome only (never content). Blurs what scrolls beneath on Android 12+;
+ * older devices get the solid [fallback]. The tint stays opaque enough that icons keep >= 3:1 and
+ * text >= 4.5:1 whatever passes underneath.
+ */
+@Composable
+internal fun glassStyle(): HazeStyle {
+    val scheme = MaterialTheme.colorScheme
+    val dark = scheme.surface.luminance() < 0.5f
+    val base = if (dark) scheme.surfaceContainerHigh else scheme.surface
+    return HazeStyle(
+        backgroundColor = scheme.surface,
+        tint = HazeTint(base.copy(alpha = if (dark) 0.78f else 0.80f)),
+        blurRadius = 24.dp,
+        noiseFactor = 0.05f,
+        fallbackTint = HazeTint(base),
+    )
+}
+
+/** The glass edge: a thin light rim, brighter on top, like light catching a lens. */
+@Composable
+private fun glassRim(): Brush {
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    return Brush.verticalGradient(
+        listOf(Color.White.copy(alpha = if (dark) 0.22f else 0.70f), Color.White.copy(alpha = if (dark) 0.04f else 0.15f)),
+    )
+}
+
+/**
+ * Floating icon-only tab bar on frosted glass. The selected tab sits in an orange capsule that slides
+ * between tabs. Each tab keeps its name in semantics (TalkBack, tests) and is a 48dp+ target.
+ */
+@Composable
+internal fun GlassTabBar(
+    hazeState: HazeState,
+    selected: TopLevelTab,
+    onSelect: (TopLevelTab) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tabs = TopLevelTab.entries
+    Box(
+        modifier = modifier
+            .padding(horizontal = 24.dp)
+            .fillMaxWidth()
+            .height(64.dp)
+            .shadow(16.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f))
+            .clip(CircleShape)
+            .hazeEffect(state = hazeState, style = glassStyle())
+            .border(1.dp, glassRim(), CircleShape),
+    ) {
+        BoxWithConstraints(Modifier.fillMaxWidth().fillMaxHeight().padding(6.dp)) {
+            val slot = maxWidth / tabs.size
+            val indicatorX by animateDpAsState(slot * tabs.indexOf(selected), label = "tabIndicator")
+            Box(
+                Modifier
+                    .offset(x = indicatorX)
+                    .width(slot)
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+            )
+            Row(Modifier.fillMaxWidth().fillMaxHeight().selectableGroup()) {
+                tabs.forEach { tab ->
+                    val isSelected = tab == selected
+                    val label = stringResource(tab.label)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .selectable(selected = isSelected, role = Role.Tab, onClick = { onSelect(tab) })
+                            // Icon-only: the name stays in semantics, so TalkBack (and tests) still read "Activity" etc.
+                            .semantics { text = AnnotatedString(label) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            tab.icon,
+                            contentDescription = null,
+                            tint = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

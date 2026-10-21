@@ -39,8 +39,8 @@ import com.example.splitwise.ui.components.DebtItemRow
 private const val RECENT_ACTIVITY_LIMIT = 5
 private const val ROUTE_STOPS = 4
 
-/** Bottom list padding so the last row can scroll clear of the Add expense FAB. */
-internal val FabClearance = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp)
+/** Bottom list padding so the last row can scroll clear of the Add expense FAB and the glass tab bar above which it floats. */
+internal val FabClearance = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 56.dp + 16.dp + GlassBarReserve + 16.dp)
 
 @Composable
 fun OverviewScreen(

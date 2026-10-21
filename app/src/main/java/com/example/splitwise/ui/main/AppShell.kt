@@ -19,9 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -35,6 +32,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.HazeState
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.unit.dp
@@ -113,43 +113,15 @@ fun AppShell(viewModel: SplitwiseViewModel, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     val showMessage: (String) -> Unit = { message -> scope.launch { snackbarHostState.showSnackbar(message) } }
 
+    // Frosted chrome: content is the haze source; the tab pill and FAB float over it.
+    val hazeState = remember { HazeState() }
+    // Overview and Groups lists pad themselves (FabClearance) and scroll under the glass; every other
+    // screen keeps the pill's space reserved so nothing actionable can hide behind it.
+    val scrollsUnderGlass = showFab
     Scaffold(
         modifier = modifier,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        bottomBar = {
-            if (!inComposer) {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                    TopLevelTab.entries.forEach { tab ->
-                        val tabLabel = stringResource(tab.label)
-                        NavigationBarItem(
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                            ),
-                            selected = nav.selectedTab == tab,
-                            onClick = { nav.selectTab(tab) },
-                            // Icon-only bar: the name stays in semantics, so TalkBack (and tests) still read "Activity" etc.
-                            icon = { Icon(tab.icon, contentDescription = null) },
-                            modifier = Modifier.semantics { text = AnnotatedString(tabLabel) },
-                        )
-                    }
-                }
-            }
-        },
-        floatingActionButton = {
-            if (showFab && currentUser != null) {
-                // Content overload: the label merges into the button's semantics (the text/icon overload doesn't).
-                ExtendedFloatingActionButton(
-                    onClick = { nav.push(ExpenseComposer()) },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null)
-                    Spacer(Modifier.width(12.dp))
-                    Text(stringResource(R.string.shell_add_expense))
-                }
-            }
+        snackbarHost = {
+            SnackbarHost(snackbarHostState, Modifier.padding(bottom = if (inComposer) 0.dp else GlassBarReserve))
         },
     ) { innerPadding ->
         val contentModifier = Modifier
@@ -163,7 +135,13 @@ fun AppShell(viewModel: SplitwiseViewModel, modifier: Modifier = Modifier) {
             // ---- M8: "Couldn't sync" above every screen but composers; "Waiting to sync" ids for any row ----
             val pendingIds by viewModel.pendingIds.collectAsStateWithLifecycle()
             val rejectedWrites by viewModel.rejectedWrites.collectAsStateWithLifecycle()
-            Column(contentModifier) {
+            Box(contentModifier) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(bottom = if (inComposer || scrollsUnderGlass) 0.dp else GlassBarReserve)
+                    .hazeSource(hazeState),
+            ) {
                 if (!inComposer) {
                     RejectedWritesBanner(
                         writes = rejectedWrites,
@@ -183,6 +161,29 @@ fun AppShell(viewModel: SplitwiseViewModel, modifier: Modifier = Modifier) {
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                     )
                 }
+            }
+            if (!inComposer) {
+                Column(
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
+                    horizontalAlignment = Alignment.End,
+                ) {
+                    if (showFab) {
+                        // Content overload: the label merges into the button's semantics (the text/icon overload doesn't).
+                        // Solid, not glass: white on translucent orange would drop below 4.5:1.
+                        ExtendedFloatingActionButton(
+                            onClick = { nav.push(ExpenseComposer()) },
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.padding(end = 24.dp, bottom = 16.dp),
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null)
+                            Spacer(Modifier.width(12.dp))
+                            Text(stringResource(R.string.shell_add_expense))
+                        }
+                    }
+                    GlassTabBar(hazeState = hazeState, selected = nav.selectedTab, onSelect = { nav.selectTab(it) })
+                }
+            }
             }
         }
     }

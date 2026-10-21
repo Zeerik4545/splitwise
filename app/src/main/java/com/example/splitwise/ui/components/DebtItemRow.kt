@@ -100,7 +100,11 @@ fun DebtItemRow(
                 modifier = Modifier.padding(end = 8.dp)
             ) {
                 Text(
-                    text = "$fromName owes $toName",
+                    text = when {
+                        isFromMe -> "You owe $toName"
+                        isToMe -> "$fromName owes you"
+                        else -> "$fromName owes $toName"
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurface
