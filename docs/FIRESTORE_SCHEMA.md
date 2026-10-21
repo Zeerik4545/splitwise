@@ -51,7 +51,7 @@ Status: target for M3. The app, security rules and tests must all agree with thi
 | paidById | string | 1–128 chars |
 | splits | list<map> | 1–100 items of `{ memberId: string, amountMinor: int ≥ 0 }`. They sum exactly to `totalMinor` (enforced by the domain layer; rules can't sum lists) |
 | participantIds | list<string> | payer + every split member (deduplicated), ≤ 101 |
-| category | string | `FOOD_AND_DRINKS`, `GROCERIES`, `TRANSPORT`, `ENTERTAINMENT`, `RENT_AND_UTILITIES`, `SHOPPING` or `OTHER` |
+| category | string | a preset code (`FOOD_AND_DRINKS`, `GROCERIES`, `TRANSPORT`, `ENTERTAINMENT`, `RENT_AND_UTILITIES`, `SHOPPING`, `OTHER`) or a custom name, 1–30 chars |
 | timestamp | number | user-selected date (epoch millis) |
 | notes | string | ≤ 1000 chars |
 | createdBy | string | == auth UID on create; immutable; must be in `participantIds` |

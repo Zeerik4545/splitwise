@@ -173,6 +173,15 @@ class DtoMappersTest {
     }
 
     @Test
+    fun expenseCustomCategoryRoundTrips_blankBecomesOther() {
+        val chai = expense.copy(category = ExpenseCategory.of("Office chai")!!)
+        assertEquals("Office chai", ExpenseDto.toMap(chai)["category"])
+        assertEquals(chai, ExpenseDto.fromMap("e1", ExpenseDto.toMap(chai)))
+        assertEquals("FOOD_AND_DRINKS", ExpenseDto.toMap(expense)["category"])
+        assertEquals(ExpenseCategory.OTHER, ExpenseDto.fromMap("e1", ExpenseDto.toMap(expense) + ("category" to " "))?.category)
+    }
+
+    @Test
     fun expenseWritesParticipantsAndBlankGroupForDirect() {
         val direct = expense.copy(groupId = null, paidById = "u3", createdBy = "u3")
         val map = ExpenseDto.toMap(direct)

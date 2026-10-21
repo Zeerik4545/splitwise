@@ -257,7 +257,7 @@ internal fun ComposerFormSections(
         // Category
         SectionLabel(stringResource(R.string.ecomp_category))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ExpenseCategory.entries.forEach { category ->
+            ExpenseCategory.presets.forEach { category ->
                 FilterChip(
                     selected = form.category == category,
                     onClick = { onChange(form.copy(category = category)) },

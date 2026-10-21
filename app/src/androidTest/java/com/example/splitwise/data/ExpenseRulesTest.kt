@@ -52,7 +52,9 @@ class ExpenseRulesTest {
             "empty title" to { valid(it) + ("title" to "") },
             "title 101 chars" to { valid(it) + ("title" to "x".repeat(101)) },
             "notes 1001 chars" to { valid(it) + ("notes" to "x".repeat(1001)) },
-            "unknown category" to { valid(it) + ("category" to "BOGUS") },
+            "empty category" to { valid(it) + ("category" to "") },
+            "category 31 chars" to { valid(it) + ("category" to "x".repeat(31)) },
+            "category not a string" to { valid(it) + ("category" to 1) },
             "empty splits" to { valid(it) + ("splits" to emptyList<Any>()) },
             "split amountMinor float" to {
                 valid(it) + ("splits" to listOf(split(me.uid, 2500.5), split(friend, 2499L)))
