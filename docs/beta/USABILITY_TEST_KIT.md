@@ -84,7 +84,7 @@ Time limit per task: 4 minutes. Hint policy: first, say "What would you do if I 
 - **Prompt.** "Last night you and three friends from your book club had dinner. You paid the whole bill, $83.47, and want it split evenly among the four of you. Record it so the app knows."
 - **Success criteria.** A saved expense for $83.47 in Book Club, paid by the participant, split equally among all four people (shares $20.87, $20.87, $20.87, $20.86; the one-cent leftover is explained), visible in the group's list and on Overview. The participant can say what each person now owes.
 - **Critical errors.** Saving in the wrong group or a different amount; leaving one of the four out; saving twice (a duplicate); believing it saved when it did not (for example while a warning or error was shown); choosing someone else as the payer.
-- **Facilitator notes.** Note whether they find the add action unaided, whether they notice the review step and the one-cent note, how they pick the group and the people. Don't mention "Book Club" unless they ask which group (answer: "the one with your book club friends"). Note any time spent on the decimal keypad.
+- **Facilitator notes.** Note whether they find the add action unaided, whether they notice the one-cent note, how they pick the group and the people. Don't mention "Book Club" unless they ask which group (answer: "the one with your book club friends"). Note any time spent on the decimal keypad.
 - **Confidence (1-5):** ____
 
 ### Task 2: One person didn't drink

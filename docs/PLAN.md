@@ -180,12 +180,12 @@ Status (2026-10-20, on `main`): **done.**
 ### M5: Expenses
 
 Status (2026-10-21, on `main`): **done.**
-- Full-screen composer (equal / exact / percent / shares with live remainder, date, notes, review). Edit with reason, before → after, and conflict handling.
+- Full-screen composer (equal / exact / percent / shares with live remainder, date, notes; saves straight from the form, description optional). Edit with reason, before → after, and conflict handling.
 - Expense detail (shares, "how this affects you", revision history). Soft delete with a 30-second undo that restores the same expense.
 - Versioned edits with revisions enforced by the rules; no hard deletes.
 - Tests: 175 unit tests and 123 device tests pass. Rules deployed to production 2026-10-21.
 
-- Full-screen composer: context, description + amount, payer, participants + split method, date, category, notes, then review.
+- Full-screen composer: context, description + amount, payer, participants + split method, date, category, notes. No review step: "Add expense" saves (a blank description saves the category name).
 - Expense detail: a "how this affects balances" section, participant shares, and a revision timeline.
 - Edit with a before/after preview and a reason; stale edits are rejected as conflicts.
 - Soft delete from the detail overflow menu (not a row icon), with a 30-second undo that restores the same logical event.
@@ -193,12 +193,12 @@ Status (2026-10-21, on `main`): **done.**
 ### M6: Settlements
 
 Status (2026-10-21, on `main`): **done.** Integrated with M7 (payments open SettlementDetail; Reversed / Reversal labels) and M8 (payments and reversals queue offline).
-- Full-screen Record payment composer (replaces SettleUpDialog): starts from a debt, defaults to it, blocks overpayment with the maximum shown, date + note, review sentence with what remains, save-time re-check, draft survives process death.
+- Full-screen Record payment composer (replaces SettleUpDialog): starts from a debt, defaults to it, blocks overpayment with the maximum shown, date + note, saves straight from the form, draft survives process death.
 - Settlement detail with status/links; Reverse payment (payer or recipient, reason required) creates `reversal__{id}`; rows label "Reversed" / "Reversal". Overview direct debts are now pairwise (match what a payment may settle).
 - Rules: settlements create-only (no update/delete), `note` required on create, reversal invariants checked against the original. Deployed to production 2026-10-21.
 - Tests: unit (SettlementPolicy, PaymentDraft, fake repo, DTOs); emulator SettlementRulesTest 7, FirestoreSettlementsTest 3; Compose SettlementFlowTest 6.
 
-- Starts from a specific debt. Amount defaults to the outstanding debt and can't exceed it. Review before save. "Record payment" wording.
+- Starts from a specific debt. Amount defaults to the outstanding debt and can't exceed it. No review step. "Record payment" wording.
 - Settlement detail and linked reversal.
 
 ### M7: Activity & search
@@ -216,7 +216,7 @@ Status (2026-10-21, on `main`): **done; device tests pass** (including `Firestor
 - **Queued creates** (expense, settlement, group + invites, invitation, friend link) go through `PendingWrites`: the write is applied to Firestore's local cache at once; the caller waits for the server ack up to 3 s (not at all while offline), then gets `WriteOutcome.Pending` and the ack is awaited app-scoped. The id stays the idempotency key. Firestore persists its mutation queue on disk (Android default; this app doesn't change the cache settings) and resends it after a restart, so a queued create survives process death. Not covered by an automated test: instrumentation can't restart the process mid-test.
 - **Pending indicator:** `LedgerListeners` collects `metadata.hasPendingWrites()` per document into `pendingIds` (doc ids are unique app-wide). Rows read it through `LocalPendingIds` and show "Waiting to sync" (`PendingLabel`): expense rows and detail, friend-detail settlement rows.
 - **Online-only:** expense edit/delete/restore (transactions), group detail/guest/membership changes and invitation answers fail at once with `OfflineException` ("You're offline. Editing needs a connection." etc.). Expense detail disables Edit/Delete offline and says why.
-- **Rejections:** a queued create the server rejects becomes a persisted `QueuedWrite` with an error, shown in the shell's "Couldn't sync" banner. Expenses keep their draft: **Edit and retry** reopens the composer on review with the same id; every kind can be **Discarded**. A write left waiting by an earlier run is rechecked once online (`waitForPendingWrites`, then a server read: missing = rejected).
+- **Rejections:** a queued create the server rejects becomes a persisted `QueuedWrite` with an error, shown in the shell's "Couldn't sync" banner. Expenses keep their draft: **Edit and retry** reopens the composer with the same id; every kind can be **Discarded**. A write left waiting by an earlier run is rechecked once online (`waitForPendingWrites`, then a server read: missing = rejected).
 - **Conflicts:** only online edits can conflict; M5's dialog already offers "Review their version" (reapply on top) or "Discard my changes".
 - **Drafts:** the expense composer (`rememberSerializable`) and group composer (`rememberSaveable` + `GroupDraft.Saver`) survive process death; the add-friend dialog doesn't (one field).
 - Tests: `PendingWritesTest`, `SyncStoreTest`, `OfflineFakeTest` (unit); `FirestoreOfflineTest` (emulator), `OfflineUiTest` (Compose).
@@ -255,6 +255,7 @@ Status: **done; full device suite green (203 run, 5 skipped; 4 failures fixed an
 - Location-based default currency (network, then SIM, then locale country; PKR fallback).
 - Custom group and expense categories with auto-assigned icons (rules: any 1–30 char string).
 - Contacts picker (READ_CONTACTS), email checker (offline + DNS MX), join links (`groupLinks/{token}`, App Links verified on `splitwise-9d8c08.web.app`), group activity log (`groups/{id}/activity`), zero balance panel on Overview.
+- Invites are sent from the user's own apps ("Let them know": email, WhatsApp, SMS); the project has no server to email them (Spark plan). Expense and payment composers save directly, with no review step.
 - Release builds use the live Firebase project and are signed with the debug key for testers; a Play upload key (and its SHAs in Firebase and `assetlinks.json`) and a non-`com.example` application id are needed before publishing.
 
 ---
