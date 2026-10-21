@@ -228,20 +228,9 @@ internal fun ComposerFormSections(
             )
         }
 
-        // Category
+        // Category: one swipeable row of capsules, plus "New category" for the user's own.
         SectionLabel(stringResource(R.string.ecomp_category))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ExpenseCategory.presets.forEach { category ->
-                FilterChip(
-                    selected = form.category == category,
-                    onClick = { onChange(form.copy(category = category)) },
-                    label = { Text(category.displayName) },
-                    leadingIcon = { Icon(category.icon, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                )
-            }
-        }
+        ExpenseCategoryPicker(selected = form.category, onSelect = { onChange(form.copy(category = it)) }, modifier = Modifier.bleed(16.dp))
 
         // Notes
         OutlinedTextField(
@@ -511,7 +500,8 @@ private fun HeroPanel(draft: ComposerDraft, people: ComposerPeople, errors: Form
             value = form.amountText,
             onValueChange = { onChange(form.copy(amountText = it)) },
             label = { Text(stringResource(R.string.ecomp_amount, form.currency)) },
-            prefix = { Text(form.currency, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(end = 8.dp)) },
+            // The label carries the currency; the figure stands alone, like the balance panels'.
+            placeholder = { Text("0", style = MaterialTheme.typography.displayMedium.money(), color = PanelMuted.copy(alpha = 0.6f)) },
             textStyle = MaterialTheme.typography.displayMedium.money(),
             isError = amountError != null,
             supportingText = amountError?.let { { SupportingText(it, null) } },

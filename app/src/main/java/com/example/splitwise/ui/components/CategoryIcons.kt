@@ -23,12 +23,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 
 /** Decorative icon for a category name the user made up (group or expense), picked from its words; else a generic category icon. */
 internal fun iconForCustomCategory(name: String): ImageVector {
-    val words = name.lowercase().split(' ')
-    return CustomCategoryIcons.firstOrNull { (keys, _) -> words.any { word -> keys.any(word::startsWith) } }?.second
-        ?: Icons.Outlined.Category
+    // The earliest word that names something wins: "Chai with team" is chai, not work.
+    return name.lowercase().split(' ').firstNotNullOfOrNull { word ->
+        CustomCategoryIcons.firstOrNull { (keys, _) -> keys.any(word::startsWith) }?.second
+    } ?: Icons.Outlined.Category
 }
 
-// ponytail: keyword match on word starts, English + common Pakistani terms; first matching row wins; add rows as users' categories show gaps.
+// ponytail: keyword match on word starts, English + common Pakistani terms; the earliest matching word wins; add rows as users' categories show gaps.
 private val CustomCategoryIcons: List<Pair<List<String>, ImageVector>> = listOf(
     listOf("work", "office", "team", "job", "colleague") to Icons.Outlined.Work,
     listOf("family", "parent", "cousin", "kid", "ammi", "abbu") to Icons.Outlined.FamilyRestroom,
