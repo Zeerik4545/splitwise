@@ -44,12 +44,13 @@
     <p id="body">Open the link in the app to join the group and split expenses together.</p>
 
     <a id="open" class="button primary" href="#">Open in Splitwise</a>
-    <a id="get" class="button secondary" href="https://play.google.com/store/apps/details?id=com.example.splitwise">Get the app</a>
-    <p id="hint" class="hint">Already installed it? Tap Open in Splitwise.</p>
+    <a id="get" class="button secondary" href="https://splitwise-app.tahirniacci009.workers.dev/splitwise.apk">Download for Android</a>
+    <p id="hint" class="hint">New here? Download and install it, then come back to this link and tap Open in Splitwise.</p>
   </main>
   <script>
     (function () {
-      var PLAY = "https://play.google.com/store/apps/details?id=com.example.splitwise";
+      // Not on Google Play yet: the APK from tools/publish_apk.sh. Swap back to the Play link at launch.
+      var GET = "https://splitwise-app.tahirniacci009.workers.dev/splitwise.apk";
       var match = location.pathname.match(/^\/join\/([A-Za-z0-9]{20,64})\/?$/);
       var open = document.getElementById("open");
       if (!match) {
@@ -61,10 +62,10 @@
       }
       var path = "/join/" + match[1];
       // Android: an intent URL opens the app even when the browser keeps https links in the tab,
-      // and falls back to the Play Store when the app isn't installed.
+      // and falls back to downloading the app when it isn't installed.
       open.href = /Android/i.test(navigator.userAgent)
         ? "intent://splitwise-9d8c08.web.app" + path +
-          "#Intent;scheme=https;package=com.example.splitwise;S.browser_fallback_url=" + encodeURIComponent(PLAY) + ";end"
+          "#Intent;scheme=https;package=com.example.splitwise;S.browser_fallback_url=" + encodeURIComponent(GET) + ";end"
         : "https://splitwise-9d8c08.web.app" + path;
     })();
   </script>
