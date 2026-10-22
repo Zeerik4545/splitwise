@@ -1,0 +1,18 @@
+// Splitwise notification relay (docs/NOTIFICATIONS.md). Free plan: no paid bindings.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "splitwise-relay",
+  "main": "src/index.js",
+  "compatibility_date": "2026-10-01",
+  "vars": {
+    "FIREBASE_PROJECT_ID": "splitwise-9d8c08"
+  },
+  // Secret, never in this file: `npx wrangler secret put FIREBASE_SERVICE_ACCOUNT < key.json`.
+  // EMULATOR is only ever set by `npm run dev` (--var EMULATOR:true), and the Worker honours it on local hosts only.
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    // Invocation logs could carry request headers (the caller's ID token); our own logs carry no personal data.
+    "logs": { "invocation_logs": false }
+  }
+}
