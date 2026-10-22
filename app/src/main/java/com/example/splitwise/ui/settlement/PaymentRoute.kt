@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,7 +47,7 @@ internal fun PaymentPanel(modifier: Modifier = Modifier, content: @Composable Co
     Column(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(MaterialTheme.shapes.extraLarge)
             .background(if (dark) InkSoft else Ink)
             .padding(horizontal = 8.dp, vertical = 16.dp),
         content = content,
@@ -58,7 +57,7 @@ internal fun PaymentPanel(modifier: Modifier = Modifier, content: @Composable Co
 /** Where the payment belongs, as a glass capsule on the ink: the group's line badge and "In <group>" (or "Direct"). */
 @Composable
 internal fun ContextChip(groupId: String?, label: String, groupName: String?, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(24.dp)
+    val shape = MaterialTheme.shapes.extraLarge
     Row(
         modifier
             .clip(shape)

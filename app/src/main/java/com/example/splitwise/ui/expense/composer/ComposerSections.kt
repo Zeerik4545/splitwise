@@ -8,7 +8,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.LocalContentColor
@@ -339,7 +338,7 @@ private fun SplitSection(
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(MaterialTheme.shapes.extraLarge)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .padding(horizontal = 12.dp, vertical = 4.dp),
     ) {
@@ -492,7 +491,7 @@ private fun HeroPanel(
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(MaterialTheme.shapes.extraLarge)
             .background(if (dark) InkSoft else Ink)
             .padding(horizontal = 8.dp, vertical = 16.dp),
     ) {
@@ -580,7 +579,7 @@ private fun ContextCapsule(
     actionDescription: String? = null,
 ) {
     // 24dp corners: a capsule at one line, still a pill when a long name or a large font wraps it.
-    val shape = RoundedCornerShape(24.dp)
+    val shape = MaterialTheme.shapes.extraLarge
     val press = rememberLiquidPress()
     Row(
         modifier

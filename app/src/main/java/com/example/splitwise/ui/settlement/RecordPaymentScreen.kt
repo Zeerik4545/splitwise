@@ -20,7 +20,6 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.example.splitwise.ui.main.GlassIconButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -336,7 +335,7 @@ private fun DebtCard(
     val description = stringResource(R.string.a11y_settle_debt, listOfNotNull(debtLine(DebtRef.of(debt), debt.amount, meId, nameOf, locale), place).joinToString(", "))
     val stacked = LocalDensity.current.fontScale >= 1.5f // large font: amount and Settle go under the name
     val press = rememberLiquidPress()
-    val shape = RoundedCornerShape(20.dp)
+    val shape = MaterialTheme.shapes.extraLarge
     val end = @Composable {
         BalanceLabels(listOf(if (debt.toMemberId == meId) debt.amount else -debt.amount))
         Text(

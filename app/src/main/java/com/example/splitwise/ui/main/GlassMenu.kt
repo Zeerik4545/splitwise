@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -53,13 +52,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -88,14 +87,15 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.emptyBackdrop
+import com.example.splitwise.theme.ContinuousShape
 import kotlinx.coroutines.flow.first
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
 private val MenuRadius = 26.dp
-private val MenuShape = RoundedCornerShape(MenuRadius) // clamps to a capsule on an anchor-sized panel: the morph's start
-private val MenuItemShape = RoundedCornerShape(MenuRadius - 8.dp) // concentric with the panel, 8dp in
+private val MenuShape = ContinuousShape(MenuRadius) // clamps to a capsule on an anchor-sized panel: the morph's start
+private val MenuItemShape = ContinuousShape(MenuRadius - 8.dp) // concentric with the panel, 8dp in
 private val MenuGutter = 16.dp
 private val MenuGap = 8.dp
 private val MenuRise = 8.dp
@@ -261,7 +261,7 @@ private fun GlassMenuPanel(
             val shown = ((p - 0.4f) / 0.6f).coerceIn(0f, 1f)
             val x = end.left.roundToInt()
             val y = (end.top + (1f - shown) * MenuRise.toPx()).roundToInt()
-            val clip = PanelClip(now.translate(-x.toFloat(), -y.toFloat()), min(MenuRadius.toPx(), now.minDimension / 2))
+            val clip = PanelClip(now.translate(-x.toFloat(), -y.toFloat()))
             layout(constraints.maxWidth, constraints.maxHeight) {
                 panel.place(now.left.roundToInt(), now.top.roundToInt())
                 menu.placeWithLayer(x, y) {
@@ -295,9 +295,13 @@ internal fun menuBounds(anchor: Rect, size: Size, space: Size, gutter: Float, ga
 }
 
 /** The glass's current outline in the items' coordinates, so the items show only inside it while it morphs. */
-private class PanelClip(private val rect: Rect, private val radius: Float) : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
-        Outline.Rounded(RoundRect(rect, CornerRadius(radius)))
+private class PanelClip(private val rect: Rect) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline = Outline.Generic(
+        Path().apply {
+            addOutline(MenuShape.createOutline(rect.size, layoutDirection, density))
+            translate(rect.topLeft)
+        },
+    )
 }
 
 /** Puts the fallback popup at its window's corner: the panel places itself. */
