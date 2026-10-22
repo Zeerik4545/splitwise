@@ -14,13 +14,15 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.ResolvedTextDirection
@@ -71,7 +73,10 @@ fun ComposeTestRule.assertA11y(
     waitForIdle()
     val failures = mutableListOf<String>()
     val dp = density.density
-    val clickables = onAllNodes(hasClickAction()).fetchSemanticsNodes(atLeastOneRootRequired = false)
+    // Under a dialog only its window is reachable, by TalkBack and touch alike: check that one.
+    val modal = onAllNodes(isDialog()).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+    val clickables = onAllNodes(if (modal) hasClickAction() and hasAnyAncestor(isDialog()) else hasClickAction())
+        .fetchSemanticsNodes(atLeastOneRootRequired = false)
 
     clickables.forEach { node ->
         val label = node.label()
@@ -208,7 +213,9 @@ abstract class ShellA11yTest(protected val mode: A11yMode) {
     }
 
     protected fun click(text: String, substring: Boolean = false) {
-        clickable(text, substring).performClick()
+        // As TalkBack activates it: a row scrolled just into view can sit under the floating tab bar, where a touch
+        // would land on the bar.
+        clickable(text, substring).performSemanticsAction(SemanticsActions.OnClick)
         rule.waitForIdle()
     }
 

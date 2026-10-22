@@ -385,7 +385,7 @@ class GroupsAndPeopleM4Test {
     openGroupSettings("Lahore Visit 🇵🇰") // David's group: Alex can't add members, only invite them
     click("Add people")
 
-    composeTestRule.onNodeWithText("Share invite link").assertExists()
+    composeTestRule.onNode(hasText("Share invite link") and hasAnyAncestor(isDialog())).assertExists() // Group settings has one too, behind
     composeTestRule.onNode(hasText("David Kim") and hasAnyAncestor(isDialog())).assertDoesNotExist() // already in
     click("Sarah Chen")
     addTyped("Bilal", "Add “Bilal” as a guest")
