@@ -100,7 +100,6 @@ class SettlementFlowTest {
   fun overpayment_isBlocked_withTheMaximum() {
     setComposer(RecordPayment("user_me", "user_michael", "USD", "group_bbq"))
     exists("You owe Michael Brown $22.00")
-    exists("Up to $22.00")
 
     field("Amount (USD)").performTextReplacement("30")
     exists("That's more than the $22.00 owed", substring = true)
@@ -183,7 +182,8 @@ class SettlementFlowTest {
     setComposer(RecordPayment(personId = "user_sarah"))
     exists("Which debt are you settling?")
     clickButton("Sarah Chen owes you $7.00")
-    exists("Up to $7.00")
+    exists("Sarah Chen owes you $7.00") // now the form's panel, not the chooser row
+    exists("7.00")
     clickButton("Record payment")
     assertEquals(usd(700), repository.settlements.value.single().amount)
     assertNull(repository.settlements.value.single().groupId)

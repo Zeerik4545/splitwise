@@ -1,12 +1,35 @@
 package com.example.splitwise.ui.settlement
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.TextField
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import com.example.splitwise.theme.Ink
+import com.example.splitwise.theme.InkSoft
+import com.example.splitwise.ui.expense.composer.DateCapsules
+import com.example.splitwise.ui.expense.composer.panelFieldColors
+import com.example.splitwise.ui.expense.money
+import com.example.splitwise.ui.main.GlassButton
+import com.example.splitwise.ui.main.rememberGlassBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
 import com.example.splitwise.ui.main.GlassIconButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextDirection
 import com.example.splitwise.theme.TabularFigures
 import com.example.splitwise.theme.lineColorFor
 import com.example.splitwise.ui.components.LineBadge
@@ -14,11 +37,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,13 +51,9 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import com.example.splitwise.ui.main.GlassTopAppBar
 import dev.chrisbanes.haze.HazeState
@@ -55,7 +72,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -161,41 +177,22 @@ fun RecordPaymentScreen(
                 },
             )
         },
-        bottomBar = {
-            if (debt != null && outstanding != null && me.id in setOf(debt.fromId, debt.toId)) {
-                Surface(modifier = Modifier.imePadding()) {
-                    Column {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Spacer(Modifier.weight(1f))
-                        Button(
-                            onClick = ::save,
-                            enabled = !saving && outstanding.isPositive,
-                            shape = MaterialTheme.shapes.small,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            if (saving) {
-                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(R.string.pay_recording))
-                            } else {
-                                Text(stringResource(R.string.pay_record))
-                            }
-                        }
-                    }
-                    }
-                }
-            }
-        },
+        // No inset padding from the Scaffold: the form runs to the bottom edge under the floating button.
+        contentWindowInsets = WindowInsets(0),
     ) { padding ->
-        // Scrolls under the glass top bar; stops at the pinned action footer.
+        val backdrop = rememberGlassBackdrop()
+        val density = LocalDensity.current
+        var dockHeight by remember { mutableStateOf(0.dp) }
+        val canRecord = debt != null && outstanding != null && me.id in setOf(debt.fromId, debt.toId)
+        Box(Modifier.fillMaxSize()) {
+        // Scrolls under the glass top bar and the floating button; its last field still clears the button.
         val content = Modifier
             .fillMaxSize()
-            .padding(bottom = padding.calculateBottomPadding())
-            .consumeWindowInsets(padding)
             .hazeSource(topBarHaze)
+            .layerBackdrop(backdrop)
             .verticalScroll(scroll)
             .padding(top = padding.calculateTopPadding())
+            .then(if (canRecord) Modifier.padding(bottom = dockHeight) else Modifier.navigationBarsPadding())
             .padding(16.dp)
         when {
             debt == null -> DebtChooser(
@@ -221,6 +218,29 @@ fun RecordPaymentScreen(
                 onPickDate = { pickingDate = true },
                 modifier = content,
             )
+        }
+
+        if (canRecord) {
+            // The primary action as orange glass, floating over the form like Add expense's.
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .onSizeChanged { dockHeight = with(density) { it.height.toDp() } }
+                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                GlassButton(onClick = ::save, backdrop = backdrop, enabled = !saving && outstanding?.isPositive == true) {
+                    if (saving) {
+                        CircularProgressIndicator(Modifier.size(18.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.pay_recording))
+                    } else {
+                        Text(stringResource(R.string.pay_record))
+                    }
+                }
+            }
+        }
         }
     }
 
@@ -297,78 +317,85 @@ private fun PaymentForm(
     val money = { m: Money -> Formatters.money(m, locale) }
     val you = stringResource(R.string.name_you)
     val line = debt.groupId?.let { lineColorFor(it).fill } ?: MaterialTheme.colorScheme.primary
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Context first: which line, then who pays whom as two stations on it.
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            debt.groupId?.let { LineBadge(it, groupName.orEmpty(), size = 24) }
-            Text(
-                groupName?.let { stringResource(R.string.pay_in_group, it) } ?: stringResource(R.string.pay_direct),
-                style = MaterialTheme.typography.titleSmall,
-            )
-        }
-        StationPair(
-            from = if (debt.fromId == meId) you else nameOf(debt.fromId),
-            to = if (debt.toId == meId) you else nameOf(debt.toId),
-            lineColor = line,
-            modifier = Modifier.padding(vertical = 4.dp),
-        )
-        if (outstanding.isPositive) {
-            Text(debtLine(debt, outstanding, meId, nameOf, locale), style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TabularFigures))
-        } else {
-            Text(
-                stringResource(R.string.pay_settled_now),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
-        }
-
-        val amountError = when (val check = draft.checkAmount(outstanding, locale)) {
-            is AmountCheck.Invalid -> if (draft.showErrors) stringResource(check.reason.messageRes()) else null
-            // Overpayment is shown as soon as it's typed, with the maximum.
-            is AmountCheck.OverMax -> stringResource(R.string.pay_amount_over, money(check.max))
-            else -> null
-        }
-        // The amount is the hero entry.
-        OutlinedTextField(
-            value = draft.amountText,
-            onValueChange = { onChange(draft.copy(amountText = it)) },
-            label = { Text(stringResource(R.string.pay_amount, debt.currency)) },
-            textStyle = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = TabularFigures, textDirection = TextDirection.Ltr),
-            isError = amountError != null,
-            supportingText = {
-                Text(
-                    amountError ?: stringResource(R.string.pay_amount_max, money(outstanding)),
-                    modifier = Modifier.semantics { if (amountError != null) liveRegion = LiveRegionMode.Polite },
-                )
-            },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            singleLine = true,
-            enabled = outstanding.isPositive,
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth().semantics { amountError?.let { error(it) } },
-        )
-
-        val dateLabel = stringResource(R.string.pay_date, Formatters.shortDate(draft.dateMillis, locale))
-        val chooseDate = stringResource(R.string.pay_date_choose)
-        Column(
-            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.large).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            OutlinedButton(
-                onClick = onPickDate,
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { contentDescription = "$dateLabel. $chooseDate" },
-            ) { Text(dateLabel) }
-
-            OutlinedTextField(
-                value = draft.note,
-                onValueChange = { if (it.length <= SettlementPolicy.MAX_NOTE_LENGTH) onChange(draft.copy(note = it)) },
-                label = { Text(stringResource(R.string.pay_note)) },
-                supportingText = { Text(stringResource(R.string.pay_char_count, draft.note.length, SettlementPolicy.MAX_NOTE_LENGTH)) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FieldError(draft.saveError)
+        // The signage panel, as on Add expense: where, who pays whom on the line, and the amount as the headline figure.
+        val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .background(if (dark) InkSoft else Ink)
+                .padding(horizontal = 8.dp, vertical = 16.dp),
+        ) {
+            Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                ContextChip(debt.groupId, groupName?.let { stringResource(R.string.pay_in_group, it) } ?: stringResource(R.string.pay_direct), groupName)
+                StationPair(
+                    from = if (debt.fromId == meId) you else nameOf(debt.fromId),
+                    to = if (debt.toId == meId) you else nameOf(debt.toId),
+                    lineColor = line,
+                    textColor = PanelText,
+                    mutedColor = PanelMuted,
+                )
+                Text(
+                    if (outstanding.isPositive) debtLine(debt, outstanding, meId, nameOf, locale) else stringResource(R.string.pay_settled_now),
+                    style = MaterialTheme.typography.bodyLarge.money(),
+                    color = PanelMuted,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
+            if (outstanding.isPositive) {
+                val amountError = when (val check = draft.checkAmount(outstanding, locale)) {
+                    is AmountCheck.Invalid -> if (draft.showErrors) stringResource(check.reason.messageRes()) else null
+                    // Overpayment is shown as soon as it's typed, with the maximum.
+                    is AmountCheck.OverMax -> stringResource(R.string.pay_amount_over, money(check.max))
+                    else -> null
+                }
+                TextField(
+                    value = draft.amountText,
+                    onValueChange = { onChange(draft.copy(amountText = it)) },
+                    label = { Text(stringResource(R.string.pay_amount, debt.currency)) },
+                    placeholder = { Text("0", style = MaterialTheme.typography.displayMedium.money(), color = PanelMuted.copy(alpha = 0.6f)) },
+                    textStyle = MaterialTheme.typography.displayMedium.money(),
+                    isError = amountError != null,
+                    supportingText = amountError?.let { { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) } },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    colors = panelFieldColors(),
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp).semantics { amountError?.let { error(it) } },
+                )
+            }
+        }
+
+        SectionLabel(stringResource(R.string.ecomp_date))
+        DateCapsules(draft.dateMillis, locale, onPick = { onChange(draft.copy(dateMillis = it)) }, onChoose = onPickDate)
+
+        OutlinedTextField(
+            value = draft.note,
+            onValueChange = { if (it.length <= SettlementPolicy.MAX_NOTE_LENGTH) onChange(draft.copy(note = it)) },
+            label = { Text(stringResource(R.string.pay_note)) },
+            supportingText = { Text(stringResource(R.string.pay_char_count, draft.note.length, SettlementPolicy.MAX_NOTE_LENGTH)) },
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        )
+    }
+}
+
+/** Where the payment belongs, as a glass capsule on the ink: the group's line badge and "In <group>" (or "Direct"). */
+@Composable
+private fun ContextChip(groupId: String?, label: String, groupName: String?) {
+    val shape = RoundedCornerShape(24.dp)
+    Row(
+        Modifier
+            .clip(shape)
+            .background(Color.White.copy(alpha = 0.10f))
+            .border(1.dp, Color.White.copy(alpha = 0.22f), shape)
+            .heightIn(min = 44.dp)
+            .padding(start = if (groupId != null) 8.dp else 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        groupId?.let { LineBadge(it, groupName.orEmpty(), size = 28) }
+        Text(label, style = MaterialTheme.typography.titleSmall, color = PanelText)
     }
 }
 

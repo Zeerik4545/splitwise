@@ -67,6 +67,7 @@ private fun Station(color: Color, filled: Boolean) {
 /**
  * Two stops joined by a short line segment: [from] -> [to] on the group's line. A row mirrors in RTL, so
  * the segment runs the right way round. [struckFrom] greys and strikes the first stop (a reversed payment).
+ * [textColor] / [mutedColor] for the labels: the defaults suit the page, PanelText / PanelMuted the ink panel.
  */
 @Composable
 internal fun StationPair(
@@ -78,9 +79,11 @@ internal fun StationPair(
     toSub: String? = null,
     struckFrom: Boolean = false,
     toPending: Boolean = false,
+    textColor: Color = MaterialTheme.colorScheme.onSurface,
+    mutedColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
     val a11y = stringResource(R.string.metro_pay_route_a11y, from, to)
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val muted = mutedColor
     val strike = if (struckFrom) TextDecoration.LineThrough else null
     Column(modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = a11y }) {
         Row(Modifier.fillMaxWidth().clearAndSetSemantics {}, verticalAlignment = Alignment.CenterVertically) {
@@ -91,11 +94,11 @@ internal fun StationPair(
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth().clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Column(Modifier.weight(1f)) {
-                Text(from, style = MaterialTheme.typography.titleSmall, color = if (struckFrom) muted else MaterialTheme.colorScheme.onSurface, textDecoration = strike)
+                Text(from, style = MaterialTheme.typography.titleSmall, color = if (struckFrom) muted else textColor, textDecoration = strike)
                 fromSub?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted, textDecoration = strike) }
             }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                Text(to, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.End)
+                Text(to, style = MaterialTheme.typography.titleSmall, color = textColor, textAlign = TextAlign.End)
                 toSub?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted, textAlign = TextAlign.End) }
             }
         }

@@ -218,25 +218,7 @@ internal fun ComposerFormSections(
 
         // Date
         SectionLabel(stringResource(R.string.ecomp_date))
-        val yesterday = remember { Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }.timeInMillis }
-        val isToday = sameDay(form.dateMillis, System.currentTimeMillis())
-        val isYesterday = sameDay(form.dateMillis, yesterday)
-        Row(
-            Modifier.bleed(16.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp).selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Capsule(stringResource(R.string.activity_day_today), isToday, onClick = { onChange(form.copy(dateMillis = System.currentTimeMillis())) })
-            Capsule(stringResource(R.string.activity_day_yesterday), isYesterday, onClick = { onChange(form.copy(dateMillis = yesterday)) })
-            val other = !isToday && !isYesterday
-            Capsule(
-                label = if (other) Formatters.shortDate(form.dateMillis, locale) else stringResource(R.string.ecomp_date_choose),
-                selected = other,
-                // Only when a date is showing; otherwise the label already says it.
-                description = if (other) stringResource(R.string.ecomp_date_choose) else null,
-                leading = { Icon(Icons.Outlined.Event, contentDescription = null, modifier = Modifier.padding(start = 8.dp).size(20.dp)) },
-                onClick = { pickingDate = true },
-            )
-        }
+        DateCapsules(form.dateMillis, locale, onPick = { onChange(form.copy(dateMillis = it)) }, onChoose = { pickingDate = true })
 
         // Category: one swipeable row of capsules, plus "New category" for the user's own.
         SectionLabel(stringResource(R.string.ecomp_category))
@@ -555,7 +537,7 @@ private fun HeroPanel(draft: ComposerDraft, people: ComposerPeople, errors: Form
 
 /** Light text on the ink panel: white, muted captions, the dark-theme error tone (all >= 4.5:1 on Ink and InkSoft). */
 @Composable
-private fun panelFieldColors() = TextFieldDefaults.colors(
+internal fun panelFieldColors() = TextFieldDefaults.colors(
     focusedTextColor = Color.White, unfocusedTextColor = Color.White, errorTextColor = Color.White,
     focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
     errorContainerColor = Color.Transparent, disabledContainerColor = Color.Transparent,
@@ -646,6 +628,33 @@ private fun Capsule(
             leading?.invoke()
             Text(label, style = MaterialTheme.typography.labelLarge)
         }
+    }
+}
+
+/**
+ * Today / Yesterday / Choose date as capsules in one swipeable row (it runs to the screen edges past a 16dp form
+ * padding). The third shows the picked date once it's neither; [onChoose] opens the date picker.
+ */
+@Composable
+internal fun DateCapsules(selected: Long, locale: Locale, onPick: (Long) -> Unit, onChoose: () -> Unit) {
+    val yesterday = remember { Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }.timeInMillis }
+    val isToday = sameDay(selected, System.currentTimeMillis())
+    val isYesterday = sameDay(selected, yesterday)
+    Row(
+        Modifier.bleed(16.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp).selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Capsule(stringResource(R.string.activity_day_today), isToday, onClick = { onPick(System.currentTimeMillis()) })
+        Capsule(stringResource(R.string.activity_day_yesterday), isYesterday, onClick = { onPick(yesterday) })
+        val other = !isToday && !isYesterday
+        Capsule(
+            label = if (other) Formatters.shortDate(selected, locale) else stringResource(R.string.ecomp_date_choose),
+            selected = other,
+            // Only when a date is showing; otherwise the label already says it.
+            description = if (other) stringResource(R.string.ecomp_date_choose) else null,
+            leading = { Icon(Icons.Outlined.Event, contentDescription = null, modifier = Modifier.padding(start = 8.dp).size(20.dp)) },
+            onClick = onChoose,
+        )
     }
 }
 

@@ -15,13 +15,8 @@
     <string name="pay_direct">Direct, not in a group</string>
     <!-- %1$s is a currency code, e.g. USD -->
     <string name="pay_amount">Amount (%1$s)</string>
-    <!-- %1$s is the outstanding debt, formatted -->
-    <string name="pay_amount_max">Up to %1$s</string>
     <string name="pay_amount_over">That\'s more than the %1$s owed. Enter %1$s or less.</string>
     <string name="pay_settled_now">This debt is already settled.</string>
-    <!-- %1$s is a date -->
-    <string name="pay_date">Payment date: %1$s</string>
-    <string name="pay_date_choose">Change payment date</string>
     <string name="pay_note">Note (optional)</string>
     <string name="pay_char_count">%1$d / %2$d</string>
     <string name="pay_record">Record payment</string>
