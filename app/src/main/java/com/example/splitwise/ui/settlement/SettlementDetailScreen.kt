@@ -1,34 +1,40 @@
 package com.example.splitwise.ui.settlement
 
-import com.example.splitwise.ui.main.GlassIconButton
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.Notes
+import androidx.compose.material.icons.automirrored.outlined.Undo
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import com.example.splitwise.ui.main.GlassTopAppBar
-import com.example.splitwise.ui.main.LocalBottomGlassPadding
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeSource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,32 +42,47 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.splitwise.ui.sync.PendingLabel
-import com.example.splitwise.ui.sync.LocalPendingIds
-import com.example.splitwise.theme.lineColorFor
 import com.example.splitwise.R
 import com.example.splitwise.data.SyncState
 import com.example.splitwise.data.model.Settlement
 import com.example.splitwise.domain.ledger.SettlementPolicy
+import com.example.splitwise.theme.Ink
+import com.example.splitwise.theme.lineColorFor
+import com.example.splitwise.theme.smallCurrency
 import com.example.splitwise.ui.SplitwiseViewModel
 import com.example.splitwise.ui.common.ErrorState
 import com.example.splitwise.ui.common.LoadingState
 import com.example.splitwise.ui.expense.composer.FieldError
+import com.example.splitwise.ui.expense.money
 import com.example.splitwise.ui.format.Formatters
+import com.example.splitwise.ui.main.GlassIconButton
+import com.example.splitwise.ui.main.GlassMenu
+import com.example.splitwise.ui.main.GlassTopAppBar
+import com.example.splitwise.ui.main.LocalBottomGlassPadding
+import com.example.splitwise.ui.sync.LocalPendingIds
+import com.example.splitwise.ui.sync.PendingLabel
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.launch
 
 /**
  * Who paid whom, how much, where, when, the note and who recorded it, plus the reversal status and
- * links. Payer or recipient can reverse an un-reversed payment with a reason (UC-09).
+ * links. Payer or recipient can reverse an un-reversed payment with a reason (UC-09), from the ⋮ menu.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -76,6 +97,8 @@ fun SettlementDetailScreen(
     val me = uiState.currentUser
     val settlement = uiState.allSettlements.find { it.id == settlementId }
 
+    var menuOpen by remember { mutableStateOf(false) }
+    var confirming by rememberSaveable { mutableStateOf(false) }
     val scroll = rememberScrollState()
     val topBarHaze = remember { HazeState() }
     Scaffold(
@@ -86,6 +109,26 @@ fun SettlementDetailScreen(
                 title = { Text(stringResource(R.string.sdetail_title), Modifier.semantics { heading() }) },
                 navigationIcon = {
                     GlassIconButton(onClick = onBack, icon = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.sdetail_back))
+                },
+                actions = {
+                    // Reversing is the only action, so there's no menu for who can't reverse.
+                    if (settlement != null && me != null && viewModel.canReverse(settlement)) {
+                        val reverseLabel = stringResource(R.string.sdetail_reverse_label, Formatters.money(settlement.amount))
+                        Box {
+                            GlassIconButton(
+                                onClick = { menuOpen = true },
+                                icon = Icons.Default.MoreVert,
+                                contentDescription = stringResource(R.string.sdetail_more_options),
+                            )
+                            GlassMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.sdetail_reverse)) },
+                                    onClick = { menuOpen = false; confirming = true },
+                                    modifier = Modifier.semantics { contentDescription = reverseLabel },
+                                )
+                            }
+                        }
+                    }
                 },
             )
         },
@@ -98,6 +141,8 @@ fun SettlementDetailScreen(
                 meId = me.id,
                 viewModel = viewModel,
                 onOpenSettlement = onOpenSettlement,
+                confirming = confirming,
+                onDismissConfirm = { confirming = false },
                 // Scrolls under the glass top bar and clear of the tab pill.
                 modifier = Modifier
                     .fillMaxSize()
@@ -117,12 +162,15 @@ fun SettlementDetailScreen(
     }
 }
 
+/** [confirming]: the reverse dialog is open (the top bar's menu opens it); [onDismissConfirm] closes it. */
 @Composable
 private fun SettlementDetailContent(
     settlement: Settlement,
     meId: String,
     viewModel: SplitwiseViewModel,
     onOpenSettlement: (String) -> Unit,
+    confirming: Boolean,
+    onDismissConfirm: () -> Unit,
     modifier: Modifier,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -133,8 +181,8 @@ private fun SettlementDetailContent(
     val amount = Formatters.money(settlement.amount)
     val reversal = uiState.allSettlements.find { it.id == SettlementPolicy.reversalId(settlement.id) }
     val original = settlement.reversalOf?.let { id -> uiState.allSettlements.find { it.id == id } }
+    val pending = LocalPendingIds.current
 
-    var confirming by rememberSaveable { mutableStateOf(false) }
     var reason by rememberSaveable { mutableStateOf("") }
     var reasonError by rememberSaveable { mutableStateOf(false) }
     var reverseError by rememberSaveable { mutableStateOf<String?>(null) }
@@ -152,88 +200,84 @@ private fun SettlementDetailContent(
             else -> stringResource(R.string.sdetail_paid, nameOf(settlement.fromMemberId), nameOf(settlement.toMemberId))
         }
         val groupName = settlement.groupId?.let { id -> uiState.groups.find { it.group.id == id }?.group?.name }
-        PaymentPanel(amount) {
-            Text(who, style = MaterialTheme.typography.titleLarge, color = PanelText, modifier = Modifier.semantics { heading() })
-            Text(
-                if (settlement.groupId != null) stringResource(R.string.sdetail_in_group, groupName ?: someone) else stringResource(R.string.sdetail_direct),
-                style = MaterialTheme.typography.titleSmall,
-                color = PanelMuted,
-            )
-            Text(stringResource(R.string.sdetail_date, Formatters.shortDate(settlement.timestamp)), style = MaterialTheme.typography.bodyMedium, color = PanelMuted)
-            if (settlement.note.isNotBlank()) {
-                Spacer(Modifier.height(8.dp))
-                Text(stringResource(R.string.sdetail_note), style = MaterialTheme.typography.labelMedium, color = PanelMuted)
-                Text(settlement.note, style = MaterialTheme.typography.bodyMedium, color = PanelText)
+        val line = settlement.groupId?.let { lineColorFor(it).fill } ?: MaterialTheme.colorScheme.primary
+        // A reversed payment no longer counts: its figure and route are struck through.
+        val struck = reversal != null
+        // The signage panel, as on Record payment: where, who paid whom and how much, the route on the line, when.
+        PaymentPanel {
+            Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ContextChip(
+                        settlement.groupId,
+                        if (settlement.groupId != null) stringResource(R.string.sdetail_in_group, groupName ?: someone) else stringResource(R.string.sdetail_direct),
+                        groupName,
+                        Modifier.weight(1f, fill = false),
+                    )
+                    when {
+                        reversal != null -> StatusCapsule(stringResource(R.string.sdetail_status_reversed))
+                        settlement.reversalOf != null -> StatusCapsule(stringResource(R.string.srow_reversal))
+                    }
+                }
+                Column {
+                    Text(who, style = MaterialTheme.typography.titleLarge, color = PanelText, modifier = Modifier.semantics { heading() })
+                    Text(
+                        smallCurrency(amount),
+                        style = MaterialTheme.typography.displaySmall.money(),
+                        color = if (struck) PanelMuted else PanelText,
+                        textDecoration = if (struck) TextDecoration.LineThrough else null,
+                    )
+                }
+                StationPair(
+                    from = if (settlement.fromMemberId == meId) you else nameOf(settlement.fromMemberId),
+                    to = if (settlement.toMemberId == meId) you else nameOf(settlement.toMemberId),
+                    lineColor = line,
+                    struck = struck,
+                    toPending = settlement.id in pending,
+                    textColor = PanelText,
+                    mutedColor = PanelMuted,
+                )
+                Text(stringResource(R.string.sdetail_date, Formatters.shortDate(settlement.timestamp)), style = MaterialTheme.typography.bodyMedium, color = PanelMuted)
             }
         }
         PendingLabel(settlement.id) // M8
-
-        // Route language: the payment and its reversal as two stations on one short line, the reversed one struck.
-        val line = settlement.groupId?.let { lineColorFor(it).fill } ?: MaterialTheme.colorScheme.primary
-        val pair = when {
-            reversal != null -> settlement to reversal
-            original != null -> original to settlement
-            else -> null
-        }
-        pair?.let { (first, second) ->
-            StationPair(
-                from = stringResource(R.string.metro_pay_station_payment, Formatters.shortDate(first.timestamp)),
-                to = stringResource(R.string.metro_pay_station_reversal, Formatters.shortDate(second.timestamp)),
-                lineColor = line,
-                fromSub = Formatters.money(first.amount),
-                toSub = Formatters.money(second.amount),
-                struckFrom = true,
-                toPending = second.id in LocalPendingIds.current,
-                modifier = Modifier.padding(vertical = 4.dp),
-            )
-        }
-
-        // Status + links: a reversed payment and its reversal point at each other.
-        if (reversal != null) {
-            StatusLabel(stringResource(R.string.sdetail_status_reversed))
-            Text(stringResource(R.string.sdetail_reason_value, reversal.reason), style = MaterialTheme.typography.bodyMedium)
-            OutlinedButton(onClick = { onOpenSettlement(reversal.id) }, shape = MaterialTheme.shapes.small, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.sdetail_view_reversal))
-            }
-        }
-        if (settlement.reversalOf != null) {
-            StatusLabel(stringResource(R.string.srow_reversal))
-            Text(
-                original?.let { stringResource(R.string.sdetail_status_reversal, Formatters.shortDate(it.timestamp)) }
-                    ?: stringResource(R.string.sdetail_status_reversal_unknown),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(stringResource(R.string.sdetail_reason_value, settlement.reason), style = MaterialTheme.typography.bodyMedium)
-            if (original != null) {
-                OutlinedButton(onClick = { onOpenSettlement(original.id) }, shape = MaterialTheme.shapes.small, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.sdetail_view_original))
-                }
-            }
-        }
-
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Text(
-            stringResource(R.string.sdetail_recorded_by, if (settlement.createdBy == meId) you else nameOf(settlement.createdBy)),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        if (viewModel.canReverse(settlement)) {
-            val label = stringResource(R.string.sdetail_reverse_label, amount)
-            OutlinedButton(
-                onClick = { confirming = true },
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = label },
-            ) { Text(stringResource(R.string.sdetail_reverse)) }
-        }
         FieldError(reverseError)
+
+        // The details, grouped like Account's rows: the reversal with its reason and a link to the other payment,
+        // the note, who recorded it.
+        Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainerLow)) {
+            if (reversal != null) {
+                DetailRow(Icons.Outlined.ChatBubbleOutline, stringResource(R.string.sdetail_reason_value, reversal.reason))
+                DetailRow(
+                    Icons.AutoMirrored.Outlined.Undo,
+                    stringResource(R.string.sdetail_view_reversal),
+                    supporting = if (reversal.id in pending) stringResource(R.string.m8_waiting_to_sync) else null,
+                ) { onOpenSettlement(reversal.id) }
+            }
+            if (settlement.reversalOf != null) {
+                DetailRow(
+                    Icons.AutoMirrored.Outlined.Undo,
+                    original?.let { stringResource(R.string.sdetail_status_reversal, Formatters.shortDate(it.timestamp)) }
+                        ?: stringResource(R.string.sdetail_status_reversal_unknown),
+                )
+                DetailRow(Icons.Outlined.ChatBubbleOutline, stringResource(R.string.sdetail_reason_value, settlement.reason))
+                if (original != null) DetailRow(Icons.Outlined.Payments, stringResource(R.string.sdetail_view_original)) { onOpenSettlement(original.id) }
+            }
+            if (settlement.note.isNotBlank()) {
+                DetailRow(Icons.AutoMirrored.Outlined.Notes, settlement.note, overline = stringResource(R.string.sdetail_note))
+            }
+            DetailRow(
+                Icons.Outlined.Person,
+                stringResource(R.string.sdetail_recorded_by, if (settlement.createdBy == meId) you else nameOf(settlement.createdBy)),
+                divider = false,
+            )
+        }
     }
 
     if (confirming) {
         val youPaid = settlement.fromMemberId == meId
         val other = nameOf(if (youPaid) settlement.toMemberId else settlement.fromMemberId)
         AlertDialog(
-            onDismissRequest = { if (!reversing) confirming = false },
+            onDismissRequest = { if (!reversing) onDismissConfirm() },
             title = { Text(stringResource(R.string.sdetail_reverse_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -269,7 +313,7 @@ private fun SettlementDetailContent(
                         scope.launch {
                             val result = viewModel.reverseSettlement(settlement.id, reason)
                             reversing = false
-                            confirming = false
+                            onDismissConfirm()
                             reverseError = result.exceptionOrNull()?.let { it.message ?: resources.getString(R.string.sdetail_reverse_failed) }
                             if (result.isSuccess) reason = ""
                         }
@@ -277,8 +321,45 @@ private fun SettlementDetailContent(
                 ) { Text(stringResource(R.string.sdetail_reverse_confirm)) }
             },
             dismissButton = {
-                TextButton(enabled = !reversing, onClick = { confirming = false }) { Text(stringResource(R.string.action_cancel)) }
+                TextButton(enabled = !reversing, onClick = onDismissConfirm) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
+}
+
+/** "Reversed" / "Reversal" on the ink: a solid pill, so it reads as a status and not as a second place like the chip. */
+@Composable
+private fun StatusCapsule(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        color = Ink, // 8.8:1 on PanelMuted
+        modifier = Modifier.background(PanelMuted, CircleShape).padding(horizontal = 12.dp, vertical = 6.dp),
+    )
+}
+
+/** One fact in the details card, in Account's row style; a link row ends in a chevron. Read as one by TalkBack. */
+@Composable
+private fun DetailRow(
+    icon: ImageVector,
+    text: String,
+    overline: String? = null,
+    supporting: String? = null,
+    divider: Boolean = true,
+    onClick: (() -> Unit)? = null,
+) {
+    ListItem(
+        headlineContent = { Text(text) },
+        overlineContent = overline?.let { { Text(it) } },
+        supportingContent = supporting?.let { { Text(it) } },
+        leadingContent = { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+        trailingContent = onClick?.let {
+            { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier
+            .heightIn(min = 56.dp)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier.semantics(mergeDescendants = true) {}),
+    )
+    if (divider) HorizontalDivider(Modifier.padding(start = 56.dp), color = MaterialTheme.colorScheme.outlineVariant)
 }
