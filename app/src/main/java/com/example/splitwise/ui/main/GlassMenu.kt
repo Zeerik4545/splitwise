@@ -61,11 +61,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionOnScreen
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.dismiss
@@ -321,6 +323,12 @@ internal fun GlassMenuItem(
     val scheme = MaterialTheme.colorScheme
     val press = rememberLiquidPress()
     val on = selected == true
+    val haptics = LocalHapticFeedback.current
+    // iOS's selection tick as the pick lands (the system's touch-feedback setting can turn it off).
+    val pick = {
+        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+        onClick()
+    }
     val ink = when {
         !enabled -> scheme.onSurface.copy(alpha = 0.38f)
         on -> scheme.onPrimaryContainer
@@ -334,8 +342,8 @@ internal fun GlassMenuItem(
             .liquidPress(press, MenuItemShape)
             .then(if (on) Modifier.background(scheme.primaryContainer) else Modifier)
             .then(
-                if (selected == null) Modifier.clickable(enabled = enabled, interactionSource = null, indication = press, role = Role.Button, onClick = onClick)
-                else Modifier.selectable(on, enabled = enabled, interactionSource = null, indication = press, role = Role.RadioButton, onClick = onClick),
+                if (selected == null) Modifier.clickable(enabled = enabled, interactionSource = null, indication = press, role = Role.Button, onClick = pick)
+                else Modifier.selectable(on, enabled = enabled, interactionSource = null, indication = press, role = Role.RadioButton, onClick = pick),
             )
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,

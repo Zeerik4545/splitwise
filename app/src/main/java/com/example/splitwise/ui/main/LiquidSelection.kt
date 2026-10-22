@@ -74,8 +74,8 @@ internal class LiquidSelection(initial: Int, val count: Int, private val scope: 
         press(0f)
     }
 
-    /** The finger drags [px] along the bar: [slots] in slot terms, negative toward the first. */
-    fun drag(slots: Float, px: Float) {
+    /** The finger drags [px] along the bar: [slots] in slot terms, negative toward the first. Returns the slot it's nearest. */
+    fun drag(slots: Float, px: Float): Int {
         aim = (aim + slots).coerceIn(0f, (count - 1).toFloat())
         val to = aim
         scope.launch {
@@ -83,6 +83,7 @@ internal class LiquidSelection(initial: Int, val count: Int, private val scope: 
             pull.snapTo(pull.value + px)
             flow(to)
         }
+        return nearestSlot(to, count)
     }
 
     /** The finger lifts after a drag: the capsule settles in the nearest slot, which this returns. */

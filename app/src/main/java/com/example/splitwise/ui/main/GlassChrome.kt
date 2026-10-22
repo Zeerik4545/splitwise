@@ -78,6 +78,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
@@ -88,6 +90,7 @@ import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -427,7 +430,8 @@ internal fun GlassSegmentedRow(
 
 /**
  * [count] equal slots on a capsule with a selection that flows between them, as iOS 26's tab bar: see
- * [LiquidSelection]. A tap selects at once (the motion is only visual); the capsule also drags, settling on release.
+ * [LiquidSelection]. A tap selects at once (the motion is only visual) with iOS's selection tick, if the system's
+ * touch feedback is on; the capsule also drags, settling on release.
  * Under a press the bar [swell]s that much, items and all, while the capsule only slides; [inset] is the gutter round
  * the slots. Layers, bottom to top: the track (with the light riding on the capsule), the capsule, the items in [ink].
  * On a [backdrop] the track is glass and the capsule orange (the tab bar); without one (a control in the page) the
@@ -450,6 +454,7 @@ private fun LiquidSelectionBar(
     // Back, a test, any change not made here: it flows without the press. Unchanged (first composition), it stays put.
     LaunchedEffect(selection, selected) { selection.select(selected, pressed = false) }
     val settled by rememberUpdatedState<(Int) -> Unit> { if (it != selected) onSelect(it) }
+    val haptics = LocalHapticFeedback.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val scheme = MaterialTheme.colorScheme
     val fill = contentFill()
@@ -492,7 +497,7 @@ private fun LiquidSelectionBar(
             Modifier
                 .fillMaxWidth()
                 .graphicsLayer { swellBar(selection, swell) }
-                .pointerInput(selection, rtl) { dragCapsule(selection, inset.toPx(), rtl) { settled(it) } }
+                .pointerInput(selection, rtl) { dragCapsule(selection, inset.toPx(), rtl, haptics) { settled(it) } }
                 .padding(inset),
         ) {
             LiquidCapsule(selection, thumb, raised = backdrop == null, Modifier.matchParentSize())
@@ -509,6 +514,7 @@ private fun LiquidSelectionBar(
                                 indication = rememberLiquidPress(touch = false),
                                 role = Role.Tab,
                                 onClick = {
+                                    if (!isSelected) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                                     selection.select(index, pressed = true)
                                     onSelect(index)
                                 },
@@ -550,27 +556,39 @@ private fun LiquidCapsule(selection: LiquidSelection, color: Color, raised: Bool
 }
 
 /**
- * A finger landing on the capsule presses it; dragged, the capsule follows (as in Kyant's catalog) and on release
- * settles in the nearest slot, which [onSettle] gets. A touch elsewhere is the tabs' own. Taps aren't consumed, so
- * the tab under the finger still gets its click; a drag is, which cancels that click.
+ * A finger landing on the capsule presses it; dragged, the capsule follows (as in Kyant's catalog), ticking as it
+ * passes into each slot like iOS's segmented control, and on release settles in the nearest slot, which [onSettle]
+ * gets. A touch elsewhere is the tabs' own. Taps aren't consumed, so the tab under the finger still gets its click; a
+ * drag is, which cancels that click.
  */
-private suspend fun PointerInputScope.dragCapsule(selection: LiquidSelection, inset: Float, rtl: Boolean, onSettle: (Int) -> Unit) {
+private suspend fun PointerInputScope.dragCapsule(
+    selection: LiquidSelection,
+    inset: Float,
+    rtl: Boolean,
+    haptics: HapticFeedback,
+    onSettle: (Int) -> Unit,
+) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         val width = size.width.toFloat()
         if (slotAt(down.position.x, width, inset, selection.count, rtl) != selection.target) return@awaitEachGesture
         val slot = (width - 2 * inset) / selection.count
         val along = if (rtl) -1f else 1f
+        var nearest = selection.target
+        fun drag(px: Float) {
+            val now = selection.drag(px * along / slot, px)
+            if (now != nearest) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+            nearest = now
+        }
         selection.touch()
         val start = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
             change.consume()
-            selection.drag(over * along / slot, over)
+            drag(over)
         }
         if (start == null) return@awaitEachGesture selection.lift()
         horizontalDrag(start.id) { change ->
-            val dx = change.positionChange().x
             change.consume()
-            selection.drag(dx * along / slot, dx)
+            drag(change.positionChange().x)
         }
         onSettle(selection.settle())
     }
