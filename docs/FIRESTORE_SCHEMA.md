@@ -216,7 +216,7 @@ Document ID = the new version number as a string (e.g. `"2"`). It is written in 
 |---|---|---|
 | defaultCurrency | string | optional; one of the supported codes (`USD`, `EUR`, `GBP`, `PKR`, `INR`, `AED`, `SAR`). Missing means USD. Preselects the currency for new direct expenses and new groups. |
 
-Rules: `isValidUser` allows the field and requires a supported code when present. Only the owner can change it (the friend-link exception still permits changing `friendIds` alone). Reminder for the privacy copy: **any signed-in user can read every `users` doc** (name, email, avatar colour, default currency, friend list).
+Rules: `isValidUser` allows the field and requires a supported code when present. Only the owner can change it (the friend-link exception still permits changing `friendIds` alone). Reminder for the privacy copy: **any signed-in user can read every `users` doc** (name, email, avatar colour, default currency, friend list). That is why the phone number lives elsewhere ("Phone lookup" below).
 
 Device-local only (never in Firestore): theme preference (SharedPreferences `settings` / `theme_mode`).
 
@@ -336,3 +336,47 @@ Access:
 - **No update, no delete.** The group rules don't require an event, so older clients keep working.
 
 Groups created before the log have no GROUP_CREATED entry: the app shows one built from the group's `createdAt` / `createdBy` (same id as a real one).
+
+---
+
+# Phone lookup
+
+Decided 2026-10-22. A registered user can be found by **email** (matched on the device against the synced `users` docs, as before) or by **phone number**, then added as a friend, to a group, and split with like anyone else.
+
+**Why not a field on `users/{uid}`:** every signed-in user can read every `users` doc, so a phone there would publish everyone's number. Instead the number sits in an owner-only doc, and a lookup index keyed by its hash says only *which uid* has it. You can find someone only by typing (or picking from your contacts) their exact number.
+
+## users/{uid}/private/profile
+
+| Field | Type | Notes |
+|---|---|---|
+| phone | string | E.164 (`+923001234567`): `[+][1-9][0-9]{6,14}`. The only field. |
+
+Access: **only the owner** reads or writes it; the doc id must be `profile`.
+- **Create / update:** the new number's lookup doc exists and is the caller's after the batch (`getAfter`), and on update the old number's lookup doc is gone after it (`!existsAfter`). So the private phone and the lookup doc always move together, and an account holds at most one number.
+- **Delete:** the number's lookup doc is gone after the batch.
+
+## userLookup/{key}
+
+`key = "p_" + lowercase hex SHA-256 of the E.164 number`. The rules compute it as `'p_' + hashing.sha256(phone).toHexString().lower()` (`toHexString()` is **uppercase**; checked on the emulator); the app as `PhoneNumbers.lookupKey`.
+
+| Field | Type | Notes |
+|---|---|---|
+| uid | string | == auth UID of the creator. The only field. |
+
+Access:
+- **get:** any signed-in user. **list:** never (no enumerating who has a number).
+- **create:** `uid == request.auth.uid`, and `key` equals the hash of the phone in the caller's own private doc after the batch (`getAfter`). Saving a number is one batch: set the private doc, delete the old number's lookup doc, create the new one.
+- **One number, one account:** a `set()` on an existing key is an update, and there is no update rule, so a claimed number can't be taken. The app reads the key first and says "This number is already used by another account."
+- **delete:** the owner (`resource.data.uid == request.auth.uid`), when changing or removing their number.
+
+## Normalisation
+
+Typed and contact numbers go to E.164 with Android's `PhoneNumberUtils.formatNumberToE164(raw, country)`, where country is the mobile network's, then the SIM's, then the language region's (`PhoneNumbers.country`, set in `SplitwiseApp`). A number typed with a leading `+` is kept as is (digits only).
+
+## Limits and privacy notes
+
+- **No SMS verification** (Spark plan). Anyone can save a number that isn't theirs, which also blocks its real owner from saving it. Mitigation: the app always shows the found account's name and masked email (`s•••@test.dev`) before adding, so the searcher confirms who it is.
+- **A hash doesn't hide a phone number.** Phone numbers are a small space: someone could hash every number in a range and `get` each key (each a billed read) to map numbers to uids, and so to names and emails via `users`. Only rate limiting (App Check, quotas) would slow that; there's none today.
+- Phone contacts are **not** matched in the background: the contacts disclosure promises they aren't uploaded, and 200 `get`s per screen would add up on Spark. A number is looked up only when the user types it or picks that one contact.
+- Numbers are never logged or sent to analytics.
+- No phone record is left for someone not on Splitwise: invitations are keyed by email, so "Let them know" sends the app link by WhatsApp or text instead.

@@ -192,6 +192,11 @@ class FirestoreSplitwiseRepository(
     override suspend fun changePassword(currentPassword: String, newPassword: String) =
         identity.changePassword(currentPassword, newPassword)
 
+    // ---- Phone lookup: server reads, so refused up front offline ----
+    override suspend fun loadPhone(): Result<String?> = usersSource.phone()
+    override suspend fun updatePhone(raw: String): Result<String?> = online(OnlineOnly.PHONE) { usersSource.setPhone(raw) }
+    override suspend fun findUserByPhone(raw: String): Result<Member?> = online(OnlineOnly.LOOKUP) { usersSource.findByPhone(raw) }
+
     // --- Ledger writes ---
 
     override suspend fun addGroup(group: Group): Result<Group> = createGroup(group, emptyList())

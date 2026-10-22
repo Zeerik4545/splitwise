@@ -36,6 +36,7 @@ import com.example.splitwise.ui.main.LocalBottomGlassPadding
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -161,6 +162,18 @@ fun ProfileScreen(
     val saved = stringResource(R.string.acct_saved)
     val failed = stringResource(R.string.acct_save_failed)
     val clean = cleanProfileName(name)
+    // The private phone number: the saved one (E.164, "" for none) once loaded, null until then; editable after that.
+    var savedPhone by remember { mutableStateOf<String?>(null) }
+    var phone by remember { mutableStateOf("") }
+    var phoneError by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        viewModel.loadPhone().fold(
+            onSuccess = { savedPhone = it.orEmpty(); phone = it.orEmpty() },
+            onFailure = { phoneError = it.message ?: failed },
+        )
+    }
+    val nameChanged = clean != member.name
+    val phoneChanged = savedPhone != null && phone.trim() != savedPhone
 
     SubScreen(R.string.acct_profile_title, onBack) {
         OutlinedTextField(
@@ -177,16 +190,42 @@ fun ProfileScreen(
             Text(member.email, style = MaterialTheme.typography.bodyLarge)
             Body(stringResource(if (verified) R.string.acct_profile_verified else R.string.acct_profile_not_verified))
         }
+        OutlinedTextField(
+            value = phone,
+            onValueChange = { phone = it; phoneError = null },
+            label = { Text(stringResource(R.string.acct_profile_phone_label)) },
+            enabled = savedPhone != null,
+            isError = phoneError != null,
+            supportingText = {
+                Text(
+                    phoneError ?: stringResource(R.string.acct_profile_phone_body),
+                    modifier = if (phoneError != null) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
+                )
+            },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+            modifier = Modifier.fillMaxWidth(),
+        )
         Button(
             onClick = {
                 saving = true
                 scope.launch {
-                    val result = viewModel.updateProfile(name)
+                    val nameResult = if (nameChanged) viewModel.updateProfile(name) else null
+                    // Saved as E.164 ("0300 1234567" -> "+923001234567"); a number another account uses fails here.
+                    val phoneResult = if (phoneChanged) viewModel.updatePhone(phone) else null
                     saving = false
-                    showMessage(if (result.isSuccess) saved else result.exceptionOrNull()?.message ?: failed)
+                    phoneResult?.fold(
+                        onSuccess = { savedPhone = it.orEmpty(); phone = it.orEmpty() },
+                        onFailure = { phoneError = it.message ?: failed },
+                    )
+                    val nameFailure = nameResult?.exceptionOrNull()
+                    when {
+                        nameFailure != null -> showMessage(nameFailure.message ?: failed)
+                        phoneResult?.isFailure != true -> showMessage(saved)
+                    }
                 }
             },
-            enabled = clean != null && clean != member.name && !saving,
+            enabled = clean != null && (nameChanged || phoneChanged) && !saving,
             shape = MaterialTheme.shapes.small,
             modifier = Modifier.fillMaxWidth(),
         ) { Text(stringResource(R.string.acct_save)) }

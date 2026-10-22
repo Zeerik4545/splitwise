@@ -29,6 +29,8 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,7 +51,10 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.example.splitwise.R
+import com.example.splitwise.data.PhoneNumbers
 import com.example.splitwise.data.contacts.filterContacts
+import com.example.splitwise.data.isPlausibleEmail
+import com.example.splitwise.data.maskEmail
 import com.example.splitwise.data.model.Invitation
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.domain.ledger.LedgerValidation
@@ -67,11 +72,19 @@ import com.example.splitwise.ui.contacts.PickRow
 import com.example.splitwise.ui.contacts.rememberDeviceContacts
 import com.example.splitwise.ui.expense.composer.FieldError
 import com.kyant.backdrop.backdrops.layerBackdrop
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Someone picked on the Add people screen: a Splitwise user ([memberId]), or a contact or typed entry with an
- * [email], or with only a name (and the contact's [phone], kept for "Let them know").
+ * The registered user a typed email or phone number belongs to, or null (SplitwiseViewModel.findUser; the shell
+ * provides it). Lets Add people offer someone who isn't a friend or co-member yet.
+ */
+internal val LocalFindUser = compositionLocalOf<suspend (String) -> Member?> { { null } }
+
+/**
+ * Someone picked on the Add people screen: a Splitwise user ([memberId]: a friend, co-member, or someone found by
+ * their email or phone number), or a contact or typed entry with an [email], or with only a name (and the contact's
+ * [phone], kept for "Let them know").
  */
 data class PersonPick(val key: String, val name: String, val memberId: String? = null, val email: String? = null, val phone: String? = null)
 
@@ -134,10 +147,24 @@ internal fun AddPeopleScreen(
     }
 
     val q = query.trim()
+    // The account a typed phone number or email belongs to, kept with the query it was found for.
+    val findUser = LocalFindUser.current
+    var lookup by remember { mutableStateOf<Pair<String, Member?>?>(null) }
+    LaunchedEffect(q) {
+        val phone = PhoneNumbers.looksLikePhone(q)
+        if (!phone && !isPlausibleEmail(Invitation.normalize(q))) return@LaunchedEffect
+        if (phone) delay(400) // a server read per pause in typing, not per keystroke; emails match on the device
+        lookup = q to findUser(q)
+    }
+    val peopleIds = remember(people) { people.mapTo(HashSet()) { it.id } }
+    val found = lookup?.takeIf { it.first == q }?.second
+        ?.takeIf { Invitation.normalize(it.email).let { email -> email != Invitation.normalize(myEmail) && email !in takenEmails } }
+    // Friends and co-members matching the query, plus whoever it found: someone not connected yet is picked like a friend.
     val friends = people.filter { matchesQuery(q, it.name, it.email) }
+        .let { list -> if (found == null || list.any { it.id == found.id }) list else list + found }
     // Contacts already in, or listed under On Splitwise, are left out; a guest of the same name counts as in.
-    val hiddenEmails = remember(people, takenEmails, myEmail) {
-        takenEmails + people.map { Invitation.normalize(it.email) } + Invitation.normalize(myEmail)
+    val hiddenEmails = remember(people, takenEmails, myEmail, found) {
+        takenEmails + (people + listOfNotNull(found)).map { Invitation.normalize(it.email) } + Invitation.normalize(myEmail)
     }
     val contacts = remember(contactsState.contacts, query, hiddenEmails, takenGuestNames) {
         contactsState.contacts
@@ -145,7 +172,7 @@ internal fun AddPeopleScreen(
             ?.let { filterContacts(it, query) }
     }
     // A typed address or name is offered unless a row above already is that person.
-    val exact = friends.any { it.name.equals(q, true) || it.email.equals(q, true) } ||
+    val exact = found != null || friends.any { it.name.equals(q, true) || it.email.equals(q, true) } ||
         contacts.orEmpty().any { it.name.equals(q, true) || it.email == q.lowercase() }
     val pickedEmails = picks.mapNotNull { it.email }
     val pickedNames = picks.filter { it.email == null }.map { it.name.lowercase() }
@@ -194,7 +221,9 @@ internal fun AddPeopleScreen(
                     itemsIndexed(friends, key = { _, it -> "m:" + it.id }) { index, member ->
                         if (index > 0) RowDivider()
                         val pick = PersonPick("m:" + member.id, member.name, memberId = member.id, email = member.email.ifBlank { null })
-                        PickRow(member.name, member.email.ifBlank { null }, pick.key in picked, { toggle(pick, it) }) {
+                        // Someone found by number isn't connected to the user yet: enough of the email to recognise them.
+                        val detail = if (member.id in peopleIds) member.email.ifBlank { null } else maskEmail(member.email)
+                        PickRow(member.name, detail, pick.key in picked, { toggle(pick, it) }) {
                             AvatarBadge(initials = member.initials, colorHex = member.avatarColorHex)
                         }
                     }

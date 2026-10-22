@@ -171,6 +171,9 @@ fun GroupComposerScreen(
 
     val candidates = people.filter { it.id != currentUser.id && !it.isGuest }
     val peopleById = candidates.associateBy { it.id }
+    // Add people can also pick someone found by email or phone who isn't in [people] yet: their names, by id.
+    var foundNames by rememberSaveable { mutableStateOf(mapOf<String, String>()) }
+    fun nameOf(id: String) = peopleById[id]?.name ?: foundNames[id] ?: id
     val phoneGuests = draft.guests.filter { it.id in draft.guestPhones }
     fun update(change: GroupDraft.() -> GroupDraft) {
         draft = draft.change()
@@ -267,7 +270,7 @@ fun GroupComposerScreen(
                 if (draft.hasOtherParticipants) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         draft.memberIds.forEach { id ->
-                            PersonChip(peopleById[id]?.name ?: id, onRemove = { update { copy(memberIds = memberIds - id) } })
+                            PersonChip(nameOf(id), onRemove = { update { copy(memberIds = memberIds - id) } })
                         }
                         draft.guests.forEach { guest ->
                             PersonChip(
@@ -293,7 +296,7 @@ fun GroupComposerScreen(
             }
 
             ComposerSummary(
-                members = listOf(stringResource(R.string.name_you)) + draft.memberIds.map { peopleById[it]?.name ?: it },
+                members = listOf(stringResource(R.string.name_you)) + draft.memberIds.map(::nameOf),
                 guests = draft.guests.map { it.name },
                 invites = draft.inviteEmails,
             )
@@ -328,6 +331,7 @@ fun GroupComposerScreen(
                 // The creator owns the group, so friends join directly.
                 val plan = planAddPeople(picks, isOwner = true)
                 val added = plan.guests.map { (name, phone) -> Guest(Guest.ID_PREFIX + newId(), name) to phone }
+                foundNames = foundNames + picks.mapNotNull { pick -> pick.memberId?.takeIf { it !in peopleById }?.let { it to pick.name } }
                 update {
                     copy(
                         memberIds = (memberIds + plan.memberIds).distinct(),

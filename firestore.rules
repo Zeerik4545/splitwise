@@ -46,6 +46,11 @@ rules_version = '2';
 //   - groups/{id}/activity/{eventId}: immutable log entries, read by members, created by the actor
 //     only in the batch whose change they describe (get = before, getAfter = after).
 //
+// Phone lookup (see "Phone lookup" in docs/FIRESTORE_SCHEMA.md):
+//   - users/{uid}/private/profile = { phone: E.164 }: owner-only (users docs are readable by everyone).
+//   - userLookup/p_<sha256 hex of the phone> = { uid }: get by any signed-in user, never listed;
+//     claimed by its owner in the batch that saves the matching private phone; one account per number.
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -216,6 +221,32 @@ service cloud.firestore {
 
     function invitationPath(invitationId) {
       return /databases/$(database)/documents/invitations/$(invitationId);
+    }
+
+    // ---------------------------------------------------------------
+    // Phone lookup
+    // ---------------------------------------------------------------
+    function privateProfilePath(uid) {
+      return /databases/$(database)/documents/users/$(uid)/private/profile;
+    }
+
+    function userLookupPath(key) {
+      return /databases/$(database)/documents/userLookup/$(key);
+    }
+
+    function isE164(val) {
+      return val is string && val.matches('[+][1-9][0-9]{6,14}');
+    }
+
+    // The client builds the same key (PhoneNumbers.lookupKey). toHexString() is uppercase, hence lower().
+    function phoneLookupKey(phone) {
+      return 'p_' + hashing.sha256(phone).toHexString().lower();
+    }
+
+    // After this batch, the lookup doc for [phone] exists and belongs to the caller.
+    function ownsLookupAfter(phone) {
+      return existsAfter(userLookupPath(phoneLookupKey(phone))) &&
+        getAfter(userLookupPath(phoneLookupKey(phone))).data.uid == request.auth.uid;
     }
 
     // Owner (createdBy): any change to the mutable fields (name, category, memberIds, guests).
@@ -584,6 +615,42 @@ service cloud.firestore {
 
       allow delete: if isAuthenticated() &&
         isUserAuthorizedToDelete(userId);
+
+      // The owner's phone number. Private: users/{uid} itself is readable by every signed-in user.
+      // Kept in step with userLookup: saving a number claims its lookup doc in the same batch, and
+      // changing or removing it deletes the old one, so an account holds at most one number.
+      match /private/{docId} {
+        allow read: if isAuthenticated() && request.auth.uid == userId;
+
+        allow create, update: if isAuthenticated() && request.auth.uid == userId &&
+          docId == 'profile' &&
+          request.resource.data.keys().hasOnly(['phone']) &&
+          isE164(request.resource.data.get('phone', null)) &&
+          ownsLookupAfter(request.resource.data.phone) &&
+          (resource == null || !existsAfter(userLookupPath(phoneLookupKey(resource.data.phone))));
+
+        allow delete: if isAuthenticated() && request.auth.uid == userId &&
+          !existsAfter(userLookupPath(phoneLookupKey(resource.data.phone)));
+      }
+    }
+
+    // -------------------------------------------------------------
+    // 1b. Phone lookup
+    // -------------------------------------------------------------
+    // userLookup/{key}: key = 'p_' + lowercase hex SHA-256 of an E.164 number, value { uid }.
+    // Finding someone needs their exact number (get by id); nobody may list. Create = the caller
+    // claims the number in their own private doc (getAfter: the same batch). An existing key is an
+    // update, which is denied, so a number belongs to one account until its owner deletes the key.
+    match /userLookup/{key} {
+      allow get: if isAuthenticated();
+
+      allow create: if isAuthenticated() &&
+        request.resource.data.keys().hasOnly(['uid']) &&
+        request.resource.data.get('uid', null) == request.auth.uid &&
+        existsAfter(privateProfilePath(request.auth.uid)) &&
+        key == phoneLookupKey(getAfter(privateProfilePath(request.auth.uid)).data.phone);
+
+      allow delete: if isAuthenticated() && resource.data.uid == request.auth.uid;
     }
 
     // -------------------------------------------------------------

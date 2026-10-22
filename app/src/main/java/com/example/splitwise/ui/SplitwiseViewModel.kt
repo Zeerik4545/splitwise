@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.splitwise.data.AuthenticationRepository
 import com.example.splitwise.data.JoinPreview
 import com.example.splitwise.data.LedgerRepository
+import com.example.splitwise.data.PhoneNumbers
 import com.example.splitwise.data.SplitwiseRepository
 import com.example.splitwise.data.SyncState
 import com.example.splitwise.data.model.Debt
@@ -281,6 +282,21 @@ class SplitwiseViewModel(
     suspend fun updateDefaultCurrency(code: String) = authenticationRepository.updateDefaultCurrency(code)
     fun securityInfo() = authenticationRepository.securityInfo()
     suspend fun changePassword(current: String, new: String) = authenticationRepository.changePassword(current, new)
+
+    // ---- Phone lookup ----
+    suspend fun loadPhone() = authenticationRepository.loadPhone()
+    suspend fun updatePhone(raw: String) = authenticationRepository.updatePhone(raw)
+    suspend fun findUserByPhone(raw: String) = ledgerRepository.findUserByPhone(raw)
+
+    /** The registered user [query] names exactly: an email (matched in the synced profiles) or a phone number; else null. */
+    suspend fun findUser(query: String): Member? {
+        val q = query.trim()
+        return when {
+            '@' in q -> Invitation.normalize(q).let { email -> ledgerRepository.members.value.find { Invitation.normalize(it.email) == email } }
+            PhoneNumbers.looksLikePhone(q) -> ledgerRepository.findUserByPhone(q).getOrNull()
+            else -> null
+        }
+    }
 
     // ---- M4: groups, guests, invitations ----
 

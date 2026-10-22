@@ -100,10 +100,10 @@
     <!-- Shell dialogs -->
     <string name="error_unknown">Unknown error</string>
     <string name="add_friend_title">Add a Friend</string>
-    <string name="add_friend_body">Enter your friend\'s email address. If they already use Splitwise, you\'re linked right away. If not, you can send them an invite by email, WhatsApp or text.</string>
-    <string name="add_friend_email_label">Friend\'s Email *</string>
+    <string name="add_friend_body">Enter your friend\'s email or phone number. If they already use Splitwise, you can add them right away. If not, you can send them an invite by email, WhatsApp or text.</string>
+    <string name="add_friend_email_label">Email or phone</string>
     <string name="add_friend_email_placeholder">friend@example.com</string>
-    <string name="add_friend_error_email_required">Please enter an email address</string>
+    <string name="add_friend_error_email_required">Enter an email or phone number</string>
     <string name="add_friend_error_already_friends">%1$s is already in your friends list</string>
     <string name="add_friend_error_self">You cannot add yourself as a friend</string>
     <string name="add_friend_error_invalid_email">Please enter a valid email address (e.g. friend@example.com)</string>
