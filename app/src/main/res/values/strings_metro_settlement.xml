@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Metro Line redesign of settle up (ui/settlement/). -->
-    <string name="metro_pay_station_payment">Payment, %1$s</string>
-    <string name="metro_pay_station_reversal">Reversal, %1$s</string>
     <string name="metro_pay_route_a11y">From %1$s to %2$s</string>
 </resources>
