@@ -309,6 +309,7 @@ private fun ShellNavDisplay(
                         accept = { viewModel.acceptInvitation(it.id) },
                         decline = { viewModel.declineInvitation(it.id) },
                         cancel = { viewModel.cancelInvitation(it.id) },
+                        joinLink = viewModel::joinLink,
                         showMessage = showMessage,
                     ),
                 )
