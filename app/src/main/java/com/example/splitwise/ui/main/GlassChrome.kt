@@ -382,7 +382,10 @@ internal fun GlassTabBar(
     }
 }
 
-/** Two or more text segments on one glass capsule; the selection flows like the tab bar's, the row swelling less. */
+/**
+ * Two or more text segments on one glass track. The selection flows like the tab bar's but stays inside the track:
+ * a segmented control is a closed track, so the pill never puffs past its slot and its stretch is clipped to the track.
+ */
 @Composable
 internal fun GlassSegmentedRow(
     backdrop: Backdrop,
@@ -397,8 +400,9 @@ internal fun GlassSegmentedRow(
         selected = selected,
         onSelect = onSelect,
         inset = 4.dp,
-        grow = 12.dp,
+        grow = 0.dp,
         swell = 4.dp,
+        contained = true,
         modifier = modifier.fillMaxWidth(),
         itemModifier = { Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp) },
     ) { index, ink ->
@@ -410,6 +414,7 @@ internal fun GlassSegmentedRow(
  * [count] equal slots on a glass capsule with an orange selection that flows between them, as iOS 26's tab bar: see
  * [LiquidSelection]. A tap selects at once (the motion is only visual); the capsule also drags, settling on release.
  * The capsule [grow]s that much under a press and the bar [swell]s that much; [inset] is the gutter round the slots.
+ * [contained] keeps the capsule (stretch, wobble, shadow) clipped inside the track and the items' press growth small.
  * Layers, bottom to top: the glass (with the light riding on the capsule), the capsule, the items in [ink].
  */
 @Composable
@@ -423,6 +428,7 @@ private fun LiquidSelectionBar(
     swell: Dp,
     modifier: Modifier,
     itemModifier: (index: Int) -> Modifier,
+    contained: Boolean = false,
     item: @Composable (index: Int, ink: Color) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -457,7 +463,7 @@ private fun LiquidSelectionBar(
                 .pointerInput(selection, rtl) { dragCapsule(selection, inset.toPx(), rtl) { settled(it) } }
                 .padding(inset),
         ) {
-            LiquidCapsule(backdrop, selection, grow, Modifier.matchParentSize())
+            LiquidCapsule(backdrop, selection, grow, Modifier.matchParentSize().then(if (contained) Modifier.clip(CircleShape) else Modifier))
             Row(Modifier.fillMaxWidth().selectableGroup()) {
                 repeat(count) { index ->
                     val isSelected = index == selected
@@ -478,8 +484,9 @@ private fun LiquidSelectionBar(
                             .then(itemModifier(index)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        // The items grow up to 20% under the press, like Kyant's tabs.
-                        Box(Modifier.graphicsLayer { val s = 1f + 0.2f * selection.pressure.value; scaleX = s; scaleY = s }) {
+                        // The items grow up to 20% under the press, like Kyant's tabs (8% in a contained track).
+                        val itemGrow = if (contained) 0.08f else 0.2f
+                        Box(Modifier.graphicsLayer { val s = 1f + itemGrow * selection.pressure.value; scaleX = s; scaleY = s }) {
                             item(index, if (isSelected) scheme.onPrimaryContainer else scheme.onSurface)
                         }
                     }
