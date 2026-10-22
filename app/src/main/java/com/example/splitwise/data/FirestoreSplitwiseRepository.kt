@@ -30,6 +30,8 @@ import com.example.splitwise.data.model.Guest
 import com.example.splitwise.data.model.Invitation
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.model.Settlement
+import com.example.splitwise.notifications.Push
+import com.example.splitwise.notifications.RelayEvent
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestore
@@ -55,13 +57,19 @@ class FirestoreSplitwiseRepository(
     /** Device connectivity (ConnectivityMonitor in the app). */
     override val isOnline: StateFlow<Boolean> = MutableStateFlow(true),
     /** Where the last sync time and queued/rejected writes persist (SharedPreferences in the app). */
-    keyValueStore: KeyValueStore = InMemoryStore()
+    keyValueStore: KeyValueStore = InMemoryStore(),
+    /** Push notifications: device registration and relay events (docs/NOTIFICATIONS.md). Null: none (tests). */
+    private val push: Push? = null,
 ) : SplitwiseRepository {
 
     // ---- M8 ----
     private val syncStore = SyncStore(keyValueStore)
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val writes = PendingWrites(appScope, { isOnline.value }, syncStore)
+    // Every create reaches the relay once the server has it: acked now, acked after going back online, or found by
+    // recheck after a restart. ponytail: if the app dies before the ack and comes back after the relay's recency
+    // window (10 min after the server got it), the relay refuses it as stale and nobody is notified; the write itself
+    // is safe and shows in their Activity. A write still queued on a phone that never reopens never syncs or notifies.
+    private val writes = PendingWrites(appScope, { isOnline.value }, syncStore, onConfirmed = { push?.notify(RelayEvent.confirmed(it)) })
     private var recheckJob: Job? = null
 
     private val identity = FirebaseIdentitySource(auth, firestore)
@@ -128,6 +136,7 @@ class FirestoreSplitwiseRepository(
             listeners.detach()
             clearLedgerState()
             listeners.start(user.uid)
+            push?.register(user.uid)
             writes.bind(user.uid)
             recheckQueuedWrites()
         } else {
@@ -182,7 +191,15 @@ class FirestoreSplitwiseRepository(
     override suspend fun refreshEmailVerification() =
         identity.refreshEmailVerification().also { mainThread.post { listeners.reconcile() } }
 
-    override fun signOut() = identity.signOut()
+    override fun signOut() {
+        val uid = auth.currentUser?.uid
+        if (push == null || uid == null) return identity.signOut()
+        // First, while the rules still let this user delete this device's token doc.
+        appScope.launch {
+            push.unregister(uid, isOnline.value)
+            identity.signOut()
+        }
+    }
 
     // ---- M9 ----
     override suspend fun updateProfile(name: String) = identity.updateProfile(name)
@@ -214,15 +231,15 @@ class FirestoreSplitwiseRepository(
     // M8: transactions can't run offline; refused up front (onlineOnly) instead of failing late or hanging.
     override suspend fun updateExpense(updated: Expense, expectedVersion: Int, reason: String): Result<Expense> = online(OnlineOnly.EDIT) {
         expensesSource.update(updated, expectedVersion, reason, currentUserId(), groupsSource::find)
-    }
+    }.onSuccess { push?.notify(RelayEvent.expenseChanged(updated.id)) }
 
     override suspend fun deleteExpense(expenseId: String): Result<Unit> = online(OnlineOnly.EDIT) {
         expensesSource.delete(expenseId, currentUserId(), groupsSource::find)
-    }
+    }.onSuccess { push?.notify(RelayEvent.expenseChanged(expenseId)) }
 
     override suspend fun restoreExpense(expenseId: String): Result<Unit> = online(OnlineOnly.EDIT) {
         expensesSource.restore(expenseId, currentUserId(), groupsSource::find)
-    }
+    }.onSuccess { push?.notify(RelayEvent.expenseChanged(expenseId)) }
 
     override suspend fun loadRevisions(expenseId: String): Result<List<ExpenseRevision>> = expensesSource.revisions(expenseId)
 
@@ -248,6 +265,7 @@ class FirestoreSplitwiseRepository(
 
     override suspend fun addToGroup(groupId: String, memberId: String): Result<Unit> =
         online(OnlineOnly.GROUP) { groupsSource.addMember(groupId, memberId, getMember(memberId)?.name, currentUserId(), myName()) }
+            .onSuccess { push?.notify(RelayEvent.memberAdded(groupId, memberId)) }
 
     override suspend fun inviteToGroup(groupId: String, email: String): Result<Invitation> = runCatching {
         val userId = currentUserId() ?: throw IllegalStateException("No user logged in")

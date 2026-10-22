@@ -15,21 +15,28 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation3.runtime.NavKey
 import com.example.splitwise.data.settings.AppPreferences
+import com.example.splitwise.notifications.DeepLinks
+import com.example.splitwise.notifications.NotificationPermissionPrompt
 import com.example.splitwise.theme.SplitwiseTheme
 import com.example.splitwise.ui.account.LocalAppPreferences
 import com.example.splitwise.ui.join.PendingJoin
+import kotlinx.coroutines.flow.MutableStateFlow
 
 class MainActivity : ComponentActivity() {
   // Application context: shares the prefs path cache SplitwiseApp warms off the main thread (StrictMode).
-  private val preferences by lazy { AppPreferences(applicationContext.getSharedPreferences("settings", MODE_PRIVATE)) }
+  private val settings by lazy { applicationContext.getSharedPreferences("settings", MODE_PRIVATE) }
+  private val preferences by lazy { AppPreferences(settings) }
   // A join link (App Link) waits here until a signed-in user answers it, across sign-up and process death.
-  private val pendingJoin by lazy { PendingJoin(applicationContext.getSharedPreferences("settings", MODE_PRIVATE)) }
+  private val pendingJoin by lazy { PendingJoin(settings) }
+  // A tapped notification's screen (DeepLinks) waits here until the signed-in shell opens it.
+  private val pendingOpen = MutableStateFlow<NavKey?>(null)
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     // A recreated activity (rotation, process death) gets the same intent again: its link was already taken.
-    if (savedInstanceState == null) takeJoinLink(intent)
+    if (savedInstanceState == null) takeLink(intent)
 
     val container = (application as SplitwiseApp).container
     enableEdgeToEdge()
@@ -41,27 +48,35 @@ class MainActivity : ComponentActivity() {
         Surface(modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }, color = MaterialTheme.colorScheme.background) {
           CompositionLocalProvider(LocalAppPreferences provides preferences) {
             val joinToken by pendingJoin.token.collectAsStateWithLifecycle()
+            val openLink by pendingOpen.collectAsStateWithLifecycle()
             MainNavigation(
               repository = container.splitwiseRepository,
               googleIdTokenProvider = container.googleIdTokenProvider,
               joinToken = joinToken,
               onJoinHandled = pendingJoin::clear,
+              openLink = openLink,
+              onOpenHandled = { pendingOpen.value = null },
             )
+            if (container.push != null) NotificationPermissionPrompt(container.splitwiseRepository, settings)
           }
         }
       }
     }
   }
 
-  // singleTop: a link opened while the app is running arrives here.
+  // singleTop: a link or notification opened while the app is running arrives here.
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
-    takeJoinLink(intent)
+    takeLink(intent)
   }
 
-  private fun takeJoinLink(intent: Intent) {
+  private fun takeLink(intent: Intent) {
     // Reopening from Recents replays the launch intent; that link was already handled.
     if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+    DeepLinks.parse(intent.getStringExtra(DeepLinks.EXTRA))?.let {
+      pendingOpen.value = it
+      return
+    }
     intent.data?.let { pendingJoin.offer(it.toString()) }
   }
 }
