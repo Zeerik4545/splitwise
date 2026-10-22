@@ -9,32 +9,6 @@ import kotlin.coroutines.EmptyCoroutineContext
 
 class LiquidSelectionTest {
     @Test
-    fun droplet_stretchesAlongTravelAndThins_clampedAt20Percent_squashesOnOvershoot() {
-        assertEquals(1f, dropletLength(0f), 1e-4f)
-        assertEquals(1f, dropletThickness(0f), 1e-4f)
-        // 2 spans a second: 15% off the length's divisor, 5% thinner.
-        assertEquals(1f / 0.85f, dropletLength(2f), 1e-4f)
-        assertEquals(0.95f, dropletThickness(2f), 1e-4f)
-        // However fast: 25% longer, 20% thinner at most.
-        assertEquals(1.25f, dropletLength(100f), 1e-4f)
-        assertEquals(0.8f, dropletThickness(100f), 1e-4f)
-        // The trail overshooting on arrival (negative speed) squashes it, clamped the same.
-        assertEquals(1f / 1.2f, dropletLength(-100f), 1e-4f)
-        assertEquals(1.2f, dropletThickness(-100f), 1e-4f)
-    }
-
-    @Test
-    fun capsule_growsByPixelsNotPercent_timesTheStretch_safeBeforeLayout() {
-        // 20px more on a 100px side at full puff, then stretched 1.25x.
-        assertEquals(1.5f, capsuleScale(puff = 1f, grow = 20f, side = 100f, stretch = 1.25f), 1e-4f)
-        assertEquals(1f, capsuleScale(puff = 0f, grow = 20f, side = 100f, stretch = 1f), 1e-4f)
-        // The puff's spring dips below rest on release.
-        assertEquals(0.98f, capsuleScale(puff = -0.1f, grow = 20f, side = 100f, stretch = 1f), 1e-4f)
-        // Not measured yet: no scale rather than NaN.
-        assertEquals(1f, capsuleScale(puff = 0f, grow = 20f, side = 0f, stretch = 1f), 1e-4f)
-    }
-
-    @Test
     fun drag_snapsToTheNearestSlot_withinTheBar() {
         assertEquals(1, nearestSlot(1.49f, 4))
         assertEquals(2, nearestSlot(1.51f, 4))

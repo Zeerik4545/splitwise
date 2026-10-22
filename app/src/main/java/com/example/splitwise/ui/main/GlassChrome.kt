@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -106,9 +107,6 @@ import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
-import com.kyant.backdrop.highlight.Highlight
-import com.kyant.backdrop.shadow.InnerShadow
-import com.kyant.backdrop.shadow.Shadow
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
@@ -366,7 +364,6 @@ internal fun GlassTabBar(
         selected = tabs.indexOf(selected),
         onSelect = { onSelect(tabs[it]) },
         inset = 6.dp,
-        grow = 20.dp,
         swell = 16.dp,
         modifier = modifier.padding(horizontal = 24.dp).fillMaxWidth().height(64.dp),
         // Icon-only: the name stays in semantics, so TalkBack (and tests) still read "Activity" etc.
@@ -376,10 +373,7 @@ internal fun GlassTabBar(
     }
 }
 
-/**
- * Two or more text segments on one glass track. The selection flows like the tab bar's but stays inside the track:
- * a segmented control is a closed track, so the pill never puffs past its slot and its stretch is clipped to the track.
- */
+/** Two or more text segments on one glass track, the selection sliding between them like the tab bar's. */
 @Composable
 internal fun GlassSegmentedRow(
     backdrop: Backdrop,
@@ -394,9 +388,7 @@ internal fun GlassSegmentedRow(
         selected = selected,
         onSelect = onSelect,
         inset = 4.dp,
-        grow = 0.dp,
         swell = 4.dp,
-        contained = true,
         modifier = modifier.fillMaxWidth(),
         itemModifier = { Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp) },
     ) { index, ink ->
@@ -407,9 +399,8 @@ internal fun GlassSegmentedRow(
 /**
  * [count] equal slots on a glass capsule with an orange selection that flows between them, as iOS 26's tab bar: see
  * [LiquidSelection]. A tap selects at once (the motion is only visual); the capsule also drags, settling on release.
- * The capsule [grow]s that much under a press and the bar [swell]s that much; [inset] is the gutter round the slots.
- * [contained] keeps the capsule (stretch, wobble, shadow) clipped inside the track and the items' press growth small.
- * Layers, bottom to top: the glass (with the light riding on the capsule), the capsule, the items in [ink].
+ * Under a press the bar [swell]s that much, items and all, while the capsule only slides; [inset] is the gutter round
+ * the slots. Layers, bottom to top: the glass (with the light riding on the capsule), the capsule, the items in [ink].
  */
 @Composable
 private fun LiquidSelectionBar(
@@ -418,11 +409,9 @@ private fun LiquidSelectionBar(
     selected: Int,
     onSelect: (Int) -> Unit,
     inset: Dp,
-    grow: Dp,
     swell: Dp,
     modifier: Modifier,
     itemModifier: (index: Int) -> Modifier,
-    contained: Boolean = false,
     item: @Composable (index: Int, ink: Color) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -457,7 +446,7 @@ private fun LiquidSelectionBar(
                 .pointerInput(selection, rtl) { dragCapsule(selection, inset.toPx(), rtl) { settled(it) } }
                 .padding(inset),
         ) {
-            LiquidCapsule(backdrop, selection, grow, Modifier.matchParentSize().then(if (contained) Modifier.clip(CircleShape) else Modifier))
+            LiquidCapsule(selection, Modifier.matchParentSize())
             Row(Modifier.fillMaxWidth().selectableGroup()) {
                 repeat(count) { index ->
                     val isSelected = index == selected
@@ -478,11 +467,7 @@ private fun LiquidSelectionBar(
                             .then(itemModifier(index)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        // The items grow up to 20% under the press, like Kyant's tabs (8% in a contained track).
-                        val itemGrow = if (contained) 0.08f else 0.2f
-                        Box(Modifier.graphicsLayer { val s = 1f + itemGrow * selection.pressure.value; scaleX = s; scaleY = s }) {
-                            item(index, if (isSelected) scheme.onPrimaryContainer else scheme.onSurface)
-                        }
+                        item(index, if (isSelected) scheme.onPrimaryContainer else scheme.onSurface)
                     }
                 }
             }
@@ -498,16 +483,9 @@ private fun GraphicsLayerScope.swellBar(selection: LiquidSelection, swell: Dp) {
     translationX = selection.lean(size.width, 4.dp.toPx())
 }
 
-/**
- * The orange capsule: placed at the selection's slot (layout phase), puffed out and stretched (layer), and while pressed
- * turned to orange glass like [GlassFab]'s, at most a quarter clear so its ink keeps >= 3:1, bending what's beneath at
- * its rim (Android 13+), with a highlight, a shadow and an inner shadow (draw). At rest it's the solid capsule it was.
- * Below Android 12 it stays solid; the motion is the same.
- */
+/** The orange capsule, placed at the selection's slot in the layout phase: it slides, never changing shape. */
 @Composable
-private fun LiquidCapsule(backdrop: Backdrop, selection: LiquidSelection, grow: Dp, modifier: Modifier) {
-    val fill = MaterialTheme.colorScheme.primaryContainer
-    val glassy = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+private fun LiquidCapsule(selection: LiquidSelection, modifier: Modifier) {
     Box(
         modifier
             .layout { measurable, constraints ->
@@ -517,34 +495,7 @@ private fun LiquidCapsule(backdrop: Backdrop, selection: LiquidSelection, grow: 
                     capsule.placeRelative((selection.position.value * slot).roundToInt(), 0)
                 }
             }
-            .drawBackdrop(
-                backdrop = backdrop,
-                shape = { CircleShape },
-                effects = {
-                    val p = selection.pressure.value.coerceIn(0f, 1f)
-                    if (glassy && p > 0f) {
-                        vibrancy()
-                        blur(4.dp.toPx())
-                        lens(10.dp.toPx() * p, 14.dp.toPx() * p, chromaticAberration = true)
-                    }
-                },
-                // None at rest, so the idle capsule draws no shadow or highlight passes.
-                highlight = { selection.pressure.value.takeIf { it > 0f }?.let { Highlight.Default.copy(alpha = it.coerceAtMost(1f)) } },
-                shadow = { selection.pressure.value.takeIf { it > 0f }?.let { Shadow(alpha = it.coerceAtMost(1f)) } },
-                innerShadow = {
-                    selection.pressure.value.takeIf { it > 0f }?.let { InnerShadow(radius = 8.dp * it.coerceAtMost(1f), alpha = it.coerceAtMost(1f)) }
-                },
-                layerBlock = {
-                    val speed = selection.speed
-                    scaleX = capsuleScale(selection.growX.value, grow.toPx(), size.width, dropletLength(speed))
-                    scaleY = capsuleScale(selection.growY.value, grow.toPx(), size.height, dropletThickness(speed))
-                },
-                onDrawSurface = {
-                    val p = selection.pressure.value.coerceIn(0f, 1f)
-                    if (glassy && p > 0f) drawRect(fill, blendMode = BlendMode.Hue)
-                    drawRect(fill.copy(alpha = if (glassy) 1f - 0.25f * p else 1f))
-                },
-            ),
+            .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
     )
 }
 

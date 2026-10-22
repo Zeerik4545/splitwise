@@ -18,14 +18,13 @@ import kotlin.math.sign
  * The motion of a liquid selection, iOS 26's tab bar, shared by [GlassTabBar] and [GlassSegmentedRow]. Adapted from
  * Kyant0/AndroidLiquidGlass catalog (Apache-2.0): its DampedDragAnimation and LiquidBottomTabs.
  *
- * [position] is the capsule's slot as a float. A tap presses the selection ([pressure] to 1: the bar swells, the items
- * grow, the capsule turns to glass under a light; [growX] and [growY] puff the capsule out on springs that wobble out
- * of step), flows it to the new slot and lets go once it's nearly there. While it flows, [speed] trails its velocity
- * on a looser spring: the capsule stretches along its travel like a droplet, then squashes as the trail overshoots on
- * arrival. A drag carries it (the bar leans up to 4dp after the finger); on release it settles in the nearest slot.
+ * [position] is the capsule's slot as a float. As on iOS, only the bar reacts to the touch: a tap presses it ([pressure]
+ * to 1: the bar swells under a light) while the capsule slides to the new slot, unchanged in shape, and lets go once
+ * it's nearly there. A drag carries the capsule (the bar leans up to 4dp after the finger); on release it settles in
+ * the nearest slot.
  *
  * Everything here is read in the layout, layer and draw phases only: a move never recomposes. With animations off
- * (animator duration scale 0) it jumps: no press, no stretch, no lean.
+ * (animator duration scale 0) it jumps: no press, no lean.
  */
 @Stable
 internal class LiquidSelection(initial: Int, val count: Int, private val scope: CoroutineScope) {
@@ -36,24 +35,15 @@ internal class LiquidSelection(initial: Int, val count: Int, private val scope: 
     /** Where a drag has carried it, in slots. */
     private var aim = initial.toFloat()
 
-    /** Which way it last travelled, so the trail's overshoot reads as a squash, not another stretch. */
-    private var heading = 1f
-
     /** A finger is on it: arriving doesn't let go. */
     private var held = false
 
-    /** Slots from the first to the last (at least 1): [speed]'s unit, as in Kyant's catalog. */
+    /** Slots from the first to the last (at least 1): the unit of the arrival check, as in Kyant's catalog. */
     private val span = (count - 1).coerceAtLeast(1)
 
     val position = Animatable(initial.toFloat(), 0.001f)
     val pressure = Animatable(0f, 0.001f)
-    val growX = Animatable(0f, 0.001f)
-    val growY = Animatable(0f, 0.001f)
-    private val trail = Animatable(0f, 0.001f)
     private val pull = Animatable(0f, 0.5f)
-
-    /** Velocity along its travel, in spans a second, trailing the real one on a spring. */
-    val speed: Float get() = trail.value * heading
 
     /** How far the bar leans after a dragging finger, for a bar [width] px wide, at most [max] px. */
     fun lean(width: Float, max: Float): Float = rubberBand(pull.value, width, max)
@@ -111,11 +101,7 @@ internal class LiquidSelection(initial: Int, val count: Int, private val scope: 
     }
 
     private suspend fun flow(to: Float) {
-        position.animateTo(to, FlowSpring) {
-            val v = velocity / span
-            if (abs(v) > 0.1f) heading = sign(v)
-            scope.launch { trail.animateTo(v, TrailSpring) }
-        }
+        position.animateTo(to, FlowSpring)
     }
 
     /** Lets go once the capsule is within 2.5% of the span from its slot, as Kyant's catalog does. */
@@ -126,34 +112,17 @@ internal class LiquidSelection(initial: Int, val count: Int, private val scope: 
 
     private fun press(to: Float) {
         scope.launch { pressure.animateTo(to, PressSpring) }
-        scope.launch { growX.animateTo(to, GrowXSpring) }
-        scope.launch { growY.animateTo(to, GrowYSpring) }
     }
 }
 
-// Kyant's catalog springs: the capsule flows stiff and critically damped, the press is quick, the puff wobbles (X
-// and Y out of step), the trailing velocity overshoots, and the bar's lean settles softly.
+// Kyant's catalog springs: the capsule slides stiff and critically damped, the press is quick, and the bar's lean
+// settles softly.
 private val FlowSpring = spring(1f, 1000f, 0.001f)
 private val PressSpring = spring(1f, 1000f, 0.001f)
-private val GrowXSpring = spring(0.6f, 250f, 0.001f)
-private val GrowYSpring = spring(0.7f, 250f, 0.001f)
-private val TrailSpring = spring(0.5f, 300f, 0.01f)
 private val LeanSpring = spring(1f, 300f, 0.5f)
 
 /** Animations off (animator duration scale 0): springs would end at once, so skip them rather than jump through them. */
 internal fun reducedMotion(context: CoroutineContext): Boolean = context[MotionDurationScale]?.scaleFactor == 0f
-
-/**
- * The droplet: at [speed] spans a second along its travel the capsule grows longer, by up to 25% ([dropletLength]), and
- * thinner, by up to 20% ([dropletThickness]). A negative speed (the trail overshooting on arrival) squashes it instead.
- */
-internal fun dropletLength(speed: Float): Float = 1f / (1f - (speed * 0.075f).coerceIn(-0.2f, 0.2f))
-
-internal fun dropletThickness(speed: Float): Float = 1f - (speed * 0.025f).coerceIn(-0.2f, 0.2f)
-
-/** The capsule's scale along a [side] px long: [grow] px more at full [puff], times the droplet's [stretch]. */
-internal fun capsuleScale(puff: Float, grow: Float, side: Float, stretch: Float): Float =
-    if (side <= 0f) 1f else (1f + puff * grow / side) * stretch
 
 /** The slot a drag ends nearest. */
 internal fun nearestSlot(position: Float, count: Int): Int = position.roundToInt().coerceIn(0, count - 1)
