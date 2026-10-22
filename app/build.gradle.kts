@@ -28,9 +28,8 @@ android {
             buildConfigField("String", "RELAY_URL", "\"http://10.0.2.2:8787\"")
         }
         release {
-            // Paste the deployed Worker's URL here, e.g. "https://splitwise-relay.<account>.workers.dev" (no trailing
-            // slash). Until then release builds register for push but never trigger one.
-            buildConfigField("String", "RELAY_URL", "\"\"")
+            // The deployed Worker (relay/, `npx wrangler deploy`), no trailing slash.
+            buildConfigField("String", "RELAY_URL", "\"https://splitwise-relay.tahirniacci009.workers.dev\"")
             // ponytail: signed with the debug key so testers' installs keep Google sign-in and App Links (both
             // registered for it); switch to a Play upload key + its SHAs in Firebase and assetlinks before publishing.
             signingConfig = signingConfigs.getByName("debug")
