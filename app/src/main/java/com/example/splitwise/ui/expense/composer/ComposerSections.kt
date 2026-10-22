@@ -23,6 +23,8 @@ import com.example.splitwise.theme.InkSoft
 import com.example.splitwise.theme.OwesOrangeOnDark
 import com.example.splitwise.ui.expense.PanelMuted
 import com.example.splitwise.ui.main.GlassSegmentedRow
+import com.example.splitwise.ui.main.liquidPress
+import com.example.splitwise.ui.main.rememberLiquidPress
 import com.kyant.backdrop.backdrops.emptyBackdrop
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -567,7 +569,10 @@ internal fun panelFieldColors() = TextFieldDefaults.colors(
 /** The orange line as it reads on ink: cursor and selection on the panel. */
 private val PanelAccent = Color(0xFFFF9A5C)
 
-/** The group or person on a glass capsule over the ink: its badge, its name, and a chevron when it can change. */
+/**
+ * The group or person on a glass capsule over the ink: its badge, its name, and a chevron when it can change. It swells
+ * and lights under a finger ([liquidPress]).
+ */
 @Composable
 private fun ContextCapsule(
     form: ExpenseForm,
@@ -579,12 +584,13 @@ private fun ContextCapsule(
 ) {
     // 24dp corners: a capsule at one line, still a pill when a long name or a large font wraps it.
     val shape = RoundedCornerShape(24.dp)
+    val press = rememberLiquidPress()
     Row(
         modifier
-            .clip(shape)
+            .liquidPress(press, shape)
             .background(Color.White.copy(alpha = 0.10f))
             .border(1.dp, Color.White.copy(alpha = 0.22f), shape)
-            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(interactionSource = null, indication = press, role = Role.Button, onClick = onClick) else Modifier)
             .heightIn(min = 48.dp)
             .padding(start = if (form.hasContext) 8.dp else 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -615,8 +621,9 @@ private fun PanelText(text: String, color: Color, announce: Boolean = false) {
 }
 
 /**
- * A choice capsule (payer, date): 48dp, filled in the primary container when chosen, outlined when not. One of a
- * selectable group; [description] replaces the label for TalkBack when the label alone is ambiguous.
+ * A choice capsule (payer, date): 48dp, filled in the primary container when chosen, outlined when not; it swells
+ * under a finger like glass ([liquidPress]). One of a selectable group; [description] replaces the label for TalkBack
+ * when the label alone is ambiguous.
  */
 @Composable
 private fun Capsule(
@@ -627,13 +634,14 @@ private fun Capsule(
     leading: (@Composable () -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val press = rememberLiquidPress()
     Row(
         Modifier
             .heightIn(min = 48.dp)
-            .clip(CircleShape)
+            .liquidPress(press, CircleShape)
             .background(if (selected) scheme.primaryContainer else scheme.surface)
             .border(1.dp, if (selected) scheme.primaryContainer else scheme.outlineVariant, CircleShape)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .selectable(selected = selected, interactionSource = null, indication = press, role = Role.RadioButton, onClick = onClick)
             .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
             .padding(start = if (leading != null) 6.dp else 18.dp, end = 18.dp),
         verticalAlignment = Alignment.CenterVertically,

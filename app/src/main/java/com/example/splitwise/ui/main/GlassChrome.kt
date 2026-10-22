@@ -1,14 +1,23 @@
 package com.example.splitwise.ui.main
 
 import android.os.Build
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.FocusInteraction
+import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -38,6 +47,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,24 +56,40 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
+import androidx.compose.ui.node.DelegatableNode
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -85,6 +111,8 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
+import kotlinx.coroutines.launch
+import kotlin.math.min
 
 /** Pill height plus its bottom margin: the space below a screen's last item so it can scroll clear of the pill. */
 internal val GlassBarReserve: Dp = 64.dp + 12.dp + 16.dp
@@ -149,6 +177,7 @@ internal fun rememberGlassBackdrop(): LayerBackdrop {
  * Neutral glass (no [tint]) carries onSurface text and icons: its surface (light 0.6, dark 0.7) keeps that >= 4.5:1
  * even over solid ink (light) or white (dark). A [tint] makes prominent glass for the primary action; at 0.75 its
  * on-colour icon keeps >= 3:1 over any backdrop. [surfaceAlpha] overrides either default when the content needs more.
+ * [press] makes the glass swell under a finger; pass the same [LiquidPress] as the control's indication for the light.
  */
 @Composable
 internal fun Modifier.liquidGlass(
@@ -156,7 +185,7 @@ internal fun Modifier.liquidGlass(
     shape: Shape,
     tint: Color? = null,
     surfaceAlpha: Float? = null,
-    pressScale: () -> Float = { 1f },
+    press: LiquidPress? = null,
 ): Modifier {
     val scheme = MaterialTheme.colorScheme
     val dark = scheme.surface.luminance() < 0.5f
@@ -174,17 +203,133 @@ internal fun Modifier.liquidGlass(
             blur(4.dp.toPx())
             lens(16.dp.toPx(), 32.dp.toPx())
         },
-        layerBlock = {
-            scaleX = pressScale()
-            scaleY = pressScale()
-        },
+        // The swell goes through the library's layer block, so it also un-scales what the lens samples.
+        layerBlock = if (press != null) {{ swell(press) }} else null,
         onDrawSurface = {
             // Hue keeps the backdrop's light and shade but takes the tint's colour, so tinted glass still looks like glass.
             if (tint != null) drawRect(tint, blendMode = BlendMode.Hue)
             drawRect(surface)
         },
     )
-    return if (tint == null) glass.border(1.dp, glassRim(), shape) else glass
+    val rimmed = if (tint == null) glass.border(1.dp, glassRim(), shape) else glass
+    return if (press != null) rimmed.followPointer(press) else rimmed
+}
+
+/**
+ * Liquid Glass's touch response (iOS's interactive glass), in place of a ripple: under a finger the control swells and
+ * brightens, and a soft white light rises under the finger and follows it; on release it springs back a little past
+ * rest and the light fades. Keyboard focus (keyboard navigation only, not a text field being typed in) lifts it
+ * halfway. With animations off (animator duration scale 0) it doesn't swell; the light alone shows.
+ *
+ * One per control, in two places: the swell upstream of the control's surface (`liquidGlass(press = ...)`, or
+ * [liquidPress] for a capsule that isn't glass), and the light as the `indication` of its clickable or selectable,
+ * where it draws between the surface and the content. Disabled controls emit no presses, so they don't react.
+ * Progress and finger are state read only in the layer and draw phases: a drag never recomposes.
+ */
+@Stable
+internal class LiquidPress : IndicationNodeFactory {
+    internal val progress = Animatable(0f, visibilityThreshold = 0.001f)
+    internal var position by mutableStateOf(Offset.Unspecified)
+    internal var still = false
+
+    override fun create(interactionSource: InteractionSource): DelegatableNode = LiquidLightNode(this, interactionSource)
+    override fun equals(other: Any?) = this === other
+    override fun hashCode() = System.identityHashCode(this)
+}
+
+@Composable
+internal fun rememberLiquidPress(): LiquidPress = remember { LiquidPress() }
+
+/**
+ * The swell for a control that isn't glass (a capsule on the page or the ink panel). Put it before the control's
+ * background: it clips to [shape] like `clip`. Give the control's clickable `indication = press` for the light.
+ */
+internal fun Modifier.liquidPress(press: LiquidPress, shape: Shape): Modifier =
+    graphicsLayer {
+        swell(press)
+        this.shape = shape
+        clip = true
+    }.followPointer(press)
+
+/**
+ * Scale at press [progress]: [grow] along the [longerSide], at most 8%, so a 40dp button swells 8% and a full-width one
+ * about 1%. [progress] overshoots both ways on its spring, so the release dips just under 1 before settling.
+ */
+internal fun liquidSwell(progress: Float, longerSide: Float, grow: Float, still: Boolean): Float =
+    if (still || longerSide <= 0f) 1f else 1f + progress * (grow / longerSide).coerceAtMost(0.08f)
+
+private fun GraphicsLayerScope.swell(press: LiquidPress) {
+    val scale = liquidSwell(press.progress.value, size.maxDimension, 4.dp.toPx(), press.still)
+    scaleX = scale
+    scaleY = scale
+}
+
+/** Kyant's catalog spring for its interactive glass: soft enough to overshoot on the way back. */
+private val LiquidSpring = spring(dampingRatio = 0.5f, stiffness = 300f, visibilityThreshold = 0.001f)
+
+/** Keeps the light under the finger. Initial pass, nothing consumed: clickables and scrolling parents still get every event. */
+private fun Modifier.followPointer(press: LiquidPress): Modifier = pointerInput(press) {
+    awaitPointerEventScope {
+        while (true) {
+            val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull() ?: continue
+            if (change.pressed) press.position = change.position
+        }
+    }
+}
+
+/**
+ * The light, as Kyant's catalog draws it: a white wash and a radial glow (full to half its radius, gone at 1.5x the
+ * control's short side, at most 72dp so a menu panel lights an item, not the lot) at the finger, both added (Plus) so
+ * it lifts ink and tints alike and never greys. Its brush is centred at zero and translated, so it's built once per
+ * size, not per frame.
+ */
+private class LiquidLightNode(private val press: LiquidPress, private val source: InteractionSource) :
+    Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
+    private var radius = 0f
+    private var light: Brush? = null
+
+    override fun onAttach() {
+        coroutineScope.launch {
+            var pressed = false
+            var focused = false
+            source.interactions.collect { interaction ->
+                when (interaction) {
+                    is PressInteraction.Press -> {
+                        pressed = true
+                        press.position = interaction.pressPosition
+                    }
+                    is PressInteraction.Release, is PressInteraction.Cancel -> pressed = false
+                    is FocusInteraction.Focus -> focused = currentValueOf(LocalInputModeManager).inputMode == InputMode.Keyboard
+                    is FocusInteraction.Unfocus -> focused = false
+                    else -> return@collect
+                }
+                // Animations off: springs end at once, so skip the swell rather than jump it.
+                press.still = coroutineContext[MotionDurationScale]?.scaleFactor == 0f
+                launch { press.progress.animateTo(if (pressed) 1f else if (focused) 0.5f else 0f, LiquidSpring) }
+            }
+        }
+    }
+
+    override fun ContentDrawScope.draw() {
+        val p = press.progress.value.coerceIn(0f, 1f)
+        if (p > 0f) {
+            val r = min(size.minDimension, 48.dp.toPx()) * 1.5f
+            val brush = light.takeIf { r == radius } ?: Brush.radialGradient(
+                0f to Color.White,
+                0.5f to Color.White,
+                0.75f to Color.White.copy(alpha = 0.5f),
+                1f to Color.White.copy(alpha = 0f),
+                center = Offset.Zero,
+                radius = r,
+            ).also { light = it; radius = r }
+            drawRect(Color.White, alpha = 0.08f * p, blendMode = BlendMode.Plus)
+            val at = press.position
+            val x = if (at.isSpecified) at.x.coerceIn(0f, size.width) else size.width / 2
+            val y = if (at.isSpecified) at.y.coerceIn(0f, size.height) else size.height / 2
+            translate(x, y) { drawCircle(brush, radius = r, center = Offset.Zero, alpha = 0.15f * p, blendMode = BlendMode.Plus) }
+        }
+        drawContent()
+    }
 }
 
 /** Orange capsule that slides to the selected slot of a glass segmented control or tab bar. */
@@ -228,12 +373,13 @@ internal fun GlassTabBar(
             tabs.forEach { tab ->
                 val isSelected = tab == selected
                 val label = stringResource(tab.label)
+                val press = rememberLiquidPress()
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clip(CircleShape)
-                        .selectable(selected = isSelected, role = Role.Tab, onClick = { onSelect(tab) })
+                        .liquidPress(press, CircleShape)
+                        .selectable(selected = isSelected, interactionSource = null, indication = press, role = Role.Tab, onClick = { onSelect(tab) })
                         // Icon-only: the name stays in semantics, so TalkBack (and tests) still read "Activity" etc.
                         .semantics { text = AnnotatedString(label) },
                     contentAlignment = Alignment.Center,
@@ -263,12 +409,13 @@ internal fun GlassSegmentedRow(
         Row(Modifier.fillMaxWidth().padding(4.dp).selectableGroup()) {
             options.forEachIndexed { index, label ->
                 val isSelected = index == selected
+                val press = rememberLiquidPress()
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
-                        .clip(CircleShape)
-                        .selectable(selected = isSelected, role = Role.Tab, onClick = { onSelect(index) })
+                        .liquidPress(press, CircleShape)
+                        .selectable(selected = isSelected, interactionSource = null, indication = press, role = Role.Tab, onClick = { onSelect(index) })
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -293,6 +440,8 @@ internal fun GlassSearchField(
     modifier: Modifier = Modifier,
 ) {
     val ink = MaterialTheme.colorScheme.onSurface
+    val presses = remember { MutableInteractionSource() }
+    val press = rememberLiquidPress()
     TextField(
         value = query,
         onValueChange = onQueryChange,
@@ -320,12 +469,13 @@ internal fun GlassSearchField(
             focusedTrailingIconColor = ink,
             unfocusedTrailingIconColor = ink,
         ),
-        modifier = modifier.fillMaxWidth().liquidGlass(backdrop, CircleShape),
+        interactionSource = presses,
+        modifier = modifier.fillMaxWidth().liquidGlass(backdrop, CircleShape, press = press).indication(presses, press),
     )
 }
 
 /**
- * A screen's main action as an [icon] on orange-tinted glass that dips when pressed. Icon-only: [label] (what it
+ * A screen's main action as an [icon] on orange-tinted glass that swells under a finger. Icon-only: [label] (what it
  * does, e.g. "New group") stays in semantics for TalkBack and tests. Place it with [GlassFabPadding].
  */
 @Composable
@@ -336,15 +486,13 @@ internal fun GlassFab(
     modifier: Modifier = Modifier,
     icon: ImageVector = Icons.Default.Add,
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.9f else 1f, label = "fabPress")
+    val press = rememberLiquidPress()
     Box(
         modifier = modifier
             .size(56.dp)
-            .liquidGlass(backdrop, CircleShape, tint = MaterialTheme.colorScheme.primary, pressScale = { scale })
+            .liquidGlass(backdrop, CircleShape, tint = MaterialTheme.colorScheme.primary, press = press)
             .clip(CircleShape)
-            .clickable(interactionSource = interaction, indication = ripple(), role = Role.Button, onClick = onClick)
+            .clickable(interactionSource = null, indication = press, role = Role.Button, onClick = onClick)
             .semantics { text = AnnotatedString(label) },
         contentAlignment = Alignment.Center,
     ) {
@@ -365,9 +513,7 @@ internal fun GlassButton(
     enabled: Boolean = true,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.96f else 1f, label = "glassButtonPress")
+    val press = rememberLiquidPress()
     val scheme = MaterialTheme.colorScheme
     val dark = scheme.surface.luminance() < 0.5f
     Row(
@@ -379,10 +525,10 @@ internal fun GlassButton(
                 CircleShape,
                 tint = if (enabled) scheme.primary else null,
                 surfaceAlpha = if (!enabled) 0.9f else if (dark) 0.75f else 0.96f,
-                pressScale = { scale },
+                press = press,
             )
             .clip(CircleShape)
-            .clickable(enabled = enabled, interactionSource = interaction, indication = ripple(), role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, interactionSource = null, indication = press, role = Role.Button, onClick = onClick)
             .padding(horizontal = 24.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
@@ -395,7 +541,7 @@ internal fun GlassButton(
 
 /**
  * Round glass button for top bars (close, back, more), like Liquid Glass toolbar buttons: a 40dp lens with a rim
- * and soft shadow in a 48dp target, dipping when pressed. No backdrop to bend up there, so it samples nothing.
+ * and soft shadow in a 48dp target, swelling under a finger. No backdrop to bend up there, so it samples nothing.
  */
 @Composable
 internal fun GlassIconButton(
@@ -405,16 +551,14 @@ internal fun GlassIconButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.88f else 1f, label = "glassButtonPress")
+    val press = rememberLiquidPress()
     Box(modifier.size(48.dp), contentAlignment = Alignment.Center) {
         Box(
             Modifier
                 .size(40.dp)
-                .liquidGlass(emptyBackdrop(), CircleShape, pressScale = { scale })
+                .liquidGlass(emptyBackdrop(), CircleShape, press = press)
                 .clip(CircleShape)
-                .clickable(enabled = enabled, interactionSource = interaction, indication = ripple(), role = Role.Button, onClick = onClick),
+                .clickable(enabled = enabled, interactionSource = null, indication = press, role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -440,15 +584,13 @@ internal fun GlassCapsule(
     modifier: Modifier = Modifier,
     description: String? = null,
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.94f else 1f, label = "glassCapsulePress")
+    val press = rememberLiquidPress()
     Row(
         modifier
             .heightIn(min = 48.dp)
-            .liquidGlass(emptyBackdrop(), CircleShape, pressScale = { scale })
+            .liquidGlass(emptyBackdrop(), CircleShape, press = press)
             .clip(CircleShape)
-            .clickable(interactionSource = interaction, indication = ripple(), role = Role.Button, onClick = onClick)
+            .clickable(interactionSource = null, indication = press, role = Role.Button, onClick = onClick)
             .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
             .padding(start = 14.dp, end = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -461,21 +603,38 @@ internal fun GlassCapsule(
 
 /**
  * Dropdown for a [GlassIconButton]: a rounded panel with the glass rim and a deep soft shadow. Popups live in their own
- * window, so there's nothing to blur; the panel stays opaque enough for its text.
+ * window, so there's nothing to blur; the panel stays opaque enough for its text. Its items are the callers' own
+ * M3 rows, so instead of their grey ripples the panel carries the liquid light: it rises where the finger lands and
+ * follows it from item to item (no swell; the panel stays put).
  */
 @Composable
 internal fun GlassMenu(expanded: Boolean, onDismissRequest: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismissRequest,
-        shape = RoundedCornerShape(20.dp),
-        containerColor = if (scheme.surface.luminance() < 0.5f) scheme.surfaceContainerHigh else scheme.surface,
-        tonalElevation = 0.dp,
-        shadowElevation = 16.dp,
-        border = BorderStroke(1.dp, glassRim()),
-        content = content,
-    )
+    val presses = remember { MutableInteractionSource() }
+    val press = rememberLiquidPress()
+    CompositionLocalProvider(LocalRippleConfiguration provides null) {
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = onDismissRequest,
+            modifier = Modifier.reportPresses(presses).followPointer(press).indication(presses, press),
+            shape = RoundedCornerShape(20.dp),
+            containerColor = if (scheme.surface.luminance() < 0.5f) scheme.surfaceContainerHigh else scheme.surface,
+            tonalElevation = 0.dp,
+            shadowElevation = 16.dp,
+            border = BorderStroke(1.dp, glassRim()),
+            content = content,
+        )
+    }
+}
+
+/** Reports every finger on the panel to [presses] as a press, without consuming it, so the items still get their taps. */
+private fun Modifier.reportPresses(presses: MutableInteractionSource): Modifier = pointerInput(presses) {
+    awaitEachGesture {
+        val press = PressInteraction.Press(awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).position)
+        presses.tryEmit(press)
+        val up = waitForUpOrCancellation(PointerEventPass.Initial)
+        presses.tryEmit(if (up != null) PressInteraction.Release(press) else PressInteraction.Cancel(press))
+    }
 }
 
 /**
