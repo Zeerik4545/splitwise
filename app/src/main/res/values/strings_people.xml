@@ -2,4 +2,32 @@
 <resources>
     <!-- Groups & People: People tab. -->
     <string name="people_friends_empty">No friends yet. Add one, or add people to a group.</string>
+    <!-- A friend row when owed in one group and owing as much in another: nothing nets out to pay, but it isn't settled. -->
+    <string name="people_even_overall">even overall</string>
+
+    <!-- Person detail. Where a balance with the person is: "In Trip to Tokyo" (pay_in_group) or this. -->
+    <string name="person_direct">Direct</string>
+    <string name="person_a_group">a group</string>
+    <!-- One context on the person panel; %1$s is where ("In Trip to Tokyo", "Direct"), %2$s a name, %3$s an amount -->
+    <string name="person_line_owed">%1$s: %2$s owes you %3$s</string>
+    <string name="person_line_owe">%1$s: you owe %2$s %3$s</string>
+    <!-- Owed in one group and owing as much in another, in one currency; %1$s is a currency code such as USD -->
+    <string name="person_even">Even overall in %1$s</string>
+
+    <!-- Settle up with a person everywhere: one payment per group and direct debt. %1$s is a name. -->
+    <string name="settle_all_title">Settle up with %1$s</string>
+    <string name="settle_all_cancel">Cancel settling up</string>
+    <string name="settle_all_panel">To settle everything with %1$s</string>
+    <string name="settle_all_they_pay">%1$s pays you</string>
+    <string name="settle_all_you_pay">you pay %1$s</string>
+    <!-- %1$s is a currency code such as USD -->
+    <string name="settle_all_even">Even in %1$s: these payments cancel out</string>
+    <!-- One payment to record; %1$s is where ("In Trip to Tokyo", "Direct"), %2$s a name, %3$s an amount -->
+    <string name="settle_all_line_they_pay">%1$s: %2$s pays you %3$s</string>
+    <string name="settle_all_line_you_pay">%1$s: you pay %2$s %3$s</string>
+    <string name="settle_all_record">Record all</string>
+    <!-- After a partial save; %1$s lists where ("In Trip to Tokyo, Direct") -->
+    <string name="settle_all_saved">Recorded: %1$s.</string>
+    <!-- %1$s lists where, each with why ("In Lahore Visit (No connection)") -->
+    <string name="settle_all_failed">Not recorded: %1$s. Record all again to try the rest.</string>
 </resources>
