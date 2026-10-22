@@ -7,14 +7,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Email
@@ -23,8 +22,6 @@ import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.InputChip
-import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -66,6 +63,7 @@ import com.example.splitwise.ui.components.rememberEmailIssue
 import com.example.splitwise.ui.contacts.ContactRow
 import com.example.splitwise.ui.contacts.ContactsAccess
 import com.example.splitwise.ui.contacts.ContactsAccessMessage
+import com.example.splitwise.ui.contacts.DeviceContactsState
 import com.example.splitwise.ui.contacts.FullScreenDialog
 import com.example.splitwise.ui.contacts.NoMatches
 import com.example.splitwise.ui.contacts.PickRow
@@ -110,6 +108,13 @@ fun planAddPeople(picks: List<PersonPick>, isOwner: Boolean): AddPeoplePlan {
     return AddPeoplePlan(members.distinct(), emails.distinct(), guests.distinctBy { it.first.lowercase() })
 }
 
+/** The same person: the same account, else (neither has one) the same address, else (neither has that) the same name. */
+internal fun PersonPick.isSame(other: PersonPick): Boolean = when {
+    memberId != null || other.memberId != null -> memberId == other.memberId
+    email != null || other.email != null -> email?.let(Invitation::normalize) == other.email?.let(Invitation::normalize)
+    else -> name.trim().equals(other.name.trim(), ignoreCase = true)
+}
+
 private val PicksSaver = listSaver<List<PersonPick>, String>(
     save = { picks -> picks.flatMap { listOf(it.key, it.name, it.memberId.orEmpty(), it.email.orEmpty(), it.phone.orEmpty()) } },
     restore = { flat ->
@@ -120,10 +125,10 @@ private val PicksSaver = listSaver<List<PersonPick>, String>(
 )
 
 /**
- * One place to add people: search Splitwise friends and co-members, phone contacts (with or without an email), or
- * type an address or a name. [people] are those not in yet; [takenEmails] (normalized) and [takenGuestNames]
- * (lowercase) are already in and left out. Group mode passes [onShareLink]. [onAdd] gets the picks in order; the
- * caller closes the screen, which stays busy until then.
+ * One place to add people to a group that exists (Group settings): the shared [addPeopleItems] list under a floating
+ * search field, the picks as chips above it, and Add (n) floating below. [people] are those not in yet; [takenEmails]
+ * (normalized) and [takenGuestNames] (lowercase) are already in and left out. Group mode passes [onShareLink]. [onAdd]
+ * gets the picks in order; the caller closes the screen, which stays busy until then.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -141,43 +146,12 @@ internal fun AddPeopleScreen(
     var picks by rememberSaveable(stateSaver = PicksSaver) { mutableStateOf(emptyList<PersonPick>()) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val picked = picks.mapTo(HashSet()) { it.key }
     fun toggle(pick: PersonPick, on: Boolean) {
-        picks = if (on) picks + pick else picks.filterNot { it.key == pick.key }
+        picks = if (on) picks + pick else picks.filterNot { it.isSame(pick) }
     }
-
-    val q = query.trim()
-    // The account a typed phone number or email belongs to, kept with the query it was found for.
-    val findUser = LocalFindUser.current
-    var lookup by remember { mutableStateOf<Pair<String, Member?>?>(null) }
-    LaunchedEffect(q) {
-        val phone = PhoneNumbers.looksLikePhone(q)
-        if (!phone && !isPlausibleEmail(Invitation.normalize(q))) return@LaunchedEffect
-        if (phone) delay(400) // a server read per pause in typing, not per keystroke; emails match on the device
-        lookup = q to findUser(q)
-    }
-    val peopleIds = remember(people) { people.mapTo(HashSet()) { it.id } }
-    val found = lookup?.takeIf { it.first == q }?.second
-        ?.takeIf { Invitation.normalize(it.email).let { email -> email != Invitation.normalize(myEmail) && email !in takenEmails } }
-    // Friends and co-members matching the query, plus whoever it found: someone not connected yet is picked like a friend.
-    val friends = people.filter { matchesQuery(q, it.name, it.email) }
-        .let { list -> if (found == null || list.any { it.id == found.id }) list else list + found }
-    // Contacts already in, or listed under On Splitwise, are left out; a guest of the same name counts as in.
-    val hiddenEmails = remember(people, takenEmails, myEmail, found) {
-        takenEmails + (people + listOfNotNull(found)).map { Invitation.normalize(it.email) } + Invitation.normalize(myEmail)
-    }
-    val contacts = remember(contactsState.contacts, query, hiddenEmails, takenGuestNames) {
-        contactsState.contacts
-            ?.filter { c -> c.email?.let { it !in hiddenEmails } ?: (c.name.lowercase() !in takenGuestNames) }
-            ?.let { filterContacts(it, query) }
-    }
-    // A typed address or name is offered unless a row above already is that person.
-    val exact = found != null || friends.any { it.name.equals(q, true) || it.email.equals(q, true) } ||
-        contacts.orEmpty().any { it.name.equals(q, true) || it.email == q.lowercase() }
-    val pickedEmails = picks.mapNotNull { it.email }
-    val pickedNames = picks.filter { it.email == null }.map { it.name.lowercase() }
 
     FullScreenDialog(title = stringResource(R.string.add_people), onDismiss = { if (!busy) onDismiss() }) {
+        val list = addPeopleItems(query, { query = it }, people, myEmail, takenEmails, takenGuestNames, picks, ::toggle, contactsState)
         // The search field and the Add button float on Liquid Glass; the list scrolls under both.
         val backdrop = rememberGlassBackdrop()
         val density = LocalDensity.current
@@ -190,7 +164,11 @@ internal fun AddPeopleScreen(
             ) {
                 if (picks.isNotEmpty()) {
                     item(key = "picked") {
-                        FlowRow(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(
+                            Modifier.padding(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             picks.forEach { pick -> PersonChip(pick.name, onRemove = { toggle(pick, false) }) }
                         }
                     }
@@ -202,53 +180,7 @@ internal fun AddPeopleScreen(
                         }
                     }
                 }
-                if (q.isNotEmpty() && !exact) {
-                    item(key = "typed") {
-                        TypedEntry(
-                            query = q,
-                            emailError = if ('@' in q) validateInviteEmail(q, myEmail, (takenEmails + pickedEmails).toList()) else null,
-                            nameTaken = q.lowercase() in takenGuestNames || q.lowercase() in pickedNames,
-                            onPick = {
-                                toggle(it, true)
-                                query = ""
-                            },
-                            onUseSuggestion = { query = it },
-                        )
-                    }
-                }
-                if (friends.isNotEmpty()) {
-                    item(key = "friends_header") { SectionHeader(stringResource(R.string.add_people_on_splitwise)) }
-                    itemsIndexed(friends, key = { _, it -> "m:" + it.id }) { index, member ->
-                        if (index > 0) RowDivider()
-                        val pick = PersonPick("m:" + member.id, member.name, memberId = member.id, email = member.email.ifBlank { null })
-                        // Someone found by number isn't connected to the user yet: enough of the email to recognise them.
-                        val detail = if (member.id in peopleIds) member.email.ifBlank { null } else maskEmail(member.email)
-                        PickRow(member.name, detail, pick.key in picked, { toggle(pick, it) }) {
-                            AvatarBadge(initials = member.initials, colorHex = member.avatarColorHex)
-                        }
-                    }
-                }
-                item(key = "contacts_header") { SectionHeader(stringResource(R.string.add_people_contacts)) }
-                when {
-                    contactsState.access != ContactsAccess.Granted -> item(key = "contacts_access") {
-                        ContactsAccessMessage(
-                            contactsState,
-                            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.large),
-                        )
-                    }
-                    contacts == null -> item(key = "contacts_loading") {
-                        Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                    }
-                    contacts.isEmpty() -> item(key = "contacts_empty") {
-                        if (q.isEmpty()) Hint(stringResource(R.string.contacts_empty_body)) else NoMatches(q)
-                    }
-                    else -> itemsIndexed(contacts, key = { _, it -> it.key }) { index, contact ->
-                        if (index > 0) RowDivider()
-                        ContactRow(contact, contact.key in picked) {
-                            toggle(PersonPick(contact.key, contact.name, email = contact.email, phone = contact.phone), it)
-                        }
-                    }
-                }
+                list()
             }
             GlassSearchField(
                 backdrop,
@@ -285,6 +217,115 @@ internal fun AddPeopleScreen(
                     CircularProgressIndicator(Modifier.size(18.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
                 } else {
                     Text(if (n > 0) stringResource(R.string.contacts_add_count, n) else stringResource(R.string.contacts_add))
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Add people's list for [query], emitted into the caller's LazyColumn (the full-screen [AddPeopleScreen], or the
+ * new-group composer under its own fields): a row for what was typed (an invitation or a guest) unless a row below is
+ * already that person; On Splitwise, [people] matching the query plus whoever it finds by email or phone; and the
+ * phone's [contacts] (null leaves the section out), behind the permission disclosure until they're allowed.
+ * [people] are those not in yet; [takenEmails] (normalized) and [takenGuestNames] (lowercase) are already in and left
+ * out. A row is ticked while [picks] has that person; [onToggle] picks or drops one. With [listPeople] false (the
+ * composer showing contacts) Splitwise people show only once the query matches them.
+ */
+@Composable
+internal fun addPeopleItems(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    people: List<Member>,
+    myEmail: String,
+    takenEmails: Set<String>,
+    takenGuestNames: Set<String>,
+    picks: List<PersonPick>,
+    onToggle: (PersonPick, Boolean) -> Unit,
+    contacts: DeviceContactsState?,
+    listPeople: Boolean = true,
+): LazyListScope.() -> Unit {
+    val q = query.trim()
+    // The account a typed phone number or email belongs to, kept with the query it was found for.
+    val findUser = LocalFindUser.current
+    var lookup by remember { mutableStateOf<Pair<String, Member?>?>(null) }
+    LaunchedEffect(q) {
+        val phone = PhoneNumbers.looksLikePhone(q)
+        if (!phone && !isPlausibleEmail(Invitation.normalize(q))) return@LaunchedEffect
+        if (phone) delay(400) // a server read per pause in typing, not per keystroke; emails match on the device
+        lookup = q to findUser(q)
+    }
+    val peopleIds = remember(people) { people.mapTo(HashSet()) { it.id } }
+    val found = lookup?.takeIf { it.first == q }?.second
+        ?.takeIf { Invitation.normalize(it.email).let { email -> email != Invitation.normalize(myEmail) && email !in takenEmails } }
+    // Friends and co-members matching the query, plus whoever it found: someone not connected yet is picked like a friend.
+    val friends = people.filter { (listPeople || q.isNotEmpty()) && matchesQuery(q, it.name, it.email) }
+        .let { list -> if (found == null || list.any { it.id == found.id }) list else list + found }
+    // Contacts already in, or on Splitwise, are left out; a guest of the same name counts as in.
+    val hiddenEmails = remember(people, takenEmails, myEmail, found) {
+        takenEmails + (people + listOfNotNull(found)).map { Invitation.normalize(it.email) } + Invitation.normalize(myEmail)
+    }
+    val contactRows = remember(contacts?.contacts, query, hiddenEmails, takenGuestNames) {
+        contacts?.contacts
+            ?.filter { c -> c.email?.let { it !in hiddenEmails } ?: (c.name.lowercase() !in takenGuestNames) }
+            ?.let { filterContacts(it, query) }
+    }
+    // A typed address or name is offered unless a row below already is that person.
+    val exact = found != null || friends.any { it.name.equals(q, true) || it.email.equals(q, true) } ||
+        contactRows.orEmpty().any { it.name.equals(q, true) || it.email == q.lowercase() }
+    val pickedEmails = picks.mapNotNull { it.email }
+    val pickedNames = picks.filter { it.email == null }.map { it.name.lowercase() }
+    fun picked(pick: PersonPick) = picks.any { it.isSame(pick) }
+
+    return {
+        if (q.isNotEmpty() && !exact) {
+            item(key = "typed") {
+                TypedEntry(
+                    query = q,
+                    emailError = if ('@' in q) validateInviteEmail(q, myEmail, (takenEmails + pickedEmails).toList()) else null,
+                    nameTaken = q.lowercase() in takenGuestNames || q.lowercase() in pickedNames,
+                    onPick = {
+                        onToggle(it, true)
+                        onQueryChange("")
+                    },
+                    onUseSuggestion = onQueryChange,
+                )
+            }
+        }
+        if (friends.isNotEmpty()) {
+            item(key = "friends_header") { SectionHeader(stringResource(R.string.add_people_on_splitwise)) }
+            itemsIndexed(friends, key = { _, it -> "m:" + it.id }) { index, member ->
+                if (index > 0) RowDivider()
+                val pick = PersonPick("m:" + member.id, member.name, memberId = member.id, email = member.email.ifBlank { null })
+                // Someone found by number isn't connected to the user yet: enough of the email to recognise them.
+                val detail = if (member.id in peopleIds) member.email.ifBlank { null } else maskEmail(member.email)
+                PickRow(member.name, detail, picked(pick), { onToggle(pick, it) }) {
+                    AvatarBadge(initials = member.initials, colorHex = member.avatarColorHex)
+                }
+            }
+        } else if (contacts == null && q.isEmpty()) {
+            // The composer's friends view with no one to list yet.
+            item(key = "no_people") { Hint(stringResource(R.string.add_people_no_friends)) }
+        }
+        if (contacts != null) {
+            item(key = "contacts_header") { SectionHeader(stringResource(R.string.add_people_contacts)) }
+            when {
+                contacts.access != ContactsAccess.Granted -> item(key = "contacts_access") {
+                    ContactsAccessMessage(
+                        contacts,
+                        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.large),
+                    )
+                }
+                contactRows == null -> item(key = "contacts_loading") {
+                    Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                }
+                contactRows.isEmpty() -> item(key = "contacts_empty") {
+                    if (q.isEmpty()) Hint(stringResource(R.string.contacts_empty_body)) else NoMatches(q)
+                }
+                else -> itemsIndexed(contactRows, key = { _, it -> it.key }) { index, contact ->
+                    if (index > 0) RowDivider()
+                    val pick = PersonPick(contact.key, contact.name, email = contact.email, phone = contact.phone)
+                    ContactRow(contact, picked(pick)) { onToggle(pick, it) }
                 }
             }
         }
@@ -342,24 +383,19 @@ private fun Hint(text: String) {
     Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 12.dp))
 }
 
-/** Someone added, or about to be, on a capsule; tapping removes them. [badge] says how they join ("Guest", "Invited"). */
+/**
+ * Someone added, or about to be, on a [PageCapsule]; tapping removes them. [badge] says how they join ("Guest",
+ * "Invited"); [warning] flags an address that looks mistyped.
+ */
 @Composable
 internal fun PersonChip(label: String, onRemove: () -> Unit, badge: String? = null, warning: String? = null) {
-    InputChip(
-        selected = false,
-        onClick = onRemove,
-        label = {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(label)
-                badge?.let { RoleBadge(it) }
-            }
-        },
-        leadingIcon = warning?.let {
-            { Icon(Icons.Outlined.WarningAmber, contentDescription = it, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(InputChipDefaults.IconSize)) }
-        },
-        trailingIcon = {
-            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.composer_remove_item, label), modifier = Modifier.size(18.dp))
-        },
-        shape = RoundedCornerShape(24.dp),
-    )
+    PageCapsule(selected = null, onClick = onRemove) {
+        warning?.let {
+            Icon(Icons.Outlined.WarningAmber, contentDescription = it, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+        }
+        // Measured last, so a long address wraps instead of pushing the remove icon out.
+        Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f, fill = false))
+        badge?.let { RoleBadge(it) }
+        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.composer_remove_item, label), modifier = Modifier.size(18.dp))
+    }
 }

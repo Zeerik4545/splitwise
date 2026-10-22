@@ -12,8 +12,10 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import com.example.splitwise.data.DefaultSplitwiseRepository
@@ -50,6 +52,12 @@ class AppShellTest {
 
   private fun click(text: String) {
     composeTestRule.onNodeWithText(text).performClick()
+    composeTestRule.waitForIdle()
+  }
+
+  /** A list row, by its semantics: it can sit under a floating dock (or the keyboard), where a touch would miss it. */
+  private fun tapRow(text: String) {
+    composeTestRule.onNodeWithText(text).performSemanticsAction(SemanticsActions.OnClick)
     composeTestRule.waitForIdle()
   }
 
@@ -220,16 +228,15 @@ class AppShellTest {
     composeTestRule.onNodeWithContentDescription("Cancel new group").assertExists()
 
     composeTestRule.onNode(hasText("Group name") and hasSetTextAction()).performTextInput("Draft Trip")
-    composeTestRule.onNodeWithText("Add people").performScrollTo().performClick()
-    composeTestRule.waitForIdle()
+    // People are picked in place, from the search under the name panel.
     composeTestRule.onNode(hasText("Name, email or phone") and hasSetTextAction()).performTextInput("Maya Draft")
-    click("Add “Maya Draft” as a guest")
+    tapRow("Add “Maya Draft” as a guest")
     composeTestRule.onNode(hasText("Name, email or phone") and hasSetTextAction()).performTextInput("maya@example.com")
-    click("Invite “maya@example.com”")
-    click("Add (2)")
+    tapRow("Invite “maya@example.com”")
 
     // The draft only lives on screen until Create.
-    composeTestRule.onNodeWithText("Guests (1): Maya Draft").performScrollTo().assertExists()
+    composeTestRule.onNodeWithContentDescription("Remove Maya Draft").assertExists()
+    composeTestRule.onNodeWithContentDescription("Remove maya@example.com").assertExists()
     assertEquals(groupsBefore, repository.groups.value)
 
     composeTestRule.onNodeWithContentDescription("Cancel new group").performClick()

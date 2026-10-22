@@ -25,5 +25,9 @@
     </plurals>
     <!-- New-group composer: the one People section -->
     <string name="composer_people_hint">Friends join right away. Anyone else gets an invite by email, or joins as a guest who needs no account.</string>
+    <!-- TalkBack for the button beside the search, which swaps the list between friends and the phone's contacts -->
+    <string name="add_people_show_contacts">Show contacts</string>
+    <string name="add_people_show_friends">Show friends</string>
+    <string name="add_people_no_friends">No friends here yet. Type a name, email or phone number, or show your contacts.</string>
     <string name="badge_invited">Invited</string>
 </resources>

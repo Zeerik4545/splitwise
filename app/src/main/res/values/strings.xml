@@ -148,14 +148,13 @@
     <string name="composer_name_label">Group name</string>
     <string name="composer_error_name">Enter a group name</string>
     <string name="composer_currency_fixed">The currency can\'t be changed after the group is created.</string>
+    <!-- TalkBack for the currency capsule on the name panel; %1$s the code, e.g. PKR -->
+    <string name="composer_currency_change">Currency: %1$s, change</string>
     <string name="group_category_label">Category</string>
     <string name="composer_people_title">People</string>
     <string name="composer_remove_item">Remove %1$s</string>
-    <string name="composer_summary_title">Summary</string>
-    <string name="composer_summary_members">Members (%1$d)</string>
-    <string name="composer_summary_guests">Guests (%1$d)</string>
-    <string name="composer_summary_invites">Invitations (%1$d)</string>
     <string name="composer_create">Create group</string>
+    <string name="composer_creating">Creating group…</string>
     <string name="composer_error_no_people">Add at least one person, guest or invitation.</string>
     <string name="composer_error_generic">Couldn\'t create the group. Try again.</string>
     <string name="invite_error_invalid">Enter a valid email address, like name@example.com</string>

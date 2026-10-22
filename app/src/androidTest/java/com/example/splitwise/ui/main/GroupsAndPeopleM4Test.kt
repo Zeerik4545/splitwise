@@ -25,6 +25,7 @@ import com.example.splitwise.data.model.Group
 import com.example.splitwise.data.model.Invitation
 import com.example.splitwise.data.model.InvitationStatus
 import com.example.splitwise.data.model.Member
+import com.example.splitwise.domain.money.Currencies
 import com.example.splitwise.ui.SplitwiseViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -76,11 +77,21 @@ class GroupsAndPeopleM4Test {
     composeTestRule.waitForIdle()
   }
 
-  /** On the Add people screen: types [query] in its search and taps the row it offers ([offer]). */
+  /**
+   * Taps a list row by its semantics: in the composer and on Add people a row can sit under the floating dock (or the
+   * keyboard), where a touch would land on the dock instead.
+   */
+  private fun tapRow(text: String) {
+    runCatching { scrollTo(hasText(text)) } // the composer is one list; on Add people the offered row is on screen already
+    composeTestRule.onNodeWithText(text).performSemanticsAction(SemanticsActions.OnClick)
+    composeTestRule.waitForIdle()
+  }
+
+  /** In Add people's search (the composer's, or the full screen's): types [query] and taps the row it offers ([offer]). */
   private fun addTyped(query: String, offer: String) {
     field("Name, email or phone").performTextInput(query)
     composeTestRule.waitForIdle()
-    click(offer)
+    tapRow(offer)
   }
 
   @Test
@@ -90,21 +101,27 @@ class GroupsAndPeopleM4Test {
     click("New group")
 
     field("Group name").performTextInput("Beach Trip")
-    composeTestRule.onNodeWithText("Add people").performScrollTo().performClick()
-    composeTestRule.waitForIdle()
-    // One screen: a friend, a typed name (a guest) and a typed address (an invitation).
-    click("Sarah Chen")
+    // The currency capsule on the name panel opens the supported currencies.
+    composeTestRule.onNode(hasContentDescription("Currency:", substring = true)).performClick()
+    composeTestRule.onNodeWithText("The currency can't be changed after the group is created.").assertExists()
+    click("GBP")
+    composeTestRule.onNodeWithContentDescription("Currency: GBP, change").assertExists()
+    // One list in place: a friend (listed already), a typed name (a guest) and a typed address (an invitation).
+    composeTestRule.onNodeWithText("On Splitwise").assertExists()
+    tapRow("Sarah Chen")
     addTyped("Sam", "Add “Sam” as a guest")
     addTyped("zoe@example.com", "Invite “zoe@example.com”")
-    click("Add (3)")
 
-    composeTestRule.onNodeWithText("Members (2): You, Sarah Chen").performScrollTo().assertExists()
-    composeTestRule.onNodeWithText("Guests (1): Sam").assertExists()
-    composeTestRule.onNodeWithText("Invitations (1): zoe@example.com").assertExists()
-    composeTestRule.onNodeWithText("Create group").performScrollTo().performClick()
+    // Everyone added shows as a chip that takes them off again.
+    composeTestRule.onNodeWithContentDescription("Remove Sarah Chen").assertExists()
+    composeTestRule.onNode(hasContentDescription("Remove Sam") and hasText("Guest")).assertExists()
+    composeTestRule.onNode(hasContentDescription("Remove zoe@example.com") and hasText("Invited")).assertExists()
+    composeTestRule.onNodeWithText("Summary").assertDoesNotExist()
+    click("Create group")
 
     composeTestRule.waitUntil(5_000) { repository.groups.value.any { it.name == "Beach Trip" } }
     val created = repository.groups.value.first { it.name == "Beach Trip" }
+    assertEquals(Currencies.GBP, created.currency)
     assertEquals(listOf("user_sarah", "user_me"), created.memberIds)
     assertEquals(listOf("Sam"), created.guests.map { it.name })
     val invite = repository.invitations.value.single { it.groupId == created.id }
@@ -140,16 +157,46 @@ class GroupsAndPeopleM4Test {
     openGroupsAndPeople()
     click("New group")
 
-    composeTestRule.onNodeWithText("Add people").performScrollTo().performClick()
     field("Name, email or phone").performTextInput("alex@example.com")
     composeTestRule.onNodeWithText("You can't invite yourself").assertExists()
     composeTestRule.onNodeWithText("Invite “alex@example.com”").assertDoesNotExist()
-    composeTestRule.onNodeWithContentDescription("Close").performClick()
-    composeTestRule.waitForIdle()
 
-    composeTestRule.onNodeWithText("Create group").performScrollTo().performClick()
-    composeTestRule.waitForIdle()
+    click("Create group")
     composeTestRule.onNodeWithText("Enter a group name").performScrollTo().assertExists()
+
+    // Named, but nobody else: the form error shows above the form.
+    field("Group name").performTextInput("Solo")
+    click("Create group")
+    composeTestRule.onNodeWithText("Add at least one person, guest or invitation.").performScrollTo().assertExists()
+    assertTrue(repository.groups.value.none { it.name == "Solo" })
+  }
+
+  @Test
+  fun composer_contactsButton_swapsFriendsForContacts_andSearchStillFindsFriends() {
+    setShell()
+    openGroupsAndPeople()
+    click("New group")
+
+    // Friends and co-members load at once.
+    composeTestRule.onNodeWithText("On Splitwise").assertExists()
+    scrollTo(hasText("Sarah Chen"))
+
+    // The button beside the search swaps them for the phone's contacts (test installs grant READ_CONTACTS).
+    composeTestRule.onNodeWithContentDescription("Show contacts").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithContentDescription("Show friends").assertExists()
+    composeTestRule.onNodeWithText("Contacts").assertExists()
+    composeTestRule.onNodeWithText("On Splitwise").assertDoesNotExist()
+
+    // A search there still offers a friend who matches, picked like one: a member, not an invitation.
+    field("Name, email or phone").performTextInput("Sarah Ch")
+    tapRow("Sarah Chen")
+    composeTestRule.onNodeWithContentDescription("Remove Sarah Chen").assertExists()
+
+    composeTestRule.onNodeWithContentDescription("Show friends").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithText("Contacts").assertDoesNotExist()
+    composeTestRule.onNodeWithText("On Splitwise").assertExists()
   }
 
   @Test
@@ -174,20 +221,19 @@ class GroupsAndPeopleM4Test {
       )
     }
     field("Group name").performTextInput("Road Trip")
-    composeTestRule.onNodeWithText("Add people").performScrollTo().performClick()
-    composeTestRule.waitForIdle()
     addTyped("Sam", "Add “Sam” as a guest")
     addTyped("zoe@example.com", "Invite “zoe@example.com”")
-    click("Add (2)")
+    composeTestRule.onNodeWithContentDescription("Show contacts").performClick()
+    composeTestRule.waitForIdle()
 
     tester.emulateSavedInstanceStateRestore()
     composeTestRule.waitForIdle()
 
     composeTestRule.onNodeWithText("Road Trip").assertExists()
-    composeTestRule.onNodeWithText("Guests (1): Sam").performScrollTo().assertExists()
-    composeTestRule.onNodeWithText("Invitations (1): zoe@example.com").assertExists()
-    composeTestRule.onNodeWithText("Create group").performScrollTo().performClick()
-    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithContentDescription("Remove Sam").assertExists()
+    composeTestRule.onNodeWithContentDescription("Remove zoe@example.com").assertExists()
+    composeTestRule.onNodeWithContentDescription("Show friends").assertExists() // still showing contacts
+    click("Create group")
 
     val group = checkNotNull(created)
     assertEquals("Road Trip", group.name)

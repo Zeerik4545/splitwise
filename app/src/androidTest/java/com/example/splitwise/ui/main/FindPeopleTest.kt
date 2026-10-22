@@ -7,9 +7,11 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import com.example.splitwise.data.DefaultSplitwiseRepository
 import com.example.splitwise.ui.SplitwiseViewModel
@@ -134,17 +136,17 @@ class FindPeopleTest {
     rule.waitForIdle()
     click("New group")
     field("Group name").performTextInput("Karachi Trip")
-    rule.onNodeWithText("Add people").performScrollTo().performClick()
-    rule.waitForIdle()
 
+    // The composer's own search finds them; the row is picked in place.
     field("Name, email or phone").performTextInput("+92 300 1234567")
     waitFor("Sara Malik")
-    click("Sara Malik")
-    click("Add (1)")
+    rule.onNodeWithText("Add “+92 300 1234567” as a guest").assertDoesNotExist()
+    rule.onNodeWithText("Sara Malik").performSemanticsAction(SemanticsActions.OnClick) // the row can sit under the dock
+    rule.waitForIdle()
 
     // Shown by name, not by account id.
-    rule.onNodeWithText("Members (2): You, Sara Malik").performScrollTo().assertExists()
-    rule.onNodeWithText("Create group").performScrollTo().performClick()
+    rule.onNodeWithContentDescription("Remove Sara Malik").assertExists()
+    click("Create group")
     rule.waitUntil(5_000) { repository.groups.value.any { it.name == "Karachi Trip" } }
     assertEquals(listOf("user_sara", "user_me"), repository.groups.value.first { it.name == "Karachi Trip" }.memberIds)
   }

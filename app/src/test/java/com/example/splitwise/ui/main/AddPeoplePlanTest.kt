@@ -3,6 +3,8 @@ package com.example.splitwise.ui.main
 import androidx.compose.runtime.saveable.SaverScope
 import com.example.splitwise.data.model.Guest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Add people: the app, not the user, decides who becomes a member, an invitation or a guest. */
@@ -51,6 +53,17 @@ class AddPeoplePlanTest {
 
         assertEquals(listOf("zoe@example.com"), plan.inviteEmails)
         assertEquals(listOf("Sam" to null), plan.guests)
+    }
+
+    @Test
+    fun aRowIsTickedForTheSamePerson_byAccountThenAddressThenName() {
+        // The new-group composer ticks rows from its draft: a member by id, an invitation by address, a guest by name.
+        assertTrue(friend.isSame(PersonPick("m:u1", "Sarah", memberId = "u1")))
+        assertTrue(emailContact.isSame(PersonPick("invite:zoe@example.com", "zoe@example.com", email = "Zoe@Example.com")))
+        assertTrue(phoneContact.isSame(PersonPick("guest:bilal", "bilal ")))
+        // An account is never the same as an address, even its own; a guest's name never matches an address.
+        assertFalse(friend.isSame(PersonPick("invite:sarah@example.com", "sarah@example.com", email = "sarah@example.com")))
+        assertFalse(typedName.isSame(PersonPick("e:3:sam@example.com", "Sam", email = "sam@example.com")))
     }
 
     @Test

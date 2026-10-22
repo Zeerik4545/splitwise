@@ -1,62 +1,87 @@
 package com.example.splitwise.ui.main
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Flight
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.PersonAdd
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.outlined.People
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.runtime.remember
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeSource
+import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.splitwise.R
@@ -71,9 +96,20 @@ import com.example.splitwise.data.settings.preferredCurrency
 import com.example.splitwise.domain.email.checkEmail
 import com.example.splitwise.domain.money.Currencies
 import com.example.splitwise.domain.money.CurrencyCode
-import com.example.splitwise.ui.components.CurrencyPicker
+import com.example.splitwise.theme.Ink
+import com.example.splitwise.theme.InkSoft
 import com.example.splitwise.ui.components.emailIssueText
 import com.example.splitwise.ui.components.iconForCustomCategory
+import com.example.splitwise.ui.contacts.rememberDeviceContacts
+import com.example.splitwise.ui.expense.PanelMuted
+import com.example.splitwise.ui.expense.composer.FieldError
+import com.example.splitwise.ui.expense.composer.SectionLabel
+import com.example.splitwise.ui.expense.composer.panelFieldColors
+import com.kyant.backdrop.backdrops.emptyBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import java.util.Currency
 import kotlinx.coroutines.launch
 
 /**
@@ -145,9 +181,12 @@ fun validateInviteEmail(raw: String, myEmail: String, alreadyAdded: List<String>
 }
 
 /**
- * Full-screen group composer (route `NewGroup`). [people] are the user's friends and co-members.
+ * Full-screen group composer (route `NewGroup`), laid out like Add expense: an ink panel with the name and the
+ * currency, the category capsules, then the people, picked in place from one list (friends and co-members by default,
+ * the phone's contacts behind the button beside the search, or what's typed), with Create group floating below.
+ * [people] are the user's friends and co-members.
  * On success [onCreated] gets the new group's id, after "Let them know" when there were email invites or guests with
- * a phone ([joinLink] makes the link it sends); on failure the draft stays and the error shows.
+ * a phone ([joinLink] makes the link it sends); on failure the draft stays and the error shows above the form.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -165,13 +204,17 @@ fun GroupComposerScreen(
     var draft by rememberSaveable(stateSaver = GroupDraft.Saver) { mutableStateOf(GroupDraft(currency = currentUser.preferredCurrency)) }
     var nameError by rememberSaveable { mutableStateOf(false) }
     var formError by rememberSaveable { mutableStateOf<String?>(null) }
-    var showAddPeople by rememberSaveable { mutableStateOf(false) }
     var isSubmitting by rememberSaveable { mutableStateOf(false) }
     var created by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) } // id, name; while "Let them know" shows
+    // The people list: friends and co-members, or with the button beside the search, the phone's contacts.
+    var query by rememberSaveable { mutableStateOf("") }
+    var showContacts by rememberSaveable { mutableStateOf(false) }
+    val deviceContacts = rememberDeviceContacts()
+    val list = rememberLazyListState()
 
     val candidates = people.filter { it.id != currentUser.id && !it.isGuest }
     val peopleById = candidates.associateBy { it.id }
-    // Add people can also pick someone found by email or phone who isn't in [people] yet: their names, by id.
+    // The list can also pick someone found by email or phone who isn't in [people] yet: their names, by id.
     var foundNames by rememberSaveable { mutableStateOf(mapOf<String, String>()) }
     fun nameOf(id: String) = peopleById[id]?.name ?: foundNames[id] ?: id
     val phoneGuests = draft.guests.filter { it.id in draft.guestPhones }
@@ -180,11 +223,44 @@ fun GroupComposerScreen(
         formError = null
     }
 
+    // Everyone in the draft as the list's picks, so their rows show ticked.
+    val picks = draft.memberIds.map { PersonPick("m:$it", nameOf(it), memberId = it, email = peopleById[it]?.email?.ifBlank { null }) } +
+        draft.inviteEmails.map { PersonPick("invite:$it", it, email = it) } +
+        draft.guests.map { PersonPick("guest:" + it.name.lowercase(), it.name) }
+
+    /** A row ticked or unticked. The creator owns the group, so friends join directly ([planAddPeople]). */
+    fun toggle(pick: PersonPick, on: Boolean) {
+        if (on) {
+            val plan = planAddPeople(listOf(pick), isOwner = true)
+            val added = plan.guests.map { (name, phone) -> Guest(Guest.ID_PREFIX + newId(), name) to phone }
+            pick.memberId?.takeIf { it !in peopleById }?.let { foundNames = foundNames + (it to pick.name) }
+            update {
+                copy(
+                    memberIds = (memberIds + plan.memberIds).distinct(),
+                    inviteEmails = (inviteEmails + plan.inviteEmails).distinct(),
+                    guests = guests + added.map { it.first },
+                    guestPhones = guestPhones + added.mapNotNull { (guest, phone) -> phone?.let { guest.id to it } },
+                )
+            }
+        } else {
+            val email = pick.email?.let(Invitation::normalize)
+            val gone = draft.guests.filter { pick.memberId == null && email == null && it.name.equals(pick.name.trim(), ignoreCase = true) }.map { it.id }
+            update {
+                copy(
+                    memberIds = memberIds.filterNot { it == pick.memberId },
+                    inviteEmails = inviteEmails.filterNot { it == email },
+                    guests = guests.filterNot { it.id in gone },
+                    guestPhones = guestPhones - gone.toSet(),
+                )
+            }
+        }
+    }
+
     fun create() {
         nameError = draft.name.isBlank()
-        if (nameError) return
-        if (!draft.hasOtherParticipants) {
-            formError = resources.getString(R.string.composer_error_no_people)
+        if (nameError || !draft.hasOtherParticipants) {
+            if (!nameError) formError = resources.getString(R.string.composer_error_no_people)
+            scope.launch { list.animateScrollToItem(0) } // both errors show at the top
             return
         }
         scope.launch {
@@ -193,7 +269,10 @@ fun GroupComposerScreen(
             isSubmitting = false
             result.fold(
                 onSuccess = { if (draft.inviteEmails.isEmpty() && phoneGuests.isEmpty()) onCreated(it.id) else created = it.id to it.name },
-                onFailure = { formError = it.message ?: resources.getString(R.string.composer_error_generic) },
+                onFailure = {
+                    formError = it.message ?: resources.getString(R.string.composer_error_generic)
+                    list.animateScrollToItem(0) // the error shows above the form
+                },
             )
         }
     }
@@ -209,156 +288,219 @@ fun GroupComposerScreen(
         )
     }
 
-    val scroll = rememberScrollState()
     val topBarHaze = remember { HazeState() }
     Scaffold(
         modifier = modifier,
         topBar = {
             GlassTopAppBar(
                 hazeState = topBarHaze,
-                scrolled = scroll.canScrollBackward,
+                scrolled = list.canScrollBackward,
                 title = { Text(stringResource(R.string.composer_title), Modifier.semantics { heading() }) },
                 navigationIcon = {
                     GlassIconButton(onClick = onCancel, icon = Icons.Default.Close, contentDescription = stringResource(R.string.composer_cancel), enabled = !isSubmitting)
                 },
             )
         },
+        // No inset padding from the Scaffold: the form runs to the bottom edge under the floating dock.
+        contentWindowInsets = WindowInsets(0),
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .consumeWindowInsets(padding)
-                .hazeSource(topBarHaze)
-                .verticalScroll(scroll)
-                .padding(padding)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            ComposerSection(stringResource(R.string.mg_composer_basics)) {
-                OutlinedTextField(
-                    value = draft.name,
-                    onValueChange = {
-                        update { copy(name = it) }
-                        nameError = false
-                    },
-                    label = { Text(stringResource(R.string.composer_name_label)) },
-                    isError = nameError,
-                    supportingText = if (nameError) ({ Text(stringResource(R.string.composer_error_name)) }) else null,
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text(stringResource(R.string.currency_label), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
-                CurrencyPicker(selected = draft.currency, onSelect = { update { copy(currency = it) } })
-                Text(
-                    text = stringResource(R.string.composer_currency_fixed),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            ComposerSection(stringResource(R.string.group_category_label)) {
-                CategoryChips(selected = draft.category, onSelect = { update { copy(category = it) } })
-            }
-
-            // Everyone added, however they join; Add people picks the way in.
-            ComposerSection(stringResource(R.string.composer_people_title)) {
-                Text(
-                    text = stringResource(R.string.composer_people_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (draft.hasOtherParticipants) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        draft.memberIds.forEach { id ->
-                            PersonChip(nameOf(id), onRemove = { update { copy(memberIds = memberIds - id) } })
-                        }
-                        draft.guests.forEach { guest ->
-                            PersonChip(
-                                guest.name,
-                                onRemove = { update { copy(guests = guests - guest, guestPhones = guestPhones - guest.id) } },
-                                badge = stringResource(R.string.badge_guest),
-                            )
-                        }
-                        draft.inviteEmails.forEach { email ->
-                            PersonChip(
-                                email,
-                                onRemove = { update { copy(inviteEmails = inviteEmails - email) } },
-                                badge = stringResource(R.string.badge_invited),
-                                warning = checkEmail(email)?.let { emailIssueText(it) },
+        val backdrop = rememberGlassBackdrop()
+        val density = LocalDensity.current
+        var dockHeight by remember { mutableStateOf(0.dp) }
+        // Nobody is in the group yet, so nothing is taken: someone in the draft stays listed, ticked.
+        val peopleItems = addPeopleItems(
+            query, { query = it }, candidates, currentUser.email, emptySet(), emptySet(), picks, ::toggle,
+            contacts = deviceContacts.takeIf { showContacts },
+            listPeople = !showContacts,
+        )
+        Box(Modifier.fillMaxSize()) {
+            // One list from the panel to the last person, so a long contacts list scrolls with the form, under the
+            // glass top bar and the floating dock; its last row still clears the dock.
+            LazyColumn(
+                state = list,
+                modifier = Modifier.fillMaxSize().hazeSource(topBarHaze).layerBackdrop(backdrop),
+                contentPadding = PaddingValues(start = 16.dp, top = padding.calculateTopPadding() + 16.dp, end = 16.dp, bottom = dockHeight + 16.dp),
+            ) {
+                formError?.let { message -> item(key = "error") { Box(Modifier.padding(bottom = 8.dp)) { FieldError(message) } } }
+                item(key = "name") {
+                    NamePanel(
+                        name = draft.name,
+                        nameError = nameError,
+                        onName = {
+                            update { copy(name = it) }
+                            nameError = false
+                        },
+                        currency = draft.currency,
+                        onCurrency = { update { copy(currency = it) } },
+                    )
+                }
+                item(key = "category") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SectionLabel(stringResource(R.string.group_category_label), top = 16.dp)
+                        CategoryChips(selected = draft.category, onSelect = { update { copy(category = it) } })
+                    }
+                }
+                item(key = "people") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SectionLabel(stringResource(R.string.composer_people_title), top = 16.dp)
+                        Text(
+                            text = stringResource(R.string.composer_people_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            // In the content, like the capsules: nothing floats behind it to bend.
+                            GlassSearchField(emptyBackdrop(), query, { query = it }, stringResource(R.string.add_people_search), Modifier.weight(1f))
+                            GlassIconButton(
+                                onClick = { showContacts = !showContacts },
+                                // Shows what it switches to.
+                                icon = if (showContacts) Icons.Outlined.People else Icons.Outlined.Contacts,
+                                contentDescription = stringResource(if (showContacts) R.string.add_people_show_friends else R.string.add_people_show_contacts),
                             )
                         }
                     }
                 }
-                OutlinedButton(onClick = { showAddPeople = true }, shape = MaterialTheme.shapes.small) {
-                    Icon(Icons.Outlined.PersonAdd, contentDescription = null, modifier = Modifier.padding(end = 8.dp).size(18.dp))
-                    Text(stringResource(R.string.add_people))
+                // Everyone added, however they join; tapping one takes them off.
+                if (draft.hasOtherParticipants) {
+                    item(key = "added") {
+                        FlowRow(
+                            Modifier.padding(top = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            draft.memberIds.forEach { id ->
+                                PersonChip(nameOf(id), onRemove = { update { copy(memberIds = memberIds - id) } })
+                            }
+                            draft.guests.forEach { guest ->
+                                PersonChip(
+                                    guest.name,
+                                    onRemove = { update { copy(guests = guests - guest, guestPhones = guestPhones - guest.id) } },
+                                    badge = stringResource(R.string.badge_guest),
+                                )
+                            }
+                            draft.inviteEmails.forEach { email ->
+                                PersonChip(
+                                    email,
+                                    onRemove = { update { copy(inviteEmails = inviteEmails - email) } },
+                                    badge = stringResource(R.string.badge_invited),
+                                    warning = checkEmail(email)?.let { emailIssueText(it) },
+                                )
+                            }
+                        }
+                    }
                 }
+                peopleItems()
             }
 
-            ComposerSummary(
-                members = listOf(stringResource(R.string.name_you)) + draft.memberIds.map(::nameOf),
-                guests = draft.guests.map { it.name },
-                invites = draft.inviteEmails,
-            )
-
-            formError?.let {
-                Text(
-                    text = it,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-            }
-
-            Button(onClick = ::create, enabled = !isSubmitting, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small) {
+            // Floating dock: the primary action as orange glass, like Add expense's.
+            GlassButton(
+                onClick = ::create,
+                backdrop = backdrop,
+                enabled = !isSubmitting,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .onSizeChanged { dockHeight = with(density) { it.height.toDp() } }
+                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
                 if (isSubmitting) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                    CircularProgressIndicator(Modifier.size(18.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.composer_creating))
                 } else {
                     Text(stringResource(R.string.composer_create))
                 }
             }
-            Spacer(Modifier.height(24.dp))
         }
-    }
-
-    if (showAddPeople) {
-        AddPeopleScreen(
-            people = candidates.filter { it.id !in draft.memberIds },
-            myEmail = currentUser.email,
-            takenEmails = (draft.inviteEmails + draft.memberIds.mapNotNull { peopleById[it]?.email?.let(Invitation::normalize) }).toSet(),
-            takenGuestNames = draft.guests.mapTo(HashSet()) { it.name.lowercase() },
-            onAdd = { picks ->
-                // The creator owns the group, so friends join directly.
-                val plan = planAddPeople(picks, isOwner = true)
-                val added = plan.guests.map { (name, phone) -> Guest(Guest.ID_PREFIX + newId(), name) to phone }
-                foundNames = foundNames + picks.mapNotNull { pick -> pick.memberId?.takeIf { it !in peopleById }?.let { it to pick.name } }
-                update {
-                    copy(
-                        memberIds = (memberIds + plan.memberIds).distinct(),
-                        inviteEmails = (inviteEmails + plan.inviteEmails).distinct(),
-                        guests = guests + added.map { it.first },
-                        guestPhones = guestPhones + added.mapNotNull { (guest, phone) -> phone?.let { guest.id to it } },
-                    )
-                }
-                showAddPeople = false
-            },
-            onDismiss = { showAddPeople = false },
-        )
     }
 }
 
-/** A group of related fields on a surfaceContainerLow block. */
+/**
+ * The ink panel, like Add expense's: the group's name in large white type over most of the row, and its currency as a
+ * compact glass capsule on the right. The name's error stays under the name.
+ */
 @Composable
-private fun ComposerSection(title: String, content: @Composable () -> Unit) {
-    Column(
-        modifier = Modifier
+private fun NamePanel(name: String, nameError: Boolean, onName: (String) -> Unit, currency: CurrencyCode, onCurrency: (CurrencyCode) -> Unit) {
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val message = if (nameError) stringResource(R.string.composer_error_name) else null
+    Row(
+        Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.large)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .clip(RoundedCornerShape(24.dp))
+            .background(if (dark) InkSoft else Ink)
+            .padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.Top,
     ) {
-        Text(text = title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-        content()
+        TextField(
+            value = name,
+            onValueChange = onName,
+            label = { Text(stringResource(R.string.composer_name_label)) },
+            textStyle = MaterialTheme.typography.headlineSmall,
+            isError = message != null,
+            supportingText = message?.let { { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) } },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            colors = panelFieldColors(),
+            modifier = Modifier.weight(1f).semantics { message?.let { error(it) } },
+        )
+        // Centred on the field's 64dp box, not on the error under it.
+        CurrencyPill(currency, onCurrency, Modifier.padding(top = 8.dp))
+    }
+}
+
+/**
+ * The currency ("PKR ▾") on a glass capsule over the ink, swelling and lighting under a finger like Add expense's
+ * context capsule. It opens the supported currencies, with the reminder that the choice is final.
+ */
+@Composable
+private fun CurrencyPill(selected: CurrencyCode, onSelect: (CurrencyCode) -> Unit, modifier: Modifier = Modifier) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val press = rememberLiquidPress()
+    val description = stringResource(R.string.composer_currency_change, selected.code)
+    Box(modifier) {
+        Row(
+            Modifier
+                .liquidPress(press, CircleShape)
+                .background(Color.White.copy(alpha = 0.10f))
+                .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                .clickable(interactionSource = null, indication = press, role = Role.Button) { open = true }
+                .semantics { contentDescription = description }
+                .heightIn(min = 48.dp)
+                .padding(start = 12.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(selected.code, style = MaterialTheme.typography.titleSmall, color = Color.White)
+            Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = PanelMuted, modifier = Modifier.size(20.dp))
+        }
+        GlassMenu(expanded = open, onDismissRequest = { open = false }) {
+            Text(
+                stringResource(R.string.composer_currency_fixed),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+            Currencies.supported.forEach { currency ->
+                val isSelected = currency == selected
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(currency.code, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                Currency.getInstance(currency.code).displayName,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    },
+                    trailingIcon = if (isSelected) ({ Icon(Icons.Default.Check, contentDescription = null) }) else null,
+                    onClick = {
+                        onSelect(currency)
+                        open = false
+                    },
+                    modifier = Modifier.semantics { this.selected = isSelected },
+                )
+            }
+        }
     }
 }
 
@@ -372,29 +514,30 @@ internal val GroupCategory.icon: ImageVector
         else -> iconForCustomCategory(value)
     }
 
-/** Preset chips, the chosen custom category's chip, and "New category", which opens a name field. */
+/** Preset capsules, the chosen custom category's capsule, and "New category", which opens a name field. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CategoryChips(selected: GroupCategory, onSelect: (GroupCategory) -> Unit) {
     var adding by rememberSaveable { mutableStateOf(false) }
     var newName by rememberSaveable { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            Modifier.selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             (GroupCategory.presets + listOfNotNull(selected.takeUnless { it.isPreset })).forEach { category ->
-                FilterChip(
-                    selected = selected == category,
-                    onClick = { onSelect(category) },
-                    label = { Text(category.displayName) },
-                    leadingIcon = { Icon(category.icon, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
-                )
+                PageCapsule(selected = selected == category, onClick = { onSelect(category) }) {
+                    Icon(category.icon, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(category.displayName, style = MaterialTheme.typography.labelLarge)
+                }
             }
             if (!adding) {
-                FilterChip(
-                    selected = false,
-                    onClick = { adding = true },
-                    label = { Text(stringResource(R.string.group_category_new)) },
-                    leadingIcon = { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
-                )
+                // An action, not a choice: a button to TalkBack.
+                PageCapsule(selected = null, onClick = { adding = true }) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(stringResource(R.string.group_category_new), style = MaterialTheme.typography.labelLarge)
+                }
             }
         }
         if (adding) {
@@ -413,6 +556,34 @@ internal fun CategoryChips(selected: GroupCategory, onSelect: (GroupCategory) ->
                 },
             )
         }
+    }
+}
+
+/**
+ * A capsule on the page (a category, "New category", someone added): 48dp, filled in the primary container when
+ * [selected], outlined when not, and it swells and lights under a finger ([liquidPress]) instead of a grey ripple.
+ * [selected] null makes it a plain button rather than one of a selectable group.
+ */
+@Composable
+internal fun PageCapsule(selected: Boolean?, onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val press = rememberLiquidPress()
+    val on = selected == true
+    Row(
+        modifier
+            .heightIn(min = 48.dp)
+            .liquidPress(press, CircleShape)
+            .background(if (on) scheme.primaryContainer else scheme.surface)
+            .border(1.dp, if (on) scheme.primaryContainer else scheme.outlineVariant, CircleShape)
+            .then(
+                if (selected == null) Modifier.clickable(interactionSource = null, indication = press, role = Role.Button, onClick = onClick)
+                else Modifier.selectable(selected = on, interactionSource = null, indication = press, role = Role.RadioButton, onClick = onClick),
+            )
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        CompositionLocalProvider(LocalContentColor provides if (on) scheme.onPrimaryContainer else scheme.onSurface) { content() }
     }
 }
 
@@ -453,20 +624,4 @@ private fun InputWithAdd(
             add(Modifier.padding(top = 12.dp)) // centres the 48dp button on the 56dp box under the 8dp label inset
         }
     }
-}
-
-@Composable
-private fun ComposerSummary(members: List<String>, guests: List<String>, invites: List<String>) {
-    // Flat: a heading and plain lines under the form blocks, not another card.
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(stringResource(R.string.composer_summary_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-        SummaryLine(stringResource(R.string.composer_summary_members, members.size), members)
-        SummaryLine(stringResource(R.string.composer_summary_guests, guests.size), guests)
-        SummaryLine(stringResource(R.string.composer_summary_invites, invites.size), invites)
-    }
-}
-
-@Composable
-private fun SummaryLine(label: String, values: List<String>) {
-    Text(text = if (values.isEmpty()) label else "$label: ${values.joinToString()}", style = MaterialTheme.typography.bodyMedium)
 }

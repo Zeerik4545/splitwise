@@ -4,7 +4,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
 
-/** Groups & People hub, group detail with its balances and settings, Add people, person detail, and the group composer with its validation errors. */
+/**
+ * Groups & People hub, group detail with its balances and settings, Add people, person detail, and the group composer
+ * with its validation errors and its people list on contacts.
+ */
 @RunWith(Parameterized::class)
 class GroupsA11yTest(mode: A11yMode) : ShellA11yTest(mode) {
 
@@ -43,5 +46,8 @@ class GroupsA11yTest(mode: A11yMode) : ShellA11yTest(mode) {
         click("Create group")
         check("Group composer errors")
         assertReachable("Create group")
+        click("Show contacts")
+        check("Group composer contacts")
+        assertReachable("Show friends")
     }
 }
