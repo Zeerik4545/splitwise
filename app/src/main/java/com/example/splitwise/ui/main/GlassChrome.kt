@@ -62,6 +62,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isSpecified
@@ -74,6 +75,7 @@ import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.InputMode
@@ -158,6 +160,31 @@ private fun glassRim(): Brush {
         Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.04f)))
     } else {
         Brush.verticalGradient(listOf(scheme.outlineVariant, scheme.outlineVariant.copy(alpha = 0.45f)))
+    }
+}
+
+/**
+ * iOS's tertiary system fill, for controls that sit in the page rather than float over it (search fields, segment
+ * tracks, capsules). As Apple's HIG has it, Liquid Glass is only for the floating layer: bars, the FAB, docks, menus.
+ * Placeholder and icon ink on it is onSurfaceVariant, >= 5:1 in both themes.
+ */
+@Composable
+internal fun contentFill(): Color {
+    val scheme = MaterialTheme.colorScheme
+    return if (scheme.surface.luminance() < 0.5f) scheme.surfaceContainerHighest else scheme.surfaceContainerHigh
+}
+
+/**
+ * The ground under controls pinned over a scrolling list (a search field, segments): the page colour, so rows pass
+ * under them out of sight, softening over the last [fade] the way iOS's scroll edge effect does. Put it before the
+ * header's padding so it covers that too.
+ */
+@Composable
+internal fun Modifier.scrollEdge(fade: Dp = 8.dp): Modifier {
+    val ground = MaterialTheme.colorScheme.background
+    return drawBehind {
+        val solid = (1f - fade.toPx() / size.height).coerceIn(0f, 1f)
+        drawRect(Brush.verticalGradient(0f to ground, solid to ground, 1f to ground.copy(alpha = 0f)))
     }
 }
 
@@ -373,17 +400,19 @@ internal fun GlassTabBar(
     }
 }
 
-/** Two or more text segments on one glass track, the selection sliding between them like the tab bar's. */
+/**
+ * Two or more text segments, iOS's segmented control: a filled track (it sits in the page, so no glass) with a raised
+ * thumb that slides between them like the tab bar's selection.
+ */
 @Composable
 internal fun GlassSegmentedRow(
-    backdrop: Backdrop,
     options: List<String>,
     selected: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LiquidSelectionBar(
-        backdrop = backdrop,
+        backdrop = null,
         count = options.size,
         selected = selected,
         onSelect = onSelect,
@@ -397,14 +426,16 @@ internal fun GlassSegmentedRow(
 }
 
 /**
- * [count] equal slots on a glass capsule with an orange selection that flows between them, as iOS 26's tab bar: see
+ * [count] equal slots on a capsule with a selection that flows between them, as iOS 26's tab bar: see
  * [LiquidSelection]. A tap selects at once (the motion is only visual); the capsule also drags, settling on release.
  * Under a press the bar [swell]s that much, items and all, while the capsule only slides; [inset] is the gutter round
- * the slots. Layers, bottom to top: the glass (with the light riding on the capsule), the capsule, the items in [ink].
+ * the slots. Layers, bottom to top: the track (with the light riding on the capsule), the capsule, the items in [ink].
+ * On a [backdrop] the track is glass and the capsule orange (the tab bar); without one (a control in the page) the
+ * track is [contentFill] and the capsule a raised thumb, as iOS's segmented control.
  */
 @Composable
 private fun LiquidSelectionBar(
-    backdrop: Backdrop,
+    backdrop: Backdrop?,
     count: Int,
     selected: Int,
     onSelect: (Int) -> Unit,
@@ -421,11 +452,29 @@ private fun LiquidSelectionBar(
     val settled by rememberUpdatedState<(Int) -> Unit> { if (it != selected) onSelect(it) }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val scheme = MaterialTheme.colorScheme
+    val fill = contentFill()
+    val track = if (backdrop != null) {
+        Modifier.liquidGlass(backdrop, CircleShape, layer = { swellBar(selection, swell) })
+    } else {
+        Modifier
+            .graphicsLayer {
+                swellBar(selection, swell)
+                shape = CircleShape
+                clip = true
+            }
+            .background(fill)
+    }
+    // iOS's thumb: white on the light track; in the dark, a step lighter than the track (text on it stays >= 6:1).
+    val thumb = when {
+        backdrop != null -> scheme.primaryContainer
+        scheme.surface.luminance() < 0.5f -> lerp(fill, scheme.onSurface, 0.22f)
+        else -> scheme.surface
+    }
     Box(modifier) {
         Box(
             Modifier
                 .matchParentSize()
-                .liquidGlass(backdrop, CircleShape, layer = { swellBar(selection, swell) })
+                .then(track)
                 .drawWithCache {
                     val radius = min(size.minDimension, 48.dp.toPx()) * 1.5f
                     val glow = liquidGlow(radius)
@@ -446,7 +495,7 @@ private fun LiquidSelectionBar(
                 .pointerInput(selection, rtl) { dragCapsule(selection, inset.toPx(), rtl) { settled(it) } }
                 .padding(inset),
         ) {
-            LiquidCapsule(selection, Modifier.matchParentSize())
+            LiquidCapsule(selection, thumb, raised = backdrop == null, Modifier.matchParentSize())
             Row(Modifier.fillMaxWidth().selectableGroup()) {
                 repeat(count) { index ->
                     val isSelected = index == selected
@@ -467,7 +516,7 @@ private fun LiquidSelectionBar(
                             .then(itemModifier(index)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        item(index, if (isSelected) scheme.onPrimaryContainer else scheme.onSurface)
+                        item(index, if (isSelected && backdrop != null) scheme.onPrimaryContainer else scheme.onSurface)
                     }
                 }
             }
@@ -483,9 +532,9 @@ private fun GraphicsLayerScope.swellBar(selection: LiquidSelection, swell: Dp) {
     translationX = selection.lean(size.width, 4.dp.toPx())
 }
 
-/** The orange capsule, placed at the selection's slot in the layout phase: it slides, never changing shape. */
+/** The capsule, placed at the selection's slot in the layout phase: it slides, never changing shape. [raised]: a soft shadow. */
 @Composable
-private fun LiquidCapsule(selection: LiquidSelection, modifier: Modifier) {
+private fun LiquidCapsule(selection: LiquidSelection, color: Color, raised: Boolean, modifier: Modifier) {
     Box(
         modifier
             .layout { measurable, constraints ->
@@ -495,7 +544,8 @@ private fun LiquidCapsule(selection: LiquidSelection, modifier: Modifier) {
                     capsule.placeRelative((selection.position.value * slot).roundToInt(), 0)
                 }
             }
-            .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+            .then(if (raised) Modifier.shadow(2.dp, CircleShape) else Modifier)
+            .background(color, CircleShape),
     )
 }
 
@@ -526,16 +576,19 @@ private suspend fun PointerInputScope.dragCapsule(selection: LiquidSelection, in
     }
 }
 
-/** Search field on a glass capsule. The placeholder is the field's name, so it is the label TalkBack and tests find. */
+/**
+ * Search field on a filled capsule ([contentFill]), as iOS's in-page search bar; it lights and swells under a finger
+ * like the glass controls. Pinned over a list, give its container [scrollEdge]. The placeholder is the field's name,
+ * so it is the label TalkBack and tests find.
+ */
 @Composable
 internal fun GlassSearchField(
-    backdrop: Backdrop,
     query: String,
     onQueryChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
 ) {
-    val ink = MaterialTheme.colorScheme.onSurface
+    val ink = MaterialTheme.colorScheme.onSurfaceVariant
     val presses = remember { MutableInteractionSource() }
     val press = rememberLiquidPress()
     TextField(
@@ -557,16 +610,15 @@ internal fun GlassSearchField(
             unfocusedContainerColor = Color.Transparent,
             focusedIndicatorColor = Color.Transparent,
             unfocusedIndicatorColor = Color.Transparent,
-            // onSurface, not onSurfaceVariant: grey would need a near-opaque surface to keep 4.5:1 over what scrolls by.
-            focusedPlaceholderColor = ink.copy(alpha = 0.75f),
-            unfocusedPlaceholderColor = ink.copy(alpha = 0.75f),
+            focusedPlaceholderColor = ink,
+            unfocusedPlaceholderColor = ink,
             focusedLeadingIconColor = ink,
             unfocusedLeadingIconColor = ink,
             focusedTrailingIconColor = ink,
             unfocusedTrailingIconColor = ink,
         ),
         interactionSource = presses,
-        modifier = modifier.fillMaxWidth().liquidGlass(backdrop, CircleShape, press = press).indication(presses, press),
+        modifier = modifier.fillMaxWidth().liquidPress(press, CircleShape).background(contentFill()).indication(presses, press),
     )
 }
 
@@ -638,6 +690,7 @@ internal fun GlassButton(
 /**
  * Round glass button for top bars (close, back, more), like Liquid Glass toolbar buttons: a 40dp lens with a rim
  * and soft shadow in a 48dp target, swelling under a finger. No backdrop to bend up there, so it samples nothing.
+ * [inContent]: it sits in the page (beside a search field, say), so it's a [contentFill] circle instead of glass.
  */
 @Composable
 internal fun GlassIconButton(
@@ -646,13 +699,17 @@ internal fun GlassIconButton(
     contentDescription: String?,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    inContent: Boolean = false,
 ) {
     val press = rememberLiquidPress()
     Box(modifier.size(48.dp), contentAlignment = Alignment.Center) {
         Box(
             Modifier
                 .size(40.dp)
-                .liquidGlass(emptyBackdrop(), CircleShape, press = press)
+                .then(
+                    if (inContent) Modifier.liquidPress(press, CircleShape).background(contentFill())
+                    else Modifier.liquidGlass(emptyBackdrop(), CircleShape, press = press),
+                )
                 .clip(CircleShape)
                 .clickable(enabled = enabled, interactionSource = null, indication = press, role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center,
@@ -668,9 +725,10 @@ internal fun GlassIconButton(
 }
 
 /**
- * A screen action as a 48dp glass capsule with an [icon] and [label], for a row of them on the page (group detail's
- * People / Settle up / Balances). Like [GlassIconButton] it sits in the content, so it samples no backdrop.
- * [description] replaces the label for TalkBack when the label alone doesn't name the object.
+ * A screen action as a 48dp capsule with an [icon] and [label], for a row of them on the page (group detail's
+ * People / Settle up / Balances): iOS's gray bordered button, a [contentFill] capsule (it's in the page, so no glass)
+ * that lights and swells under a finger. [description] replaces the label for TalkBack when the label alone doesn't
+ * name the object.
  */
 @Composable
 internal fun GlassCapsule(
@@ -684,8 +742,8 @@ internal fun GlassCapsule(
     Row(
         modifier
             .heightIn(min = 48.dp)
-            .liquidGlass(emptyBackdrop(), CircleShape, press = press)
-            .clip(CircleShape)
+            .liquidPress(press, CircleShape)
+            .background(contentFill())
             .clickable(interactionSource = null, indication = press, role = Role.Button, onClick = onClick)
             .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
             .padding(start = 14.dp, end = 18.dp),

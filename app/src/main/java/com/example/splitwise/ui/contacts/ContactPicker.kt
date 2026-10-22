@@ -90,8 +90,7 @@ import com.example.splitwise.ui.components.AvatarBadge
 import com.example.splitwise.ui.main.GlassSearchField
 import com.example.splitwise.ui.main.LocalBottomGlassPadding
 import com.example.splitwise.ui.main.RowDivider
-import com.example.splitwise.ui.main.rememberGlassBackdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
+import com.example.splitwise.ui.main.scrollEdge
 import java.util.Locale
 
 internal enum class ContactsAccess { Ask, Granted, Denied }
@@ -169,13 +168,12 @@ fun ContactPickerDialog(
             }
             else -> {
                 val visible = remember(contacts, query) { filterContacts(contacts, query) }
-                // The search field floats on Liquid Glass; the list scrolls under it.
-                val backdrop = rememberGlassBackdrop()
+                // The list scrolls under the search field.
                 val density = LocalDensity.current
                 var headerHeight by remember { mutableStateOf(0.dp) }
                 Box(Modifier.fillMaxSize()) {
                     LazyColumn(
-                        modifier = Modifier.fillMaxSize().layerBackdrop(backdrop),
+                        modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(start = 16.dp, top = headerHeight, end = 16.dp, bottom = 16.dp),
                     ) {
                         if (hidden > 0) {
@@ -203,11 +201,11 @@ fun ContactPickerDialog(
                         }
                     }
                     GlassSearchField(
-                        backdrop,
                         query,
                         { query = it },
                         stringResource(R.string.contacts_search),
                         Modifier
+                            .scrollEdge()
                             .onSizeChanged { headerHeight = with(density) { it.height.toDp() } }
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                     )

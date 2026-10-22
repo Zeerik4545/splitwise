@@ -102,7 +102,6 @@ import com.example.splitwise.ui.expense.PanelMuted
 import com.example.splitwise.ui.expense.composer.FieldError
 import com.example.splitwise.ui.expense.composer.SectionLabel
 import com.example.splitwise.ui.expense.composer.panelFieldColors
-import com.kyant.backdrop.backdrops.emptyBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
@@ -346,9 +345,9 @@ fun GroupComposerScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            // In the content, like the capsules: nothing floats behind it to bend.
-                            GlassSearchField(emptyBackdrop(), query, { query = it }, stringResource(R.string.add_people_search), Modifier.weight(1f))
+                            GlassSearchField(query, { query = it }, stringResource(R.string.add_people_search), Modifier.weight(1f))
                             GlassIconButton(
+                                inContent = true,
                                 onClick = { showContacts = !showContacts },
                                 // Shows what it switches to.
                                 icon = if (showContacts) Icons.Outlined.People else Icons.Outlined.Contacts,

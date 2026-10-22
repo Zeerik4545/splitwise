@@ -25,7 +25,6 @@ import com.example.splitwise.ui.expense.PanelMuted
 import com.example.splitwise.ui.main.GlassSegmentedRow
 import com.example.splitwise.ui.main.liquidPress
 import com.example.splitwise.ui.main.rememberLiquidPress
-import com.kyant.backdrop.backdrops.emptyBackdrop
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -330,9 +329,7 @@ private fun SplitSection(
         SplitMethodKind.PERCENTAGE to R.string.ecomp_method_percent,
         SplitMethodKind.SHARES to R.string.ecomp_method_shares,
     )
-    // The app's glass segmented control; nothing floats behind it here, so it's glass without a backdrop.
     GlassSegmentedRow(
-        backdrop = emptyBackdrop(),
         options = methods.map { stringResource(it.second) },
         selected = methods.indexOfFirst { it.first == form.method }.coerceAtLeast(0),
         onSelect = { onMethod(methods[it].first) },

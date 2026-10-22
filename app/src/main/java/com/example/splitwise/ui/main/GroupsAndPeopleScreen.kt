@@ -117,7 +117,7 @@ fun GroupsAndPeopleScreen(
         }
     }
 
-    // The search field and segments float on Liquid Glass; the list scrolls under them (and the top bar).
+    // The list scrolls under the search field and segments (and the top bar); the FAB floats on Liquid Glass.
     val backdrop = rememberGlassBackdrop()
     val density = LocalDensity.current
     var headerHeight by remember { mutableStateOf(0.dp) }
@@ -226,13 +226,14 @@ fun GroupsAndPeopleScreen(
         }
         Column(
             Modifier
+                .scrollEdge()
                 .padding(top = topPadding)
                 .onSizeChanged { headerHeight = with(density) { it.height.toDp() } }
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            GlassSearchField(backdrop, query, { query = it }, stringResource(R.string.hub_search_label))
-            GlassSegmentedRow(backdrop, segments.map { stringResource(it) }, segment, { segment = it })
+            GlassSearchField(query, { query = it }, stringResource(R.string.hub_search_label))
+            GlassSegmentedRow(segments.map { stringResource(it) }, segment, { segment = it })
         }
         // The segment's main action floats over the list. An empty list offers it in its empty state instead.
         if (!isEmpty) {
