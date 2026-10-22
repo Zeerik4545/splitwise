@@ -74,6 +74,7 @@ import com.example.splitwise.theme.OwedGreen
 import com.example.splitwise.theme.OwesOrange
 import com.example.splitwise.theme.TabularFigures
 import com.example.splitwise.theme.lineColorFor
+import com.example.splitwise.theme.smallCurrency
 import com.example.splitwise.ui.GroupUiModel
 import com.example.splitwise.ui.activity.ActivityEventRow
 import com.example.splitwise.ui.activity.activityEvents
@@ -321,7 +322,7 @@ internal fun InkPanel(label: String, modifier: Modifier = Modifier, content: @Co
 internal fun PanelBalance(net: Money, owedCaption: String? = null, oweCaption: String? = null) {
     FlowRow(itemVerticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            text = signed(net),
+            text = smallCurrency(signed(net)),
             // Ltr: a leading +/- would otherwise land after the number in RTL layouts.
             style = MaterialTheme.typography.displaySmall.copy(textDirection = TextDirection.Ltr, fontFeatureSettings = TabularFigures),
             color = PanelText,

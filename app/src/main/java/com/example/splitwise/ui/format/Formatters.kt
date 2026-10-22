@@ -18,6 +18,7 @@ object Formatters {
     /**
      * In the money's own currency, e.g. USD 1050 → "$10.50" (en-US), "10,50 €" for EUR in de-DE.
      * Sign is preserved: -1050 USD → "-$10.50". Exact: minor units go through BigDecimal, never Double.
+     * A letter code never touches the digits: "PKR 411.00" (narrow no-break space), not Android's "PKR411.00".
      */
     fun money(money: Money, locale: Locale = Locale.getDefault()): String {
         val digits = Currencies.minorDigits(money.currency)
@@ -25,8 +26,10 @@ object Formatters {
             currency = Currency.getInstance(money.currency.code)
             minimumFractionDigits = digits
             maximumFractionDigits = digits
-        }.format(BigDecimal.valueOf(money.minorUnits, digits))
+        }.format(BigDecimal.valueOf(money.minorUnits, digits)).replace(LetterThenDigit, "\u202F")
     }
+
+    private val LetterThenDigit = Regex("(?<=\\p{L})(?=\\p{Nd})")
 
     /**
      * The bare amount as a user would type it in [locale], e.g. "1234.50" (en-US) or "1234,50" (de-DE):

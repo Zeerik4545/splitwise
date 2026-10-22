@@ -1,10 +1,14 @@
 package com.example.splitwise.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.example.splitwise.R
 
@@ -19,6 +23,17 @@ val Figtree = FontFamily(
 
 /** Money in every list and panel: tabular figures so amounts align on the decimal. */
 const val TabularFigures = "tnum"
+
+/**
+ * A headline amount with its currency ("PKR", "$", "€") at 60% of the figure's size, so the number reads first;
+ * signs, digits and separators keep the full size. For the big panel figures only: at list sizes the currency
+ * would get too small to read.
+ */
+fun smallCurrency(amount: String): AnnotatedString = buildAnnotatedString {
+    append(amount)
+    CurrencyPart.findAll(amount).forEach { addStyle(SpanStyle(fontSize = 0.6.em), it.range.first, it.range.last + 1) }
+}
+private val CurrencyPart = Regex("[^\\p{Nd}\\s+\\-\u2212.,'\u00A0\u202F]+")
 
 private fun style(weight: FontWeight, size: Int, line: Int, tracking: Double = 0.0) = TextStyle(
     fontFamily = Figtree, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp, letterSpacing = tracking.sp,

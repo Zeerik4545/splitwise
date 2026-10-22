@@ -39,6 +39,7 @@ import com.example.splitwise.theme.InkSoft
 import com.example.splitwise.theme.OwedGreenOnDark
 import com.example.splitwise.theme.OwesOrangeOnDark
 import com.example.splitwise.theme.TabularFigures
+import com.example.splitwise.theme.smallCurrency
 import com.example.splitwise.ui.CurrencySummary
 import com.example.splitwise.ui.format.Formatters
 import com.example.splitwise.ui.sync.LocalPendingIds
@@ -79,7 +80,7 @@ fun BalanceSummaryCard(
         Spacer(Modifier.height(4.dp))
         FlowRow(itemVerticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = signed(net),
+                text = smallCurrency(signed(net)),
                 // Ltr: a leading +/- would otherwise land after the number in RTL layouts.
                 style = MaterialTheme.typography.displaySmall.copy(textDirection = TextDirection.Ltr, fontFeatureSettings = TabularFigures),
                 color = PanelText,

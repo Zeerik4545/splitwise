@@ -31,6 +31,7 @@ import com.example.splitwise.R
 import com.example.splitwise.theme.Ink
 import com.example.splitwise.theme.InkSoft
 import com.example.splitwise.theme.TabularFigures
+import com.example.splitwise.theme.smallCurrency
 
 internal val PanelText = Color.White
 internal val PanelMuted = Color(0xFFA9B4C0) // 8.8:1 on Ink
@@ -47,7 +48,7 @@ internal fun PaymentPanel(amount: String, modifier: Modifier = Modifier, content
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
-            amount,
+            smallCurrency(amount),
             style = MaterialTheme.typography.displaySmall.copy(textDirection = TextDirection.Ltr, fontFeatureSettings = TabularFigures),
             color = PanelText,
         )

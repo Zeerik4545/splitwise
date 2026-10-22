@@ -70,6 +70,7 @@ class FormattersTest {
         val pkrUs = Formatters.money(Money(123_456, Currencies.PKR), Locale.US).plainSpaces()
         assertTrue(pkrUs, pkrUs.contains("1,234.56"))
         assertTrue(pkrUs, pkrUs.contains("PKR") || pkrUs.contains("Rs"))
+        assertFalse(pkrUs, Regex("\\p{L}\\p{Nd}").containsMatchIn(pkrUs)) // "PKR 1,234.56", never "PKR1,234.56"
         assertFalse(pkrUs, pkrUs.contains("\$"))
         // Always the currency's 2 minor digits, even in a locale whose own currency has none.
         val pkrPk = Formatters.money(Money(900_000, Currencies.PKR), Locale("en", "PK")).plainSpaces()

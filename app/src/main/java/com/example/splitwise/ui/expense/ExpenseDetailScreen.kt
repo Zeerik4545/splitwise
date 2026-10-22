@@ -63,6 +63,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import com.example.splitwise.theme.lineColorFor
+import com.example.splitwise.theme.smallCurrency
 import com.example.splitwise.ui.components.LineBadge
 import com.example.splitwise.ui.components.icon
 
@@ -231,7 +232,7 @@ private fun ExpenseDetailContent(
             }
             Spacer(Modifier.height(12.dp))
             Text(expense.title, style = MaterialTheme.typography.titleLarge, color = PanelText, modifier = Modifier.semantics { heading() })
-            Text(money(expense.total), style = MaterialTheme.typography.displaySmall.money(), color = PanelText)
+            Text(smallCurrency(money(expense.total)), style = MaterialTheme.typography.displaySmall.money(), color = PanelText)
             Spacer(Modifier.height(4.dp))
             Text(stringResource(R.string.expense_detail_paid_by, payer), style = MaterialTheme.typography.titleSmall, color = PanelText)
             Spacer(Modifier.height(8.dp))
