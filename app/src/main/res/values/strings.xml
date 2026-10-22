@@ -222,10 +222,11 @@
     <string name="invitation_joined">You joined %1$s</string>
     <string name="invitation_friend_added">You and %1$s are now friends</string>
     <string name="invitation_declined">Invitation declined</string>
-    <string name="invitation_outgoing">Sent to %1$s</string>
     <!-- %1$s is a group name or "Friend invitation"; %2$s is a status such as "Pending" -->
     <string name="invitation_outgoing_detail">%1$s · %2$s</string>
     <string name="invitation_friend_context">Friend invitation</string>
+    <!-- %1$s is the invited email -->
+    <string name="invitation_send_again_action">Send the invite to %1$s again</string>
     <string name="invitation_status_pending">Pending</string>
     <string name="invitation_status_accepted">Accepted</string>
     <string name="invitation_status_declined">Declined</string>

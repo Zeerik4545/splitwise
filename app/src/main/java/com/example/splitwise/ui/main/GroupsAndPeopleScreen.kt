@@ -1,5 +1,6 @@
 package com.example.splitwise.ui.main
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.LazyListState
@@ -17,13 +18,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
@@ -49,6 +55,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.example.splitwise.R
+import com.example.splitwise.data.JoinLinks
 import com.example.splitwise.data.SyncState
 import com.example.splitwise.data.model.Invitation
 import com.example.splitwise.data.model.InvitationStatus
@@ -66,11 +73,12 @@ import com.example.splitwise.ui.components.matchesQuery
 import com.example.splitwise.ui.format.Formatters
 import kotlinx.coroutines.launch
 
-/** Accept / decline (incoming) and cancel (outgoing) for the hub's Pending invitations section. */
+/** Accept / decline (incoming), cancel and send again (outgoing; [joinLink] for group invites) for the hub's invitations. */
 class InvitationActions(
     val accept: suspend (Invitation) -> Result<*>,
     val decline: suspend (Invitation) -> Result<*>,
     val cancel: suspend (Invitation) -> Result<*>,
+    val joinLink: suspend (groupId: String) -> Result<String>,
     val showMessage: (String) -> Unit,
 )
 
@@ -91,6 +99,8 @@ fun GroupsAndPeopleScreen(
     // 0 = Groups, 1 = People
     var segment by rememberSaveable { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
+    // The sent invitation whose "Let them know" is open again.
+    var sendAgainId by rememberSaveable { mutableStateOf<String?>(null) }
     val segments = listOf(R.string.groups_segment, R.string.people_segment)
     val showingGroups = segment == 0
     val scope = rememberCoroutineScope()
@@ -184,7 +194,18 @@ fun GroupsAndPeopleScreen(
                         GroupItemCard(groupUi = groupUi, onClick = { onGroupClick(groupUi.group.id) })
                     }
                 } else {
-                    item(key = "add_friend") { ListHeader(stringResource(R.string.mg_friends_title), stringResource(R.string.people_add), addFriend) }
+                    item(key = "add_friend") {
+                        ListHeader(stringResource(R.string.mg_friends_title), stringResource(R.string.people_add), addFriend, Icons.Outlined.PersonAdd)
+                    }
+                    if (query.isBlank() && uiState.friends.isEmpty()) {
+                        item(key = "no_friends") {
+                            Text(
+                                text = stringResource(R.string.people_friends_empty),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                     friendRows(friends, onPersonClick)
                 }
                 if (query.isNotBlank() && results == 0) {
@@ -203,6 +224,7 @@ fun GroupsAndPeopleScreen(
                         if (index > 0) RowDivider()
                         OutgoingInvitationRow(
                             invitation = invitation,
+                            onSendAgain = { sendAgainId = invitation.id },
                             onCancel = { run(invitationActions.cancel, invitation, resources.getString(R.string.invite_cancelled)) },
                         )
                     }
@@ -220,6 +242,30 @@ fun GroupsAndPeopleScreen(
             GlassSegmentedRow(backdrop, segments.map { stringResource(it) }, segment, { segment = it })
         }
     }
+    uiState.outgoingInvitations.find { it.id == sendAgainId }?.let {
+        SendAgainDialog(it, invitationActions.joinLink, onDismiss = { sendAgainId = null })
+    }
+}
+
+/** The same "Let them know" the invite opened: the user sends it again from their own email, WhatsApp or texts. */
+@Composable
+private fun SendAgainDialog(invitation: Invitation, joinLink: suspend (groupId: String) -> Result<String>, onDismiss: () -> Unit) {
+    val email = invitation.email
+    val groupId = invitation.groupId
+    if (groupId != null) {
+        SendGroupLinkDialog(groupName = invitation.groupName, to = listOf(email), emails = listOf(email), joinLink = { joinLink(groupId) }, onDismiss = onDismiss)
+    } else {
+        val appName = stringResource(R.string.app_name)
+        val text = stringResource(R.string.invite_send_friend_text, appName, email, JoinLinks.HOME)
+        SendInviteDialog(
+            body = stringResource(R.string.invite_send_friend, email),
+            subject = stringResource(R.string.invite_send_friend_subject, appName),
+            emails = listOf(email),
+            phones = emptyList(),
+            message = { Result.success(text) },
+            onDismiss = onDismiss,
+        )
+    }
 }
 
 @Composable
@@ -228,7 +274,7 @@ internal fun RowDivider() = HorizontalDivider(color = MaterialTheme.colorScheme.
 /** A section title with its add action; the action wraps under the title at large font sizes. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ListHeader(title: String, actionLabel: String, onAction: () -> Unit) {
+private fun ListHeader(title: String, actionLabel: String, onAction: () -> Unit, icon: ImageVector = Icons.Default.Add) {
     FlowRow(
         modifier = Modifier
             .fillMaxWidth()
@@ -243,8 +289,14 @@ private fun ListHeader(title: String, actionLabel: String, onAction: () -> Unit)
                 .padding(end = 8.dp)
                 .semantics { heading() },
         )
-        FilledTonalButton(onClick = onAction, shape = MaterialTheme.shapes.small, contentPadding = PaddingValues(start = 12.dp, end = 16.dp)) {
-            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.padding(end = 4.dp).size(18.dp))
+        // An outlined capsule, like the composer's chips.
+        OutlinedButton(
+            onClick = onAction,
+            shape = CircleShape,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            contentPadding = PaddingValues(start = 12.dp, end = 16.dp),
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.padding(end = 6.dp).size(18.dp))
             Text(actionLabel)
         }
     }
@@ -291,7 +343,7 @@ private fun IncomingInvitationRow(invitation: Invitation, onAccept: () -> Unit, 
             TextButton(onClick = onDecline, modifier = Modifier.semantics { contentDescription = declineDescription }) {
                 Text(stringResource(R.string.invitation_decline))
             }
-            Button(onClick = onAccept, shape = MaterialTheme.shapes.small, modifier = Modifier.semantics { contentDescription = acceptDescription }) {
+            Button(onClick = onAccept, modifier = Modifier.semantics { contentDescription = acceptDescription }) {
                 Text(stringResource(R.string.invitation_accept))
             }
         }
@@ -300,7 +352,7 @@ private fun IncomingInvitationRow(invitation: Invitation, onAccept: () -> Unit, 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun OutgoingInvitationRow(invitation: Invitation, onCancel: () -> Unit) {
+private fun OutgoingInvitationRow(invitation: Invitation, onSendAgain: () -> Unit, onCancel: () -> Unit) {
     val status = stringResource(
         when (invitation.status) {
             InvitationStatus.PENDING -> R.string.invitation_status_pending
@@ -313,22 +365,31 @@ private fun OutgoingInvitationRow(invitation: Invitation, onCancel: () -> Unit) 
     FlowRow(
         Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp),
+            .padding(vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.padding(vertical = 4.dp)) {
-            Text(stringResource(R.string.invitation_outgoing, invitation.email), style = MaterialTheme.typography.bodyLarge)
-            Text(
-                stringResource(R.string.invitation_outgoing_detail, context, status),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        // Same avatar column as the friend rows.
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            AvatarBadge(initials = invitation.email.take(1).uppercase(), colorHex = invitation.email.hashCode().toLong())
+            Column {
+                Text(invitation.email, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    stringResource(R.string.invitation_outgoing_detail, context, status),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         if (invitation.status == InvitationStatus.PENDING) {
-            val description = stringResource(R.string.invite_cancel_action, invitation.email)
-            TextButton(onClick = onCancel, modifier = Modifier.semantics { contentDescription = description }) {
-                Text(stringResource(R.string.invite_cancel))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onSendAgain) {
+                    Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = stringResource(R.string.invitation_send_again_action, invitation.email))
+                }
+                val description = stringResource(R.string.invite_cancel_action, invitation.email)
+                TextButton(onClick = onCancel, modifier = Modifier.semantics { contentDescription = description }) {
+                    Text(stringResource(R.string.invite_cancel))
+                }
             }
         }
     }

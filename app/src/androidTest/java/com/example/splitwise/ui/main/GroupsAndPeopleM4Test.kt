@@ -232,6 +232,30 @@ class GroupsAndPeopleM4Test {
   }
 
   @Test
+  fun hub_sendSentInvitationAgain_opensLetThemKnow() {
+    setShell()
+    openGroupsAndPeople()
+    scrollTo(hasContentDescription("Send the invite to mia@example.com again"))
+    // The row's title is the address itself.
+    composeTestRule.onNodeWithText("mia@example.com").assertExists()
+    composeTestRule.onNodeWithText("Sent to mia@example.com").assertDoesNotExist()
+
+    composeTestRule.onNodeWithContentDescription("Send the invite to mia@example.com again").performSemanticsAction(SemanticsActions.OnClick)
+    composeTestRule.waitForIdle()
+    composeTestRule.onNode(hasText("Let them know") and hasAnyAncestor(isDialog())).assertExists()
+    composeTestRule.onNodeWithText("Send mia@example.com the link to join Trip to Tokyo 🇯🇵 from your email, WhatsApp or texts.").assertExists()
+    click("Not now")
+
+    // A friend invitation re-sends the friend text.
+    scrollTo(hasContentDescription("Send the invite to priya@example.com again"))
+    composeTestRule.onNodeWithContentDescription("Send the invite to priya@example.com again").performSemanticsAction(SemanticsActions.OnClick)
+    composeTestRule.waitForIdle()
+    composeTestRule.onNode(hasText("priya@example.com isn't on Splitwise yet", substring = true) and hasAnyAncestor(isDialog())).assertExists()
+    click("Not now")
+    composeTestRule.onNode(isDialog()).assertDoesNotExist()
+  }
+
+  @Test
   fun groupDetail_leaveSucceeds_returnsToList_withoutNoAccessScreen() {
     val skiInvite = repository.invitations.value.first { it.groupName.startsWith("Ski Weekend") }
     runBlocking { repository.acceptInvitation(skiInvite.id).getOrThrow() }
