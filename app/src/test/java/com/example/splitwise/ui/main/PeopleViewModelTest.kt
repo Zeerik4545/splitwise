@@ -42,6 +42,19 @@ class PeopleViewModelTest {
     }
 
     @Test
+    fun settleableDebts_listOnlyTheUsersOwn() = runTest {
+        val viewModel = SplitwiseViewModel(DefaultSplitwiseRepository())
+        viewModel.loaded()
+        val mine = { debts: List<com.example.splitwise.data.model.Debt> -> debts.all { "user_me" in setOf(it.fromMemberId, it.toMemberId) } }
+
+        // Tokyo simplifies to David paying Sarah too: that one isn't the user's to settle, in the group or with Sarah.
+        assertTrue(viewModel.getGroupDebts("group_tokyo").any { it.fromMemberId == "user_david" && it.toMemberId == "user_sarah" })
+        assertEquals(listOf("user_david" to "user_me"), viewModel.settleableDebts("group_tokyo", null).map { it.fromMemberId to it.toMemberId })
+        assertTrue(mine(viewModel.settleableDebts(null, "user_sarah")))
+        assertTrue(mine(viewModel.settleableDebts(null, null)))
+    }
+
+    @Test
     fun settleAllWith_onePaymentPerContext_leavesEveryContextAtZero() = runTest {
         val repository = DefaultSplitwiseRepository()
         val viewModel = SplitwiseViewModel(repository)

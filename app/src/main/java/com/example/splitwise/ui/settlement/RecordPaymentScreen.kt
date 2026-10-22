@@ -18,20 +18,32 @@ import com.example.splitwise.ui.main.GlassButton
 import com.example.splitwise.ui.main.rememberGlassBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.example.splitwise.ui.main.GlassIconButton
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import com.example.splitwise.data.model.Member
+import com.example.splitwise.ui.components.AvatarBadge
+import com.example.splitwise.ui.main.BalanceLabels
+import com.example.splitwise.ui.main.GlassCapsule
+import com.example.splitwise.ui.main.PanelBalance
+import com.example.splitwise.ui.main.PanelNote
+import com.example.splitwise.ui.main.liquidPress
+import com.example.splitwise.ui.main.placeOf
+import com.example.splitwise.ui.main.rememberLiquidPress
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.height
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.semantics.Role
-import com.example.splitwise.theme.TabularFigures
 import com.example.splitwise.theme.lineColorFor
-import com.example.splitwise.ui.components.LineBadge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,7 +52,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -159,7 +170,8 @@ fun RecordPaymentScreen(
             GlassTopAppBar(
                 hazeState = topBarHaze,
                 scrolled = scroll.canScrollBackward,
-                title = { Text(stringResource(R.string.pay_title), Modifier.semantics { heading() }) },
+                // "Settle up" while choosing, as the button that opened it said; the form records the payment.
+                title = { Text(stringResource(if (debt == null) R.string.group_settle_up else R.string.pay_title), Modifier.semantics { heading() }) },
                 navigationIcon = {
                     GlassIconButton(
                         onClick = onCancel,
@@ -191,7 +203,10 @@ fun RecordPaymentScreen(
             debt == null -> DebtChooser(
                 debts = viewModel.settleableDebts(route.groupId, route.personId),
                 meId = me.id,
+                groupId = route.groupId,
+                personId = route.personId,
                 nameOf = nameOf,
+                memberOf = known::get,
                 groupNameOf = { id -> uiState.groups.find { it.group.id == id }?.group?.name },
                 locale = locale,
                 onPick = { picked -> DebtRef.of(picked).let { draft = draft.withDebt(it, outstandingOf(it), locale) } },
@@ -252,11 +267,18 @@ private fun debtLine(debt: DebtRef, amount: Money, meId: String, nameOf: (String
     if (debt.fromId == meId) stringResource(R.string.pay_you_owe, nameOf(debt.toId), Formatters.money(amount, locale))
     else stringResource(R.string.pay_owes_you, nameOf(debt.fromId), Formatters.money(amount, locale))
 
+/**
+ * Settle up without a debt picked: the scope once on the ink panel ([groupId]'s line, or [personId]) with the user's
+ * net over what's listed (per currency, never summed across), then a card per debt to pick, "You owe" first.
+ */
 @Composable
 private fun DebtChooser(
     debts: List<Debt>,
     meId: String,
+    groupId: String?,
+    personId: String?,
     nameOf: (String) -> String,
+    memberOf: (String) -> Member?,
     groupNameOf: (String) -> String?,
     locale: Locale,
     onPick: (Debt) -> Unit,
@@ -267,30 +289,89 @@ private fun DebtChooser(
         Message(stringResource(R.string.pay_nothing_title), stringResource(R.string.pay_nothing_body), onBack, modifier)
         return
     }
-    Column(modifier) {
-        SectionLabel(stringResource(R.string.pay_choose_heading))
-        Spacer(Modifier.height(4.dp))
-        debts.forEach { debt ->
-            val context = debt.groupId?.let(groupNameOf)?.let { stringResource(R.string.pay_in_group, it) } ?: stringResource(R.string.pay_direct)
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button) { onPick(debt) }.padding(vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                debt.groupId?.let {
-                    LineBadge(it, groupNameOf(it).orEmpty(), size = 32)
-                    Spacer(Modifier.width(12.dp))
+    val resources = LocalResources.current
+    val (youOwe, owed) = debts.partition { it.fromMemberId == meId }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PaymentPanel(Modifier.semantics(mergeDescendants = true) {}) {
+            Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                when {
+                    groupId != null -> ContextChip(groupId, resources.placeOf(groupId, groupNameOf), groupNameOf(groupId))
+                    personId != null -> ContextChip(null, stringResource(R.string.mg_balance_with, nameOf(personId)), null)
                 }
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        debtLine(DebtRef.of(debt), debt.amount, meId, nameOf, locale),
-                        style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = TabularFigures),
-                    )
-                    Text(context, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                debts.groupBy { it.amount.currency }.forEach { (currency, inCurrency) ->
+                    val net = inCurrency.fold(Money.zero(currency)) { sum, d -> if (d.toMemberId == meId) sum + d.amount else sum - d.amount }
+                    if (net.isZero) PanelNote(stringResource(R.string.person_even, currency.code)) else PanelBalance(net)
                 }
             }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        listOf(R.string.balance_metric_owe to youOwe, R.string.balance_metric_owed to owed).forEach { (title, section) ->
+            if (section.isNotEmpty() && youOwe.isNotEmpty() && owed.isNotEmpty()) SectionLabel(stringResource(title))
+            section.forEach { debt ->
+                // The place only when the debts can span groups; a group's is on the panel.
+                val place = if (groupId == null) resources.placeOf(debt.groupId, groupNameOf) else null
+                DebtCard(debt, meId, nameOf, memberOf, place, locale, onClick = { onPick(debt) })
+            }
+        }
+    }
+}
+
+/**
+ * One debt to settle, as the People tab shows a person: avatar and name, the amount coloured by who owes, and a Settle
+ * capsule. The whole card is the one target (liquid press), read as "Settle up: Hana owes you €73.70".
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DebtCard(
+    debt: Debt,
+    meId: String,
+    nameOf: (String) -> String,
+    memberOf: (String) -> Member?,
+    place: String?,
+    locale: Locale,
+    onClick: () -> Unit,
+) {
+    val otherId = if (debt.fromMemberId == meId) debt.toMemberId else debt.fromMemberId
+    val person = memberOf(otherId)
+    val name = nameOf(otherId)
+    val description = stringResource(R.string.a11y_settle_debt, listOfNotNull(debtLine(DebtRef.of(debt), debt.amount, meId, nameOf, locale), place).joinToString(", "))
+    val stacked = LocalDensity.current.fontScale >= 1.5f // large font: amount and Settle go under the name
+    val press = rememberLiquidPress()
+    val shape = RoundedCornerShape(20.dp)
+    val end = @Composable {
+        BalanceLabels(listOf(if (debt.toMemberId == meId) debt.amount else -debt.amount))
+        Text(
+            stringResource(R.string.settle_chooser_settle),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.background(MaterialTheme.colorScheme.primaryContainer, CircleShape).padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .liquidPress(press, shape)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .clickable(interactionSource = null, indication = press, role = Role.Button, onClick = onClick)
+            // One stop for TalkBack: the capsule is drawn, not a second button.
+            .clearAndSetSemantics { contentDescription = description }
+            .padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AvatarBadge(person?.initials ?: name.take(1), person?.avatarColorHex ?: otherId.hashCode().toLong())
+        Column(Modifier.weight(1f)) {
+            Text(name, style = MaterialTheme.typography.titleMedium)
+            place?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            if (stacked) {
+                FlowRow(
+                    Modifier.padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) { end() }
+            }
+        }
+        if (!stacked) end()
     }
 }
 
@@ -371,11 +452,16 @@ private fun PaymentForm(
 /** The composer route for settling [debt] (its group, or direct when it has none). */
 fun recordPaymentFor(debt: Debt) = RecordPayment(debt.fromMemberId, debt.toMemberId, debt.amount.currency.code, debt.groupId)
 
+/** Nothing to do here (nothing to settle, not the user's payment): why, on the ink panel, then a glass Go back. */
 @Composable
 internal fun Message(title: String, body: String?, onBack: () -> Unit, modifier: Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        if (body != null) Text(body, style = MaterialTheme.typography.bodyMedium)
-        Button(onClick = onBack, shape = MaterialTheme.shapes.small, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.common_state_go_back)) }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        PaymentPanel(Modifier.semantics(mergeDescendants = true) {}) {
+            Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, style = MaterialTheme.typography.titleLarge, color = PanelText)
+                if (body != null) Text(body, style = MaterialTheme.typography.bodyMedium, color = PanelMuted)
+            }
+        }
+        GlassCapsule(stringResource(R.string.common_state_go_back), Icons.AutoMirrored.Filled.ArrowBack, onBack)
     }
 }

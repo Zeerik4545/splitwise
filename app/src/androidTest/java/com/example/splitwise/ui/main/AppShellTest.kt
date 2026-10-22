@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -208,8 +209,8 @@ class AppShellTest {
     composeTestRule.onAllNodesWithText("Settle")[0].performClick()
     composeTestRule.waitForIdle()
 
-    // M6: a full-screen composer scoped to that debt (flows are in SettlementFlowTest).
-    composeTestRule.onNodeWithText("Record payment").assertExists()
+    // M6: a full-screen composer scoped to that debt (flows are in SettlementFlowTest). Its title, not its button.
+    composeTestRule.onNode(hasText("Record payment") and isHeading()).assertExists()
     composeTestRule.onNodeWithText("David Kim owes you $10.00").assertExists()
 
     composeTestRule.onNodeWithContentDescription("Cancel payment").performClick()

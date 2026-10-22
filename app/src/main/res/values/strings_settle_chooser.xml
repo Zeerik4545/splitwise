@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settle up without a debt picked (RecordPaymentScreen's chooser): the capsule on each debt's card. -->
+    <string name="settle_chooser_settle">Settle</string>
+</resources>

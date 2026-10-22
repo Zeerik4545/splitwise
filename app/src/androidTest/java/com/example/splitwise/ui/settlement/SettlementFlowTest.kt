@@ -183,9 +183,11 @@ class SettlementFlowTest {
   @Test
   fun manualEntry_pickADebt_thenTheForm() {
     setComposer(RecordPayment(personId = "user_sarah"))
-    exists("Which debt are you settling?")
-    clickButton("Sarah Chen owes you $7.00")
-    exists("Sarah Chen owes you $7.00") // now the form's panel, not the chooser row
+    exists("Settle up")
+    // Each debt's card is one button for TalkBack, its words in the description.
+    composeTestRule.onNodeWithContentDescription("Settle up: Sarah Chen owes you $7.00, Direct").performClick()
+    composeTestRule.waitForIdle()
+    exists("Sarah Chen owes you $7.00") // now the form's panel
     exists("7.00")
     clickButton("Record payment")
     assertEquals(usd(700), repository.settlements.value.single().amount)

@@ -3,7 +3,6 @@
     <!-- M6 record payment composer (ui/settlement/RecordPaymentScreen.kt). Always "Record payment", never "Send money": the app doesn't move money. -->
     <string name="pay_title">Record payment</string>
     <string name="pay_cancel">Cancel payment</string>
-    <string name="pay_choose_heading">Which debt are you settling?</string>
     <string name="pay_nothing_title">Nothing to settle</string>
     <string name="pay_nothing_body">You\'re all settled up here, so there\'s no payment to record.</string>
     <string name="pay_not_party">You can only record payments you made or received.</string>
