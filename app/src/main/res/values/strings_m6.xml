@@ -31,7 +31,7 @@
     <string name="sdetail_paid_you">%1$s paid you</string>
     <string name="sdetail_paid">%1$s paid %2$s</string>
     <string name="sdetail_in_group">In %1$s</string>
-    <string name="sdetail_direct">Direct payment</string>
+    <string name="sdetail_direct">Direct, not in a group</string>
     <!-- %1$s is a date -->
     <string name="sdetail_date">Paid on %1$s</string>
     <string name="sdetail_note">Note</string>
@@ -44,6 +44,7 @@
     <string name="sdetail_status_reversal">Reversal of a payment from %1$s</string>
     <string name="sdetail_status_reversal_unknown">Reversal of an earlier payment</string>
     <string name="sdetail_view_original">View original payment</string>
+    <string name="sdetail_more_options">More options for this payment</string>
     <string name="sdetail_reverse">Reverse payment</string>
     <!-- %1$s is a formatted amount; TalkBack label for the reverse button -->
     <string name="sdetail_reverse_label">Reverse payment of %1$s</string>

@@ -116,7 +116,9 @@ class SettlementFlowTest {
     clickButton("Record payment") // the whole $10.00
     val payment = repository.settlements.value.single()
 
-    composeTestRule.onNodeWithContentDescription("Reverse payment of $10.00").performScrollTo().performClick()
+    // Reversing lives in the top bar's overflow menu.
+    composeTestRule.onNodeWithContentDescription("More options for this payment").performClick()
+    composeTestRule.onNodeWithContentDescription("Reverse payment of $10.00").performClick()
     composeTestRule.waitForIdle()
     exists("Reverse this payment?")
     exists("David Kim will owe you $10.00 more than now", substring = true)
@@ -133,6 +135,7 @@ class SettlementFlowTest {
     exists("Reversed")
     exists("Reason: Paid twice")
     composeTestRule.onNodeWithContentDescription("Reverse payment of $10.00").assertDoesNotExist()
+    composeTestRule.onNodeWithContentDescription("More options for this payment").assertDoesNotExist() // nothing left to do
 
     clickButton("View reversal")
     exists("You paid David Kim")

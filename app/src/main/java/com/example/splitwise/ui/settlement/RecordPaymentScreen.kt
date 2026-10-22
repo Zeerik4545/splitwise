@@ -1,6 +1,5 @@
 package com.example.splitwise.ui.settlement
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
@@ -8,16 +7,10 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.TextField
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import com.example.splitwise.theme.Ink
-import com.example.splitwise.theme.InkSoft
 import com.example.splitwise.ui.expense.composer.DateCapsules
 import com.example.splitwise.ui.expense.composer.panelFieldColors
 import com.example.splitwise.ui.expense.money
@@ -25,7 +18,6 @@ import com.example.splitwise.ui.main.GlassButton
 import com.example.splitwise.ui.main.rememberGlassBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.example.splitwise.ui.main.GlassIconButton
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.HorizontalDivider
@@ -321,14 +313,7 @@ private fun PaymentForm(
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FieldError(draft.saveError)
         // The signage panel, as on Add expense: where, who pays whom on the line, and the amount as the headline figure.
-        val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .background(if (dark) InkSoft else Ink)
-                .padding(horizontal = 8.dp, vertical = 16.dp),
-        ) {
+        PaymentPanel {
             Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 ContextChip(debt.groupId, groupName?.let { stringResource(R.string.pay_in_group, it) } ?: stringResource(R.string.pay_direct), groupName)
                 StationPair(
@@ -380,25 +365,6 @@ private fun PaymentForm(
             supportingText = { Text(stringResource(R.string.pay_char_count, draft.note.length, SettlementPolicy.MAX_NOTE_LENGTH)) },
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         )
-    }
-}
-
-/** Where the payment belongs, as a glass capsule on the ink: the group's line badge and "In <group>" (or "Direct"). */
-@Composable
-private fun ContextChip(groupId: String?, label: String, groupName: String?) {
-    val shape = RoundedCornerShape(24.dp)
-    Row(
-        Modifier
-            .clip(shape)
-            .background(Color.White.copy(alpha = 0.10f))
-            .border(1.dp, Color.White.copy(alpha = 0.22f), shape)
-            .heightIn(min = 44.dp)
-            .padding(start = if (groupId != null) 8.dp else 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        groupId?.let { LineBadge(it, groupName.orEmpty(), size = 28) }
-        Text(label, style = MaterialTheme.typography.titleSmall, color = PanelText)
     }
 }
 
