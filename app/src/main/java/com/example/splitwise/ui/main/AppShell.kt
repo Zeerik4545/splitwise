@@ -117,7 +117,9 @@ fun AppShell(
     val currentUser = uiState.currentUser
     // Until the first ledger state is computed, show loading rather than empty lists or "no access".
     val syncState = if (uiState.isLoaded) repoSyncState else SyncState.Loading
-    val showFab = nav.isAtRoot && nav.selectedTab in setOf(TopLevelTab.OVERVIEW, TopLevelTab.GROUPS_AND_PEOPLE)
+    // The shell's "+" is Overview's Add expense. Groups & People (New group / Add friend) and the group and person
+    // details (Add expense there) float their own GlassFab, since only they know their segment or subject.
+    val showFab = nav.isAtRoot && nav.selectedTab == TopLevelTab.OVERVIEW
     // The full-screen composer hides the bottom bar so tab switches can't strand a half-made draft.
     val inComposer = nav.currentStack.lastOrNull().let { it is NewGroup || it is ExpenseComposer || it is RecordPayment }
     val scope = rememberCoroutineScope()
@@ -125,8 +127,8 @@ fun AppShell(
 
     // Liquid Glass chrome: content is the backdrop; the tab pill and FAB float over it.
     val backdrop = rememberGlassBackdrop()
-    // Every screen scrolls under the pill: each adds this to its scroll's bottom padding (Overview and
-    // Groups use FabClearance, which includes it) so its last item can scroll clear of the glass.
+    // Every screen scrolls under the pill: each adds this to its scroll's bottom padding (screens with a
+    // FAB use FabClearance, which includes it) so its last item can scroll clear of the glass.
     val bottomGlassPadding = if (inComposer) 0.dp else GlassBarReserve
     Scaffold(
         modifier = modifier,
@@ -181,20 +183,20 @@ fun AppShell(
                 }
             }
             if (!inComposer) {
-                Column(
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
-                    horizontalAlignment = Alignment.End,
-                ) {
-                    if (showFab) {
-                        GlassFab(
-                            backdrop = backdrop,
-                            label = stringResource(R.string.shell_add_expense),
-                            onClick = { nav.push(ExpenseComposer()) },
-                            modifier = Modifier.padding(end = 24.dp, bottom = 16.dp),
-                        )
-                    }
-                    GlassTabBar(backdrop = backdrop, selected = nav.selectedTab, onSelect = { nav.selectTab(it) })
+                if (showFab) {
+                    GlassFab(
+                        backdrop = backdrop,
+                        label = stringResource(R.string.shell_add_expense),
+                        onClick = { nav.push(ExpenseComposer()) },
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(GlassFabPadding),
+                    )
                 }
+                GlassTabBar(
+                    backdrop = backdrop,
+                    selected = nav.selectedTab,
+                    onSelect = { nav.selectTab(it) },
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
+                )
             }
             }
         }

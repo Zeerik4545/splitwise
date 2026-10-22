@@ -89,6 +89,35 @@ class AppShellTest {
   }
 
   @Test
+  fun fab_doesEachScreensMainAction() {
+    setShell()
+    composeTestRule.onNodeWithText("Add expense").assertExists() // Overview
+
+    openTab("Groups & People")
+    composeTestRule.onNodeWithText("Add expense").assertDoesNotExist()
+    composeTestRule.onNodeWithText("New group").assertExists() // the FAB is the list's only New group
+
+    click("People")
+    composeTestRule.onNodeWithText("New group").assertDoesNotExist()
+    click("Add friend")
+    composeTestRule.onNodeWithText("Add a Friend").assertExists()
+  }
+
+  @Test
+  fun groupDetail_fabAddsExpenseInThatGroup() {
+    setShell()
+    openTab("Groups & People")
+    click("Trip to Tokyo 🇯🇵")
+    composeTestRule.onNodeWithText("Add expense").assertDoesNotExist() // no inline button; the FAB names the group
+
+    click("Add expense in Trip to Tokyo 🇯🇵")
+
+    // The composer opens with the group already chosen.
+    composeTestRule.onNode(hasText("Description") and hasSetTextAction()).assertExists()
+    composeTestRule.onNodeWithText("Choose a group or person").assertDoesNotExist()
+  }
+
+  @Test
   fun personRow_opensPersonDetail() {
     setShell()
     openTab("Groups & People")

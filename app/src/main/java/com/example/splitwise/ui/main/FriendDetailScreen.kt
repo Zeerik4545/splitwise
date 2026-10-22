@@ -2,25 +2,21 @@ package com.example.splitwise.ui.main
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ButtonDefaults
@@ -32,9 +28,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
+import com.kyant.backdrop.backdrops.layerBackdrop
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -53,7 +49,7 @@ import com.example.splitwise.ui.components.LineBadge
 import com.example.splitwise.ui.settlement.SettlementRow
 
 /** [onGroupClick] opens a shared group; its rows are plain labels when it's null. */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FriendDetailScreen(
     friend: Member,
@@ -77,6 +73,7 @@ fun FriendDetailScreen(
 
     val listState = rememberLazyListState()
     val topBarHaze = remember { HazeState() }
+    val backdrop = rememberGlassBackdrop() // the list, for the floating "+"
     Scaffold(
         topBar = {
             GlassTopAppBar(
@@ -112,13 +109,15 @@ fun FriendDetailScreen(
         LazyColumn(
             modifier = modifier
                 .fillMaxSize()
-                .hazeSource(topBarHaze),
+                .hazeSource(topBarHaze)
+                .layerBackdrop(backdrop),
             state = listState,
             contentPadding = PaddingValues(
                 start = 16.dp,
                 top = innerPadding.calculateTopPadding() + 8.dp,
                 end = 16.dp,
-                bottom = innerPadding.calculateBottomPadding() + 40.dp + LocalBottomGlassPadding.current,
+                // The last item scrolls clear of the floating "+" and the tab pill.
+                bottom = innerPadding.calculateBottomPadding() + FabClearance.calculateBottomPadding(),
             ),
         ) {
             item(key = "balance") {
@@ -138,35 +137,23 @@ fun FriendDetailScreen(
                     }
 
                     val settleLabel = stringResource(R.string.a11y_settle_up_person, friend.name)
-                    // FlowRow: at large font sizes the buttons stack instead of breaking their labels.
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        maxItemsInEachRow = if (LocalDensity.current.fontScale >= 1.5f) 1 else 2,
-                    ) {
-                        Button(onClick = onAddExpenseWithFriend, modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.small) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Add expense")
-                        }
-                        val firstBalance = balancesWithUser.firstOrNull()
-                        if (firstBalance != null) {
-                            OutlinedButton(
-                                onClick = {
-                                    val debt = if (firstBalance.isPositive) {
-                                        Debt(fromMemberId = friend.id, toMemberId = currentUserId, amount = firstBalance)
-                                    } else {
-                                        Debt(fromMemberId = currentUserId, toMemberId = friend.id, amount = -firstBalance)
-                                    }
-                                    onSettleUp(debt)
-                                },
-                                modifier = Modifier.weight(1f).semantics { contentDescription = settleLabel },
-                                shape = MaterialTheme.shapes.small,
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-                            ) {
-                                Text("Settle up")
-                            }
+                    // The panel's one action (when there's a balance), full width; Add expense is the floating "+".
+                    val firstBalance = balancesWithUser.firstOrNull()
+                    if (firstBalance != null) {
+                        OutlinedButton(
+                            onClick = {
+                                val debt = if (firstBalance.isPositive) {
+                                    Debt(fromMemberId = friend.id, toMemberId = currentUserId, amount = firstBalance)
+                                } else {
+                                    Debt(fromMemberId = currentUserId, toMemberId = friend.id, amount = -firstBalance)
+                                }
+                                onSettleUp(debt)
+                            },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { contentDescription = settleLabel },
+                            shape = MaterialTheme.shapes.small,
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+                        ) {
+                            Text("Settle up")
                         }
                     }
                 }
@@ -226,6 +213,15 @@ fun FriendDetailScreen(
                     )
                 }
             }
+        }
+        // Over the list: the floating "+" adds an expense with this person (the Box passes other touches through).
+        Box(Modifier.fillMaxSize()) {
+            GlassFab(
+                backdrop = backdrop,
+                label = stringResource(R.string.a11y_add_expense_person, friend.name),
+                onClick = onAddExpenseWithFriend,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(GlassFabPadding),
+            )
         }
     }
 }

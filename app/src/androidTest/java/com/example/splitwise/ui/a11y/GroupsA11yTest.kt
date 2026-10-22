@@ -17,12 +17,15 @@ class GroupsA11yTest(mode: A11yMode) : ShellA11yTest(mode) {
 
         click("Trip to Tokyo 🇯🇵")
         check("Group detail")
+        assertReachable("Add expense in Trip to Tokyo 🇯🇵")
         back()
 
         click("People")
         check("People list")
+        assertReachable("Add friend")
         click("Sarah Chen")
         check("Person detail")
+        assertReachable("Add expense with Sarah Chen")
         back()
 
         click("Groups")

@@ -3,28 +3,23 @@ package com.example.splitwise.ui.main
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ButtonDefaults
@@ -35,6 +30,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
+import com.kyant.backdrop.backdrops.layerBackdrop
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -123,6 +119,7 @@ fun GroupDetailScreen(
 
     val listState = rememberLazyListState()
     val topBarHaze = remember { HazeState() }
+    val backdrop = rememberGlassBackdrop() // the list, for the floating "+"
     Scaffold(
         topBar = {
             GlassTopAppBar(
@@ -150,13 +147,15 @@ fun GroupDetailScreen(
         LazyColumn(
             modifier = modifier
                 .fillMaxSize()
-                .hazeSource(topBarHaze),
+                .hazeSource(topBarHaze)
+                .layerBackdrop(backdrop),
             state = listState,
             contentPadding = PaddingValues(
                 start = 16.dp,
                 top = innerPadding.calculateTopPadding(),
                 end = 16.dp,
-                bottom = innerPadding.calculateBottomPadding() + 40.dp + LocalBottomGlassPadding.current,
+                // The last item scrolls clear of the floating "+" and the tab pill.
+                bottom = innerPadding.calculateBottomPadding() + FabClearance.calculateBottomPadding(),
             ),
         ) {
             item(key = "summary") {
@@ -171,30 +170,18 @@ fun GroupDetailScreen(
                         PanelBalance(groupUi.userBalance)
                     }
                     val settleLabel = stringResource(R.string.a11y_settle_up_group, group.name)
-                    // FlowRow: at large font sizes the buttons stack instead of breaking their labels.
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        maxItemsInEachRow = if (LocalDensity.current.fontScale >= 1.5f) 1 else 2,
+                    // The panel's one action, full width; Add expense is the floating "+".
+                    OutlinedButton(
+                        onClick = {
+                            val userDebt = debts.find { it.fromMemberId == currentUserId }
+                                ?: debts.find { it.toMemberId == currentUserId }
+                            onSettleUp(userDebt)
+                        },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { contentDescription = settleLabel },
+                        shape = MaterialTheme.shapes.small,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
                     ) {
-                        Button(onClick = onAddExpense, modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.small) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Add expense")
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                val userDebt = debts.find { it.fromMemberId == currentUserId }
-                                    ?: debts.find { it.toMemberId == currentUserId }
-                                onSettleUp(userDebt)
-                            },
-                            modifier = Modifier.weight(1f).semantics { contentDescription = settleLabel },
-                            shape = MaterialTheme.shapes.small,
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-                        ) {
-                            Text("Settle up")
-                        }
+                        Text("Settle up")
                     }
                 }
             }
@@ -288,6 +275,15 @@ fun GroupDetailScreen(
                     )
                 }
             }
+        }
+        // Over the list: the floating "+" adds an expense in this group (the Box passes other touches through).
+        Box(Modifier.fillMaxSize()) {
+            GlassFab(
+                backdrop = backdrop,
+                label = stringResource(R.string.a11y_add_expense_group, group.name),
+                onClick = onAddExpense,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(GlassFabPadding),
+            )
         }
     }
 }
