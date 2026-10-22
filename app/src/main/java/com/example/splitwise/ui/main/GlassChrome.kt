@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -86,6 +87,9 @@ import dev.chrisbanes.haze.hazeEffect
 
 /** Pill height plus its bottom margin: the space below a screen's last item so it can scroll clear of the pill. */
 internal val GlassBarReserve: Dp = 64.dp + 12.dp + 16.dp
+
+/** Where a [GlassFab] floats, aligned to the bottom end: 16dp above the tab pill (pill margin 16 + pill 64 + gap 16). */
+internal val GlassFabPadding = PaddingValues(end = 24.dp, bottom = 16.dp + 64.dp + 16.dp)
 
 /**
  * Bottom padding every scrolling screen adds inside its scroll so its last item can scroll clear of the
@@ -320,11 +324,17 @@ internal fun GlassSearchField(
 }
 
 /**
- * The primary action as a "+" on orange-tinted glass that dips when pressed. Icon-only: [label] stays in
- * semantics for TalkBack and tests.
+ * A screen's main action as an [icon] on orange-tinted glass that dips when pressed. Icon-only: [label] (what it
+ * does, e.g. "New group") stays in semantics for TalkBack and tests. Place it with [GlassFabPadding].
  */
 @Composable
-internal fun GlassFab(backdrop: Backdrop, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun GlassFab(
+    backdrop: Backdrop,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector = Icons.Default.Add,
+) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.9f else 1f, label = "fabPress")
@@ -337,7 +347,7 @@ internal fun GlassFab(backdrop: Backdrop, label: String, onClick: () -> Unit, mo
             .semantics { text = AnnotatedString(label) },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(Icons.Default.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
     }
 }
 

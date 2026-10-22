@@ -1,6 +1,5 @@
 package com.example.splitwise.ui.main
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.LazyListState
@@ -14,21 +13,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.outlined.PersonAdd
+import androidx.compose.material.icons.filled.GroupAdd
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,13 +38,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Dp
@@ -168,7 +162,7 @@ fun GroupsAndPeopleScreen(
                     bottom = FabClearance.calculateBottomPadding(),
                 ),
             ) {
-                // Order: invitations waiting on the user, the list with its add action, then invitations they sent.
+                // Order: invitations waiting on the user, the list, then invitations they sent.
                 if (incoming.isNotEmpty()) {
                     item(key = "invitations_header") { SectionHeader(stringResource(R.string.invitations_title)) }
                     itemsIndexed(incoming, key = { _, it -> "in_" + it.id }) { index, invitation ->
@@ -188,15 +182,13 @@ fun GroupsAndPeopleScreen(
                     }
                 }
                 if (showingGroups) {
-                    item(key = "new_group") { ListHeader(stringResource(R.string.groups_list_title), stringResource(R.string.groups_new), onNewGroup) }
+                    item(key = "groups_header") { SectionHeader(stringResource(R.string.groups_list_title)) }
                     itemsIndexed(groups, key = { _, it -> it.group.id }) { index, groupUi ->
                         if (index > 0) RowDivider()
                         GroupItemCard(groupUi = groupUi, onClick = { onGroupClick(groupUi.group.id) })
                     }
                 } else {
-                    item(key = "add_friend") {
-                        ListHeader(stringResource(R.string.mg_friends_title), stringResource(R.string.people_add), addFriend, Icons.Outlined.PersonAdd)
-                    }
+                    item(key = "friends_header") { SectionHeader(stringResource(R.string.mg_friends_title)) }
                     if (query.isBlank() && uiState.friends.isEmpty()) {
                         item(key = "no_friends") {
                             Text(
@@ -241,6 +233,16 @@ fun GroupsAndPeopleScreen(
             GlassSearchField(backdrop, query, { query = it }, stringResource(R.string.hub_search_label))
             GlassSegmentedRow(backdrop, segments.map { stringResource(it) }, segment, { segment = it })
         }
+        // The segment's main action floats over the list. An empty list offers it in its empty state instead.
+        if (!isEmpty) {
+            GlassFab(
+                backdrop = backdrop,
+                label = stringResource(if (showingGroups) R.string.groups_new else R.string.people_add),
+                icon = if (showingGroups) Icons.Default.GroupAdd else Icons.Default.PersonAdd,
+                onClick = if (showingGroups) onNewGroup else addFriend,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(GlassFabPadding),
+            )
+        }
     }
     uiState.outgoingInvitations.find { it.id == sendAgainId }?.let {
         SendAgainDialog(it, invitationActions.joinLink, onDismiss = { sendAgainId = null })
@@ -270,37 +272,6 @@ private fun SendAgainDialog(invitation: Invitation, joinLink: suspend (groupId: 
 
 @Composable
 internal fun RowDivider() = HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-/** A section title with its add action; the action wraps under the title at large font sizes. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ListHeader(title: String, actionLabel: String, onAction: () -> Unit, icon: ImageVector = Icons.Default.Add) {
-    FlowRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 16.dp, bottom = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier
-                .padding(end = 8.dp)
-                .semantics { heading() },
-        )
-        // An outlined capsule, like the composer's chips.
-        OutlinedButton(
-            onClick = onAction,
-            shape = CircleShape,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            contentPadding = PaddingValues(start = 12.dp, end = 16.dp),
-        ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.padding(end = 6.dp).size(18.dp))
-            Text(actionLabel)
-        }
-    }
-}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
