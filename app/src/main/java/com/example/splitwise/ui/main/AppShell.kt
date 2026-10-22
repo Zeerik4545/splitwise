@@ -1,5 +1,8 @@
 package com.example.splitwise.ui.main
 
+import com.example.splitwise.domain.ledger.SettlementPolicy
+import androidx.compose.ui.platform.LocalContext
+import android.content.Context
 import com.example.splitwise.ExpenseDetail
 import com.example.splitwise.ExpenseComposer
 import androidx.annotation.StringRes
@@ -250,6 +253,21 @@ private fun ShellNavDisplay(
     // Outlives the group detail screen, which leaves composition as soon as the leave is applied locally.
     val shellScope = rememberCoroutineScope()
     val resources = LocalResources.current
+    // Payments someone else recorded as paying the user: Overview asks "Looks right" / "Not received".
+    val context = LocalContext.current
+    val confirmedPayments = remember { ConfirmedPayments(context.getSharedPreferences("settings", Context.MODE_PRIVATE)) }
+    val confirmed by confirmedPayments.ids.collectAsStateWithLifecycle()
+    val paymentChecks = remember(uiState.allSettlements, confirmed, currentUser.id) {
+        SettlementPolicy.toConfirm(currentUser.id, uiState.allSettlements, confirmed, System.currentTimeMillis())
+    }
+    val notReceived: (com.example.splitwise.data.model.Settlement) -> Unit = { payment ->
+        shellScope.launch {
+            viewModel.reverseSettlement(payment.id, resources.getString(R.string.pcheck_reason)).fold(
+                onSuccess = { showMessage(resources.getString(R.string.pcheck_reversed)) },
+                onFailure = { showMessage(it.message ?: resources.getString(R.string.error_unknown)) },
+            )
+        }
+    }
     val provider = entryProvider<NavKey> {
         entry<Overview> {
             val list = rememberLazyListState()
@@ -267,6 +285,9 @@ private fun ShellNavDisplay(
                     onSettlementClick = openSettlement,
                     onSeeAllActivity = { nav.selectTab(TopLevelTab.ACTIVITY) },
                     onGroupClick = { nav.push(GroupDetail(it)) },
+                    paymentChecks = paymentChecks,
+                    onPaymentLooksRight = { confirmedPayments.confirm(it.id) },
+                    onPaymentNotReceived = notReceived,
                 )
             }
         }

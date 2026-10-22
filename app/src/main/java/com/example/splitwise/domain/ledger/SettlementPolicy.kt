@@ -70,6 +70,23 @@ object SettlementPolicy {
         require(settlement.amount <= max) { "A payment can't be more than the outstanding debt" }
     }
 
+    /** How far back a payment someone else recorded still asks its recipient to confirm it. */
+    const val CHECK_WINDOW_MS = 30L * 24 * 60 * 60 * 1000
+
+    /**
+     * Payments [userId] received that the payer recorded, still standing and dated within [CHECK_WINDOW_MS]
+     * of [now], minus the ones already [confirmed]: the recipient confirms each ("Looks right") or reverses
+     * it ("Not received"), so a wrong record never stands unseen. A payment the recipient recorded needs no
+     * check: saying you were paid is against your own interest.
+     */
+    fun toConfirm(userId: String, settlements: List<Settlement>, confirmed: Set<String>, now: Long): List<Settlement> {
+        val reversed = settlements.mapNotNullTo(HashSet()) { it.reversalOf }
+        return settlements.filter {
+            it.toMemberId == userId && it.createdBy != userId && !it.isReversal &&
+                it.id !in reversed && it.id !in confirmed && now - it.timestamp <= CHECK_WINDOW_MS
+        }
+    }
+
     /** Payer or recipient of an original (non-reversal) payment that isn't reversed yet. */
     fun canReverse(settlement: Settlement, userId: String, settlements: List<Settlement>): Boolean =
         !settlement.isReversal &&

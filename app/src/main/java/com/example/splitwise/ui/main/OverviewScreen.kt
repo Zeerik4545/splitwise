@@ -1,5 +1,8 @@
 package com.example.splitwise.ui.main
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -60,7 +63,12 @@ fun OverviewScreen(
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
     topPadding: Dp = 0.dp,
+    /** Payments the other person recorded as paying the user, to confirm or reject (SettlementPolicy.toConfirm). */
+    paymentChecks: List<com.example.splitwise.data.model.Settlement> = emptyList(),
+    onPaymentLooksRight: (com.example.splitwise.data.model.Settlement) -> Unit = {},
+    onPaymentNotReceived: (com.example.splitwise.data.model.Settlement) -> Unit = {},
 ) {
+    var rejecting by remember { mutableStateOf<com.example.splitwise.data.model.Settlement?>(null) }
     val recent = uiState.activityEvents().take(RECENT_ACTIVITY_LIMIT) // M7: same event model as the Activity tab
     val isEmpty = uiState.groups.isEmpty() && uiState.friends.isEmpty() && recent.isEmpty()
     // Only the list scrolls under the glass top bar; the offline banner and empty/loading/error states sit below it.
@@ -119,6 +127,18 @@ fun OverviewScreen(
             }
 
             item { SectionHeader(stringResource(R.string.overview_next_actions)) }
+            // First the payments to check: a wrong record shouldn't wait behind the debts.
+            itemsIndexed(paymentChecks, key = { _, it -> "check_" + it.id }) { index, payment ->
+                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                PaymentCheckRow(
+                    settlement = payment,
+                    payer = memberMap[payment.fromMemberId],
+                    groupName = payment.groupId?.let { id -> uiState.groups.find { it.group.id == id }?.group?.name },
+                    onLooksRight = { onPaymentLooksRight(payment) },
+                    onNotReceived = { rejecting = payment },
+                )
+            }
+            if (paymentChecks.isNotEmpty()) item { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) }
             if (uiState.overallDebts.isEmpty()) {
                 item {
                     Text(
@@ -178,6 +198,17 @@ fun OverviewScreen(
                 }
             }
         }
+    }
+    rejecting?.let { payment ->
+        NotReceivedDialog(
+            settlement = payment,
+            payerName = uiState.displayMembers.find { it.id == payment.fromMemberId }?.name ?: stringResource(R.string.sdetail_someone),
+            onDismiss = { rejecting = null },
+            onConfirm = {
+                onPaymentNotReceived(payment)
+                rejecting = null
+            },
+        )
     }
 }
 

@@ -149,4 +149,23 @@ class SettlementPolicyTest {
         }
         LedgerValidation.requireValid(ok.copy(id = "reversal__s0", reversalOf = "s0", reason = "why"), "sarah")
     }
+
+    @Test
+    fun toConfirm_onlyStandingRecentPaymentsTheOtherSideRecorded() {
+        val now = 1_800_000_000_000L
+        fun paid(id: String, by: String, to: String = "me", daysAgo: Long = 1) = Settlement(
+            id, "g1", if (to == "me") "sara" else "me", to, Money(41_100, Currencies.PKR),
+            timestamp = now - daysAgo * 24 * 60 * 60 * 1000, createdBy = by,
+        )
+        val recordedBySara = paid("p1", by = "sara")
+        val all = listOf(
+            recordedBySara,
+            paid("p2", by = "me"), // I said I was paid: no check
+            paid("p3", by = "sara", to = "sara"), // I paid her
+            paid("p4", by = "sara", daysAgo = 40), // too old
+            paid("p5", by = "sara"), SettlementPolicy.reversal(paid("p5", by = "sara"), "me", "Not received", emptyList(), now),
+            paid("p6", by = "sara"), // already confirmed
+        )
+        assertEquals(listOf(recordedBySara), SettlementPolicy.toConfirm("me", all, confirmed = setOf("p6"), now = now))
+    }
 }
