@@ -134,7 +134,7 @@ fun AppShell(
     val scope = rememberCoroutineScope()
     val showMessage: (String) -> Unit = { message -> scope.launch { snackbarHostState.showSnackbar(message) } }
 
-    // Liquid Glass chrome: content is the backdrop; the tab pill and FAB float over it.
+    // Liquid Glass chrome: content is the backdrop; the tab pill and FAB float over it, and menus over all of it.
     val backdrop = rememberGlassBackdrop()
     // Every screen scrolls under the pill: each adds this to its scroll's bottom padding (screens with a
     // FAB use FabClearance, which includes it) so its last item can scroll clear of the glass.
@@ -159,7 +159,7 @@ fun AppShell(
             // ---- M8: "Couldn't sync" above every screen but composers; "Waiting to sync" ids for any row ----
             val pendingIds by viewModel.pendingIds.collectAsStateWithLifecycle()
             val rejectedWrites by viewModel.rejectedWrites.collectAsStateWithLifecycle()
-            Box(contentModifier) {
+            GlassOverlayHost(backdrop, contentModifier) {
             Column(
                 Modifier
                     .fillMaxSize()

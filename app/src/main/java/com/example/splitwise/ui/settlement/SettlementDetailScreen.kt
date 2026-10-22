@@ -24,7 +24,6 @@ import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -72,8 +71,11 @@ import com.example.splitwise.ui.expense.money
 import com.example.splitwise.ui.format.Formatters
 import com.example.splitwise.ui.main.GlassIconButton
 import com.example.splitwise.ui.main.GlassMenu
+import com.example.splitwise.ui.main.GlassMenuItem
 import com.example.splitwise.ui.main.GlassTopAppBar
 import com.example.splitwise.ui.main.LocalBottomGlassPadding
+import com.example.splitwise.ui.main.glassMenuAnchor
+import com.example.splitwise.ui.main.rememberGlassMenuAnchor
 import com.example.splitwise.ui.sync.LocalPendingIds
 import com.example.splitwise.ui.sync.PendingLabel
 import dev.chrisbanes.haze.HazeState
@@ -114,15 +116,18 @@ fun SettlementDetailScreen(
                     // Reversing is the only action, so there's no menu for who can't reverse.
                     if (settlement != null && me != null && viewModel.canReverse(settlement)) {
                         val reverseLabel = stringResource(R.string.sdetail_reverse_label, Formatters.money(settlement.amount))
+                        val moreLabel = stringResource(R.string.sdetail_more_options)
+                        val menuAnchor = rememberGlassMenuAnchor()
                         Box {
                             GlassIconButton(
                                 onClick = { menuOpen = true },
                                 icon = Icons.Default.MoreVert,
-                                contentDescription = stringResource(R.string.sdetail_more_options),
+                                contentDescription = moreLabel,
+                                modifier = Modifier.glassMenuAnchor(menuAnchor),
                             )
-                            GlassMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.sdetail_reverse)) },
+                            GlassMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, anchor = menuAnchor, title = moreLabel) {
+                                GlassMenuItem(
+                                    text = stringResource(R.string.sdetail_reverse),
                                     onClick = { menuOpen = false; confirming = true },
                                     modifier = Modifier.semantics { contentDescription = reverseLabel },
                                 )
