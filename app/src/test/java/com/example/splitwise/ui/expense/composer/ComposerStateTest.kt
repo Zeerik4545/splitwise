@@ -217,4 +217,17 @@ class ComposerStateTest {
         assertEquals("Sushi", saved.title)
         assertNotNull(repo.loadRevisions("exp_1").getOrThrow().firstOrNull { it.reason == "Shorter name" })
     }
+
+    // ---- personal ("Just me") ----
+
+    @Test
+    fun personal_isAllTheUsers_noGroup_andEditsBackAsPersonal() {
+        val personal = form("12.50").withPersonal("a")
+        val expense = personal.toExpense("e1", createdBy = "a", version = 1, locale = us)!!
+        assertNull(expense.groupId)
+        assertEquals(listOf(Split("a", usd(1250))), expense.splits)
+        assertEquals("a", expense.paidById)
+        assertTrue(formFromExpense(expense, "a", us).personal)
+        assertFalse(formFromExpense(expense.copy(splits = listOf(Split("a", usd(625)), Split("b", usd(625)))), "a", us).personal)
+    }
 }

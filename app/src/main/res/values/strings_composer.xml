@@ -8,6 +8,9 @@
     <!-- Context -->
     <string name="ecomp_context">Group or person</string>
     <string name="ecomp_context_choose">Choose a group or person</string>
+    <!-- Context option for an expense that isn't split: only tracked -->
+    <string name="ecomp_personal">Just me</string>
+    <string name="ecomp_personal_hint">Personal, not split</string>
     <string name="ecomp_context_error">Choose a group or person for this expense</string>
     <string name="ecomp_context_fixed">The group or person can\'t be changed when editing.</string>
     <!-- %1$s is a currency code, e.g. "USD" -->
@@ -47,8 +50,6 @@
     <string name="ecomp_notes">Notes (optional)</string>
 
     <!-- Footer -->
-    <!-- %1$s allocated money, %2$s total money -->
-    <string name="ecomp_allocated">Allocated %1$s of %2$s</string>
     <string name="ecomp_remaining">Remaining %1$s</string>
     <string name="ecomp_over">Over by %1$s</string>
     <!-- %1$s is a percent number, e.g. "40" or "12.5" -->

@@ -180,7 +180,11 @@ internal fun TimelineRow(
         is ActivityEvent.ExpenseDeleted -> info.title to stringResource(R.string.activity_event_deleted, actor)
         is ActivityEvent.GroupChanged -> groupSentence(event.event, info, currentUserId) to null
     }
-    val subtitle = listOfNotNull(verb, info.groupName, if (showDate) Formatters.shortDate(info.timestamp).replace(' ', ' ') else null) // keep "Oct 21" on one line
+    // A personal expense ("Just me") says so where a group expense names its group.
+    val personal = event !is ActivityEvent.SettlementRecorded && event !is ActivityEvent.GroupChanged &&
+        info.groupId == null && info.participantIds.toSet() == setOf(currentUserId)
+    val where = info.groupName ?: stringResource(R.string.ecomp_personal_hint).takeIf { personal }
+    val subtitle = listOfNotNull(verb, where, if (showDate) Formatters.shortDate(info.timestamp).replace(' ', ' ') else null) // keep "Oct 21" on one line
         .joinToString(" • ")
     val status = statusLabel(event.status)
     val inactive = event.status == ActivityStatus.DELETED || event.status == ActivityStatus.REVERSED

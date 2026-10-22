@@ -39,6 +39,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -108,6 +109,7 @@ internal class ComposerPeople(
     private val known: Map<String, Member>,
     private val youLabel: String,
     private val formerLabel: String,
+    private val personalLabel: String,
 ) {
     fun name(id: String): String = if (id == currentUserId) youLabel else known[id]?.name ?: formerLabel
 
@@ -118,13 +120,14 @@ internal class ComposerPeople(
     fun member(id: String): Member? = known[id]
 
     fun contextName(form: ExpenseForm): String? =
-        form.groupId?.let { group(it)?.group?.name ?: formerLabel } ?: form.personId?.let(::name)
+        form.groupId?.let { group(it)?.group?.name ?: formerLabel } ?: form.personId?.let(::name) ?: personalLabel.takeIf { form.personal }
 
     /** Everyone who may pay or share in the form's context, plus anyone the form already has. */
     fun candidates(form: ExpenseForm): List<String> {
         val base = when {
             form.groupId != null -> group(form.groupId)?.members?.map { it.id }.orEmpty()
             form.personId != null -> listOf(currentUserId, form.personId)
+            form.personal -> listOf(currentUserId)
             else -> emptyList()
         }
         return (base + form.participantIds + listOfNotNull(form.payerId.takeIf { it.isNotBlank() })).distinct()
@@ -135,6 +138,7 @@ private enum class Pick { CONTEXT, PAYER }
 
 private const val GROUP_PREFIX = "g:"
 private const val PERSON_PREFIX = "p:"
+private const val PERSONAL_ID = "me"
 
 /** More people than this and Paid by becomes a searchable picker instead of chips. */
 private const val MAX_PAYER_CHIPS = 6
@@ -164,7 +168,7 @@ internal fun ComposerFormSections(
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FieldError(draft.saveError)
         HeroPanel(draft, people, errors, onChange, onPickContext = { picking = Pick.CONTEXT })
-        if (form.groupId == null && form.personId != null) {
+        if (form.groupId == null && form.hasContext) {
             if (draft.editing) {
                 Hint(stringResource(R.string.ecomp_currency_fixed))
             } else {
@@ -172,8 +176,8 @@ internal fun ComposerFormSections(
             }
         }
 
-        // Paid by: one chip per person; a searchable picker for big groups.
-        if (form.hasContext) {
+        // Paid by: one chip per person; a searchable picker for big groups. "Just me" has no one else to pay or split.
+        if (form.hasContext && !form.personal) {
             SectionLabel(stringResource(R.string.ecomp_paid_by))
             val payerError = if (errors.payer) stringResource(R.string.ecomp_paid_by_choose) else null
             val candidates = people.candidates(form)
@@ -267,16 +271,19 @@ internal fun ComposerFormSections(
         null -> Unit
         Pick.CONTEXT -> SearchablePickerDialog(
             title = stringResource(R.string.ecomp_context_choose),
-            options = people.groups.map { PickerOption(GROUP_PREFIX + it.group.id, it.group.name, stringResource(R.string.ecomp_option_group, it.group.currency.code)) } +
+            options = listOf(PickerOption(PERSONAL_ID, stringResource(R.string.ecomp_personal), stringResource(R.string.ecomp_personal_hint))) +
+                people.groups.map { PickerOption(GROUP_PREFIX + it.group.id, it.group.name, stringResource(R.string.ecomp_option_group, it.group.currency.code)) } +
                 people.friends.map { PickerOption(PERSON_PREFIX + it.id, it.name, stringResource(R.string.ecomp_option_person)) },
-            selectedIds = setOfNotNull(form.groupId?.let { GROUP_PREFIX + it }, form.personId?.let { PERSON_PREFIX + it }),
+            selectedIds = setOfNotNull(form.groupId?.let { GROUP_PREFIX + it }, form.personId?.let { PERSON_PREFIX + it }, PERSONAL_ID.takeIf { form.personal }),
             multiSelect = false,
             onDismiss = { picking = null },
             onConfirm = { ids ->
                 val id = ids.first()
                 val group = people.group(id.removePrefix(GROUP_PREFIX))
                 onChange(
-                    if (id.startsWith(GROUP_PREFIX) && group != null) {
+                    if (id == PERSONAL_ID) {
+                        form.withPersonal(people.currentUserId)
+                    } else if (id.startsWith(GROUP_PREFIX) && group != null) {
                         form.withGroup(group.group.id, group.group.currency, group.members.map { it.id }, people.currentUserId)
                     } else {
                         form.withPerson(id.removePrefix(PERSON_PREFIX), people.currentUserId)
@@ -316,6 +323,7 @@ private fun ContextBadge(form: ExpenseForm, people: ComposerPeople, size: Int = 
         form.personId != null -> people.member(form.personId)?.let {
             Box(Modifier.clearAndSetSemantics {}) { AvatarBadge(it.initials, it.avatarColorHex, size = size.dp) }
         }
+        form.personal -> Icon(Icons.Outlined.Person, contentDescription = null, tint = Color.White, modifier = Modifier.size(size.dp))
     }
 }
 

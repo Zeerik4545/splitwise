@@ -217,13 +217,11 @@ private fun ExpenseDetailContent(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         // The headline: one ink panel with the total and who paid.
-        val context = if (groupName != null) {
-            stringResource(R.string.expense_detail_in_group, groupName)
-        } else {
-            stringResource(
-                R.string.expense_detail_with_people,
-                expense.participantIds.filter { it != me.id }.joinToString(", ", transform = nameOf),
-            )
+        val others = expense.participantIds.filter { it != me.id }
+        val context = when {
+            groupName != null -> stringResource(R.string.expense_detail_in_group, groupName)
+            others.isEmpty() -> stringResource(R.string.ecomp_personal_hint)
+            else -> stringResource(R.string.expense_detail_with_people, others.joinToString(", ", transform = nameOf))
         }
         val payer = if (expense.paidById == me.id) stringResource(R.string.name_you) else nameOf(expense.paidById)
         SignagePanel {

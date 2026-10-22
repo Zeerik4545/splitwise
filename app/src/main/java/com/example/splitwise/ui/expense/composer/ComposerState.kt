@@ -27,6 +27,8 @@ data class ExpenseForm(
     val groupId: String? = null,
     /** The other person of a direct expense (null for a group expense). */
     val personId: String? = null,
+    /** "Just me": a personal expense, only tracked; no group, no one to split with. */
+    val personal: Boolean = false,
     val currency: String = Currencies.default.code,
     val title: String = "",
     val amountText: String = "",
@@ -41,7 +43,7 @@ data class ExpenseForm(
     val notes: String = "",
 ) {
     val currencyCode: CurrencyCode get() = Currencies.fromCode(currency) ?: Currencies.default
-    val hasContext: Boolean get() = groupId != null || personId != null
+    val hasContext: Boolean get() = groupId != null || personId != null || personal
     val hasCustomValues: Boolean get() = inputs.values.any { it.isNotBlank() }
 
     fun total(locale: Locale): MoneyParseResult = MoneyParser.parse(amountText, currencyCode, locale)
@@ -60,6 +62,7 @@ data class ExpenseForm(
     fun withGroup(groupId: String, currency: CurrencyCode, participants: List<String>, currentUserId: String): ExpenseForm = copy(
         groupId = groupId,
         personId = null,
+        personal = false,
         currency = currency.code,
         payerId = if (currentUserId in participants) currentUserId else participants.firstOrNull().orEmpty(),
         participantIds = participants.distinct().sorted(),
@@ -70,8 +73,20 @@ data class ExpenseForm(
     fun withPerson(personId: String, currentUserId: String): ExpenseForm = copy(
         groupId = null,
         personId = personId,
+        personal = false,
         payerId = currentUserId,
         participantIds = listOf(currentUserId, personId).sorted(),
+        inputs = emptyMap(),
+    )
+
+    /** Personal context: the user pays and owns all of it, so it moves no balance; the currency stays as picked. */
+    fun withPersonal(currentUserId: String): ExpenseForm = copy(
+        groupId = null,
+        personId = null,
+        personal = true,
+        payerId = currentUserId,
+        participantIds = listOf(currentUserId),
+        method = SplitMethodKind.EQUAL,
         inputs = emptyMap(),
     )
 }
@@ -304,9 +319,11 @@ fun ExpenseForm.toExpense(id: String, createdBy: String, version: Int, locale: L
  */
 fun formFromExpense(expense: Expense, currentUserId: String, locale: Locale): ExpenseForm {
     val currency = expense.total.currency
+    val personId = if (expense.groupId == null) expense.participantIds.firstOrNull { it != currentUserId } else null
     val base = ExpenseForm(
         groupId = expense.groupId,
-        personId = if (expense.groupId == null) expense.participantIds.firstOrNull { it != currentUserId } else null,
+        personId = personId,
+        personal = expense.groupId == null && personId == null,
         currency = currency.code,
         title = expense.title,
         amountText = Formatters.plainAmount(expense.total, locale),

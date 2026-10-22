@@ -92,7 +92,8 @@ class ExpenseComposerTest {
     tap("Trip to Tokyo 🇯🇵")
     type("Description", "Ramen")
     type("Amount (USD)", "40")
-    exists("Fully allocated")
+    // An even split needs no status: the pill only shows while the split doesn't add up.
+    composeTestRule.onNodeWithText("Fully allocated").assertDoesNotExist()
 
     clickButton("Add expense") // saves straight from the form
 
@@ -100,6 +101,23 @@ class ExpenseComposerTest {
     assertEquals(SplitMethodKind.EQUAL, saved.splitMethod)
     assertEquals(4, saved.splits.size) // you, Sarah, David and guest Kenji: $10 each
     composeTestRule.onNodeWithContentDescription("Cancel expense").assertDoesNotExist()
+  }
+
+  @Test
+  fun justMe_hasNoSplit_andSavesAPersonalExpense() {
+    setShell()
+    composeTestRule.onNodeWithText("Add expense").performClick()
+    composeTestRule.onNodeWithText("Choose a group or person").performClick()
+    tap("Just me")
+    composeTestRule.onNode(hasText("Amount", substring = true) and hasSetTextAction()).performTextInput("12")
+    composeTestRule.onNodeWithText("Paid by").assertDoesNotExist()
+    composeTestRule.onNodeWithText("Equal").assertDoesNotExist()
+
+    clickButton("Add expense")
+
+    val saved = expense("General") // blank description: the category's name
+    assertNull(saved.groupId)
+    assertEquals(listOf(saved.paidById), saved.splits.map { it.memberId })
   }
 
   @Test
@@ -119,7 +137,7 @@ class ExpenseComposerTest {
     type("David Kim's share", "30")
     exists("Over by $10.00")
     field("David Kim's share").performTextReplacement("20")
-    exists("Fully allocated")
+    composeTestRule.onNodeWithText("Over by $10.00").assertDoesNotExist()
     clickButton("Add expense")
     assertEquals(savedId, expense("Museum").id)
   }

@@ -124,6 +124,7 @@ fun ExpenseComposerScreen(
         known = (uiState.displayMembers + currentUser).associateBy { it.id },
         youLabel = stringResource(R.string.name_you),
         formerLabel = stringResource(R.string.ecomp_former_member),
+        personalLabel = stringResource(R.string.ecomp_personal),
     )
 
     val initial: () -> ComposerDraft
@@ -270,7 +271,7 @@ private fun ComposerContent(
                 modifier = content,
             )
 
-            // Floating dock: how much is still to split, on a glass pill, and the primary action as orange glass.
+            // Floating dock: what's wrong with the split (only while something is), on a glass pill, and the primary action as orange glass.
             Column(
                 Modifier
                     .align(Alignment.BottomCenter)
@@ -281,7 +282,9 @@ private fun ComposerContent(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                AllocationPill(allocation, locale, backdrop)
+                if (allocation.remainder != Remainder.Balanced && allocation.remainder != Remainder.NeedsAmount) {
+                    AllocationPill(allocation, locale, backdrop)
+                }
                 GlassButton(onClick = ::save, backdrop = backdrop, enabled = !saving && !draft.unchanged(locale)) {
                     if (saving) {
                         CircularProgressIndicator(Modifier.size(18.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
@@ -356,7 +359,7 @@ private fun ConflictDialog(
     )
 }
 
-/** "Allocated X of Y" and what's left; a polite live region so TalkBack hears the remainder change. */
+/** What's left (or over) to split; a polite live region so TalkBack hears the remainder change. */
 @Composable
 private fun AllocationPill(allocation: Allocation, locale: Locale, backdrop: Backdrop) {
     val money = { m: Money -> Formatters.money(m, locale) }
@@ -369,13 +372,6 @@ private fun AllocationPill(allocation: Allocation, locale: Locale, backdrop: Bac
             .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        if (allocation.total != null && allocation.allocated != null) {
-            Text(
-                stringResource(R.string.ecomp_allocated, money(allocation.allocated), money(allocation.total)),
-                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = TabularFigures),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
         val remainder = when (val r = allocation.remainder) {
             Remainder.NeedsAmount -> stringResource(R.string.ecomp_needs_amount)
             Remainder.NeedsParticipants -> stringResource(R.string.ecomp_needs_participants)
