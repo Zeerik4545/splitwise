@@ -4,6 +4,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.Arrangement
+import com.example.splitwise.data.settings.preferredCurrency
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -100,30 +108,45 @@ fun OverviewScreen(
                 bottom = FabClearance.calculateBottomPadding(),
             ),
         ) {
-            // One signage panel per currency, each with the route of stops that produced it.
-            items(uiState.summaries, key = { it.net.currency.code }) { summary ->
-                // One line per strip: the latest stops of the group (or direct items) that moved this balance last.
-                val stops = remember(uiState.allExpenses, uiState.allSettlements, summary.net.currency) {
-                    val all = balanceRoute(uiState.allExpenses, uiState.allSettlements, currentUserId, summary.net.currency)
-                    val lead = all.lastOrNull()?.groupId
-                    all.filter { it.groupId == lead }.takeLast(ROUTE_STOPS)
+            // One signage panel per currency, side by side: swipe between them, the next one peeking in at the edge.
+            // Opens on the user's own currency. Every card stays composed (a user has a handful of currencies at most).
+            item(key = "balances") {
+                val summaries = uiState.summaries
+                val home = summaries.indexOfFirst { it.net.currency == uiState.currentUser?.preferredCurrency }.coerceAtLeast(0)
+                val pager = rememberPagerState(initialPage = home) { summaries.size }
+                val single = summaries.size == 1
+                HorizontalPager(
+                    state = pager,
+                    contentPadding = PaddingValues(end = if (single) 0.dp else 24.dp),
+                    pageSpacing = 12.dp,
+                    beyondViewportPageCount = summaries.size,
+                    verticalAlignment = Alignment.Top,
+                    key = { summaries[it].net.currency.code },
+                ) { page ->
+                    val summary = summaries[page]
+                    // One line per strip: the latest stops of the group (or direct items) that moved this balance last.
+                    val stops = remember(uiState.allExpenses, uiState.allSettlements, summary.net.currency) {
+                        val all = balanceRoute(uiState.allExpenses, uiState.allSettlements, currentUserId, summary.net.currency)
+                        val lead = all.lastOrNull()?.groupId
+                        all.filter { it.groupId == lead }.takeLast(ROUTE_STOPS)
+                    }
+                    val leadGroup = stops.lastOrNull()?.groupId
+                    BalanceSummaryCard(
+                        summary = summary,
+                        stops = stops,
+                        stopLabel = { stop ->
+                            val s = stop.settlement
+                            when {
+                                s == null -> stop.title.orEmpty()
+                                s.fromMemberId == currentUserId -> stringResource(R.string.route_you_paid, nameOf(s.toMemberId))
+                                else -> stringResource(R.string.route_paid_you, nameOf(s.fromMemberId))
+                            }
+                        },
+                        lineColor = if (leadGroup != null) lineColorFor(leadGroup).fill else MaterialTheme.colorScheme.primary,
+                        emptyRouteNote = stringResource(R.string.overview_no_balances),
+                    )
                 }
-                val leadGroup = stops.lastOrNull()?.groupId
-                BalanceSummaryCard(
-                    summary = summary,
-                    stops = stops,
-                    stopLabel = { stop ->
-                        val s = stop.settlement
-                        when {
-                            s == null -> stop.title.orEmpty()
-                            s.fromMemberId == currentUserId -> stringResource(R.string.route_you_paid, nameOf(s.toMemberId))
-                            else -> stringResource(R.string.route_paid_you, nameOf(s.fromMemberId))
-                        }
-                    },
-                    lineColor = if (leadGroup != null) lineColorFor(leadGroup).fill else MaterialTheme.colorScheme.primary,
-                    emptyRouteNote = stringResource(R.string.overview_no_balances),
-                    modifier = Modifier.padding(bottom = 12.dp),
-                )
+                if (!single) PagerDots(count = summaries.size, current = pager.currentPage, modifier = Modifier.padding(top = 10.dp))
             }
 
             item { SectionHeader(stringResource(R.string.overview_next_actions)) }
@@ -209,6 +232,24 @@ fun OverviewScreen(
                 rejecting = null
             },
         )
+    }
+}
+
+/** Which balance card is showing: one dot per card, the current one solid. Decorative: each card names its currency. */
+@Composable
+private fun PagerDots(count: Int, current: Int, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().clearAndSetSemantics {},
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+    ) {
+        repeat(count) { i ->
+            val selected = i == current
+            Box(
+                Modifier
+                    .size(width = if (selected) 18.dp else 6.dp, height = 6.dp)
+                    .background(if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant, CircleShape),
+            )
+        }
     }
 }
 
