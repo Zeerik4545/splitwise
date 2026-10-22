@@ -17,6 +17,7 @@ import com.example.splitwise.data.settings.AppPreferences
 import com.example.splitwise.data.settings.ThemeMode
 import com.example.splitwise.ui.SplitwiseViewModel
 import com.example.splitwise.ui.main.AppShell
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -42,6 +43,8 @@ class AccountScreensTest {
         rule.waitForIdle()
     }
 
+    private fun field(label: String) = rule.onNode(hasText(label) and hasSetTextAction())
+
     private fun click(text: String, scroll: Boolean = true) {
         val node = rule.onNodeWithText(text)
         if (scroll) node.performScrollTo()
@@ -53,15 +56,37 @@ class AccountScreensTest {
     fun profile_editName() {
         openAccount("Profile")
         rule.onNodeWithText("Email verified").assertExists()
-        rule.onNode(hasSetTextAction()).performTextReplacement("  Alexandra ")
+        field("Display name").performTextReplacement("  Alexandra ")
         click("Save")
         assertEquals("Alexandra", repository.currentUser.value?.name)
     }
 
     @Test
+    fun profile_phoneNumber_savesPrivately_andRefusesOneAnotherAccountUses() {
+        openAccount("Profile")
+        rule.onNodeWithText("Friends who have your number can find you on Splitwise. It isn't shown to anyone.").assertExists()
+
+        // Sara Malik (sample data) already uses this number.
+        field("Phone number").performTextReplacement("+92 300 1234567")
+        click("Save")
+        rule.onNodeWithText("This number is already used by another account.").assertExists()
+        assertNull(runBlocking { repository.loadPhone().getOrThrow() })
+
+        field("Phone number").performTextReplacement("+44 7700 900123")
+        click("Save")
+        assertEquals("+447700900123", runBlocking { repository.loadPhone().getOrThrow() })
+        assertEquals("Alex", runBlocking { repository.findUserByPhone("+447700900123").getOrThrow() }?.name)
+
+        // Cleared: nobody finds them by it any more.
+        field("Phone number").performTextReplacement("")
+        click("Save")
+        assertNull(runBlocking { repository.findUserByPhone("+447700900123").getOrThrow() })
+    }
+
+    @Test
     fun profile_blankNameShowsErrorAndCannotSave() {
         openAccount("Profile")
-        rule.onNode(hasSetTextAction()).performTextReplacement("   ")
+        field("Display name").performTextReplacement("   ")
         rule.onNodeWithText("Enter a name of 1 to 100 characters").assertExists()
         rule.onNodeWithText("Save").assertIsNotEnabled()
     }

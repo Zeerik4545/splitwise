@@ -35,6 +35,17 @@ class AddPeoplePlanTest {
     }
 
     @Test
+    fun someoneFoundByPhoneOrEmail_isPlannedLikeAFriend() {
+        // Not a friend or co-member yet: the row it came from is the only difference.
+        val found = PersonPick("m:user_sara", "Sara Malik", memberId = "user_sara", email = "sara.malik@test.dev")
+
+        assertEquals(listOf("user_sara"), planAddPeople(listOf(found), isOwner = true).memberIds)
+        val asMember = planAddPeople(listOf(found), isOwner = false)
+        assertEquals(emptyList<String>(), asMember.memberIds)
+        assertEquals(listOf("sara.malik@test.dev"), asMember.inviteEmails)
+    }
+
+    @Test
     fun duplicatesCollapse() {
         val plan = planAddPeople(listOf(emailContact, emailContact.copy(key = "invite:zoe@example.com"), typedName, typedName.copy(name = "sam")), isOwner = true)
 

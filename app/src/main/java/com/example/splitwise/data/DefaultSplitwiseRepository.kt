@@ -77,7 +77,18 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         friendIds = listOf("user_me")
     )
 
-    private val initialMembers = listOf(userMe, memberSarah, memberDavid, memberEmma, memberMichael)
+    /** Registered but not connected to Alex: found only by her phone number ([phones]) or exact email. */
+    private val memberSara = Member(
+        id = "user_sara",
+        name = "Sara Malik",
+        email = "sara.malik@test.dev",
+        avatarColorHex = 0xFF009688
+    )
+
+    private val initialMembers = listOf(userMe, memberSarah, memberDavid, memberEmma, memberMichael, memberSara)
+
+    /** Saved phone numbers, E.164 -> user id (the private doc + userLookup pair in Firestore). */
+    private val phones = mutableMapOf("+923001234567" to memberSara.id)
 
     private val initialGroups = listOf(
         Group(
@@ -484,6 +495,24 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         val reauth = reauthenticate(currentPassword)
         if (reauth is PasswordChangeResult.Success) passwords[_currentUser.value!!.id] = newPassword
         return reauth
+    }
+
+    override suspend fun loadPhone(): Result<String?> {
+        val id = _currentUser.value?.id ?: return Result.failure(IllegalStateException("No user logged in"))
+        return Result.success(phones.entries.find { it.value == id }?.key)
+    }
+
+    override suspend fun updatePhone(raw: String): Result<String?> = online(OnlineOnly.PHONE) {
+        val id = checkNotNull(_currentUser.value?.id) { "No user logged in" }
+        val new = if (raw.isBlank()) null else requireNotNull(PhoneNumbers.toE164(raw)) { "Enter a valid phone number" }
+        if (new != null && phones[new].let { it != null && it != id }) throw PhoneTakenException()
+        phones.values.removeAll { it == id }
+        new?.also { phones[it] = id }
+    }
+
+    override suspend fun findUserByPhone(raw: String): Result<Member?> = online(OnlineOnly.LOOKUP) {
+        val e164 = requireNotNull(PhoneNumbers.toE164(raw)) { "Enter a valid phone number" }
+        phones[e164]?.let(::getMember)
     }
 
     companion object {

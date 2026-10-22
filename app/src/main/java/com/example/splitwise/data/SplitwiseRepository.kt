@@ -78,6 +78,16 @@ interface AuthenticationRepository {
     /** Re-authenticates with [currentPassword], then sets [newPassword]. */
     suspend fun changePassword(currentPassword: String, newPassword: String): PasswordChangeResult =
         PasswordChangeResult.Failure(PasswordChangeError.OTHER)
+
+    // ---- Phone lookup (docs/FIRESTORE_SCHEMA.md "Phone lookup") ----
+
+    /** The signed-in user's phone number (E.164), readable only by them; null when none is saved. */
+    suspend fun loadPhone(): Result<String?> = Result.success(null)
+    /**
+     * Saves [raw] (normalised to E.164) so people who have the number can find this account; blank removes it.
+     * Returns the saved number. Fails with [PhoneTakenException] when another account already uses it.
+     */
+    suspend fun updatePhone(raw: String): Result<String?> = unsupportedM9()
 }
 
 private fun <T> unsupportedM9(): Result<T> = Result.failure(UnsupportedOperationException("Not supported"))
@@ -112,6 +122,8 @@ interface LedgerRepository {
     @Deprecated("M4: placeholder people are replaced by guests (addGuest) and invitations; remove once unused")
     suspend fun addMember(name: String, email: String = ""): Result<Member>
     suspend fun addFriendByEmail(email: String, nameIfNew: String = ""): AddFriendResult
+    /** The registered user who saved [raw] (normalised to E.164) as their phone number, or null. Needs a connection. */
+    suspend fun findUserByPhone(raw: String): Result<Member?>
     /** [Expense.timestamp] is the user-selected date. The signed-in user must be the payer or in the split. */
     suspend fun addExpense(expense: Expense): Result<Expense>
     /**

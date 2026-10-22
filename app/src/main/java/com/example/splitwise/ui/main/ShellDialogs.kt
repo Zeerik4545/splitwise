@@ -1,6 +1,8 @@
 package com.example.splitwise.ui.main
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,14 +28,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.example.splitwise.R
 import com.example.splitwise.ui.contacts.ContactPickerDialog
+import com.example.splitwise.ui.contacts.phoneForDisplay
+import com.example.splitwise.ui.components.AvatarBadge
 import com.example.splitwise.data.AddFriendResult
 import com.example.splitwise.data.JoinLinks
+import com.example.splitwise.data.PhoneNumbers
+import com.example.splitwise.data.maskEmail
 import com.example.splitwise.data.model.Debt
 import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.Member
@@ -109,7 +119,9 @@ fun ShellDialogHost(
             )
         }
         ShellDialog.AddFriend -> AddFriendDialog(
+            currentUser = currentUser,
             onAddFriend = viewModel::addFriendByEmail,
+            onFindByPhone = viewModel::findUserByPhone,
             onDismiss = onDismiss,
         )
     }
@@ -131,25 +143,33 @@ private suspend fun SnackbarHostState.showUndo(message: String, actionLabel: Str
 }
 
 /**
- * Email-based friend discovery. Stays open with an inline error until the add succeeds. An email
- * without an account becomes a friend invitation, and the dialog turns into "Let them know".
+ * Add a friend by email or phone. Stays open with an inline error until the add succeeds. An email with an account
+ * links you at once; any other email becomes a friend invitation and the dialog turns into "Let them know". A phone
+ * number is looked up first: numbers aren't verified, so the account it belongs to (name, masked email) is shown for
+ * the user to confirm. A number without an account gets "Let them know" by WhatsApp or text; invitations are keyed by
+ * email, so it leaves no record.
  */
 @Composable
 private fun AddFriendDialog(
+    currentUser: Member,
     onAddFriend: suspend (email: String, nameIfNew: String) -> AddFriendResult,
+    onFindByPhone: suspend (String) -> Result<Member?>,
     onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
-    var email by remember { mutableStateOf("") }
+    var input by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var invitedEmail by remember { mutableStateOf<String?>(null) }
+    var invitedPhone by remember { mutableStateOf<String?>(null) }
+    var found by remember { mutableStateOf<Member?>(null) }
     var isAdding by remember { mutableStateOf(false) }
     var showContacts by remember { mutableStateOf(false) }
-    val emailIssue = rememberEmailIssue(email)
+    val isPhone = PhoneNumbers.looksLikePhone(input, minDigits = 1) // a short number gets "Enter a valid phone number"
+    val emailIssue = rememberEmailIssue(if (isPhone) "" else input)
+    val appName = stringResource(R.string.app_name)
 
     invitedEmail?.let { sentTo ->
-        val appName = stringResource(R.string.app_name)
         val text = stringResource(R.string.invite_send_friend_text, appName, sentTo, JoinLinks.HOME)
         SendInviteDialog(
             body = stringResource(R.string.invite_send_friend, sentTo),
@@ -161,7 +181,63 @@ private fun AddFriendDialog(
         )
         return
     }
+    invitedPhone?.let { number ->
+        val text = stringResource(R.string.invite_send_friend_phone_text, appName, JoinLinks.HOME)
+        SendInviteDialog(
+            body = stringResource(R.string.invite_send_friend_phone, phoneForDisplay(number)),
+            subject = stringResource(R.string.invite_send_friend_subject, appName),
+            emails = emptyList(),
+            phones = listOf(number),
+            message = { Result.success(text) },
+            onDismiss = onDismiss,
+        )
+        return
+    }
 
+    fun add(email: String) = scope.launch {
+        isAdding = true
+        val result = onAddFriend(email, "")
+        isAdding = false
+        error = when (result) {
+            is AddFriendResult.Success, is AddFriendResult.Invited -> null
+            is AddFriendResult.AlreadyFriends -> resources.getString(R.string.add_friend_error_already_friends, result.friend.name)
+            AddFriendResult.CannotAddSelf -> resources.getString(R.string.add_friend_error_self)
+            AddFriendResult.InvalidEmail -> resources.getString(R.string.add_friend_error_invalid_email)
+            is AddFriendResult.Error -> result.message
+        }
+        when (result) {
+            is AddFriendResult.Success -> onDismiss()
+            is AddFriendResult.Invited -> invitedEmail = result.invitation.email
+            else -> Unit
+        }
+    }
+
+    fun findByPhone() {
+        val number = PhoneNumbers.toE164(input)
+        if (number == null) {
+            error = resources.getString(R.string.add_friend_error_invalid_phone)
+            return
+        }
+        scope.launch {
+            isAdding = true
+            val result = onFindByPhone(number)
+            isAdding = false
+            result.fold(
+                onSuccess = { member ->
+                    when {
+                        member == null -> invitedPhone = number
+                        member.id == currentUser.id -> error = resources.getString(R.string.add_friend_error_self)
+                        member.id in currentUser.friendIds ->
+                            error = resources.getString(R.string.add_friend_error_already_friends, member.name)
+                        else -> found = member
+                    }
+                },
+                onFailure = { error = it.message ?: resources.getString(R.string.error_unknown) },
+            )
+        }
+    }
+
+    val person = found
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Outlined.PersonAdd, contentDescription = null) },
@@ -169,15 +245,27 @@ private fun AddFriendDialog(
         text = {
             Column {
                 Text(
-                    text = stringResource(R.string.add_friend_body),
+                    text = stringResource(if (person == null) R.string.add_friend_body else R.string.add_friend_found_body),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(modifier = Modifier.height(14.dp))
+                if (person != null) {
+                    FoundPerson(person)
+                    error?.let {
+                        Text(
+                            it,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                        )
+                    }
+                    return@Column
+                }
                 OutlinedTextField(
-                    value = email,
+                    value = input,
                     onValueChange = {
-                        email = it
+                        input = it
                         error = null
                     },
                     label = { Text(stringResource(R.string.add_friend_email_label)) },
@@ -187,7 +275,7 @@ private fun AddFriendDialog(
                     supportingText = error?.let { message -> { Text(message) } },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (error == null) EmailWarning(emailIssue, onUseSuggestion = { email = it })
+                if (error == null) EmailWarning(emailIssue, onUseSuggestion = { input = it })
                 TextButton(onClick = { showContacts = true }) {
                     Icon(Icons.Outlined.Contacts, contentDescription = null, modifier = Modifier.padding(end = 8.dp).size(18.dp))
                     Text(stringResource(R.string.contacts_from_contacts))
@@ -198,27 +286,11 @@ private fun AddFriendDialog(
             Button(
                 enabled = !isAdding,
                 onClick = {
-                    val cleanEmail = email.trim()
-                    if (cleanEmail.isBlank()) {
-                        error = resources.getString(R.string.add_friend_error_email_required)
-                        return@Button
-                    }
-                    scope.launch {
-                        isAdding = true
-                        val result = onAddFriend(cleanEmail, "")
-                        isAdding = false
-                        error = when (result) {
-                            is AddFriendResult.Success, is AddFriendResult.Invited -> null
-                            is AddFriendResult.AlreadyFriends -> resources.getString(R.string.add_friend_error_already_friends, result.friend.name)
-                            AddFriendResult.CannotAddSelf -> resources.getString(R.string.add_friend_error_self)
-                            AddFriendResult.InvalidEmail -> resources.getString(R.string.add_friend_error_invalid_email)
-                            is AddFriendResult.Error -> result.message
-                        }
-                        when (result) {
-                            is AddFriendResult.Success -> onDismiss()
-                            is AddFriendResult.Invited -> invitedEmail = result.invitation.email
-                            else -> Unit
-                        }
+                    when {
+                        person != null -> add(person.email)
+                        input.isBlank() -> error = resources.getString(R.string.add_friend_error_email_required)
+                        isPhone -> findByPhone()
+                        else -> add(input.trim())
                     }
                 },
             ) {
@@ -233,18 +305,40 @@ private fun AddFriendDialog(
                 }
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.add_friend_cancel)) } },
+        dismissButton = {
+            if (person != null) {
+                TextButton(onClick = { found = null; error = null }) { Text(stringResource(R.string.add_friend_back)) }
+            } else {
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.add_friend_cancel)) }
+            }
+        },
     )
     if (showContacts) {
         ContactPickerDialog(
             title = stringResource(R.string.contacts_title_friend),
-            includePhoneOnly = false,
+            includePhoneOnly = true,
             single = true,
             onDismiss = { showContacts = false },
             onPicked = { picked ->
-                picked.firstOrNull()?.email?.let { email = it; error = null }
+                picked.firstOrNull()?.let { input = it.email ?: it.phone.orEmpty(); error = null }
                 showContacts = false
             },
         )
+    }
+}
+
+/** The account a phone number belongs to: name and masked email, read as one item by TalkBack. */
+@Composable
+private fun FoundPerson(person: Member) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+    ) {
+        AvatarBadge(initials = person.initials, colorHex = person.avatarColorHex)
+        Column {
+            Text(person.name, style = MaterialTheme.typography.titleMedium)
+            Text(maskEmail(person.email), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }

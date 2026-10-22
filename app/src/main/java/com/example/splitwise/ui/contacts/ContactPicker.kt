@@ -368,7 +368,7 @@ private fun initialsOf(name: String) = name.split(' ').filter { it.isNotBlank() 
     .joinToString("") { String(Character.toChars(it.codePointAt(0))).uppercase() }.ifEmpty { "?" }
 
 /** "+923001234567" -> "+92 300 1234567", kept left-to-right inside RTL text so the digits don't reorder. */
-private fun phoneForDisplay(phone: String): String {
+internal fun phoneForDisplay(phone: String): String {
     val formatted = PhoneNumberUtils.formatNumber(phone, Locale.getDefault().country) ?: phone
     return BidiFormatter.getInstance().unicodeWrap(formatted, TextDirectionHeuristics.LTR)
 }

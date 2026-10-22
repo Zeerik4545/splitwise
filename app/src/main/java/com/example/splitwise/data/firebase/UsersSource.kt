@@ -2,6 +2,8 @@ package com.example.splitwise.data.firebase
 
 import android.util.Log
 import com.example.splitwise.data.AddFriendResult
+import com.example.splitwise.data.PhoneNumbers
+import com.example.splitwise.data.PhoneTakenException
 import com.example.splitwise.data.firebase.dto.UserDto
 import com.example.splitwise.data.isPlausibleEmail
 import com.example.splitwise.data.model.Invitation
@@ -11,6 +13,7 @@ import com.example.splitwise.data.sync.PendingWrites
 import com.example.splitwise.data.sync.QueuedWrite
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.WriteBatch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -81,6 +84,56 @@ internal class UsersSource(
             Log.e(LOG_TAG, "Failed to add friend by email", e)
             AddFriendResult.Error(e.localizedMessage ?: "Failed to add friend")
         }
+    }
+
+    // ---- Phone lookup (docs/FIRESTORE_SCHEMA.md "Phone lookup"). Never log the number. ----
+
+    private fun privateRef(uid: String) =
+        firestore.collection(UserDto.COLLECTION).document(uid).collection(PRIVATE).document(PROFILE)
+
+    private fun lookupRef(e164: String) = firestore.collection(LOOKUP).document(PhoneNumbers.lookupKey(e164))
+
+    suspend fun phone(): Result<String?> = runCatching {
+        privateRef(requireNotNull(identity.authUid) { "No user logged in" }).get().await().getString(PHONE)
+    }
+
+    /**
+     * One batch: the private doc, the old number's lookup doc removed, the new one claimed. The rules keep the two in
+     * step and refuse a number another account holds; that case is checked first for a clear [PhoneTakenException].
+     */
+    suspend fun setPhone(raw: String): Result<String?> = runCatching {
+        val uid = requireNotNull(identity.authUid) { "No user logged in" }
+        val new = if (raw.isBlank()) null else requireNotNull(PhoneNumbers.toE164(raw)) { INVALID_PHONE }
+        val old = privateRef(uid).get(Source.SERVER).await().getString(PHONE)
+        if (new == old) return@runCatching new
+        if (new != null && lookupRef(new).get(Source.SERVER).await().getString(UID).let { it != null && it != uid }) {
+            throw PhoneTakenException()
+        }
+        val batch = firestore.batch()
+        if (new == null) batch.delete(privateRef(uid)) else batch.set(privateRef(uid), mapOf(PHONE to new))
+        old?.let { batch.delete(lookupRef(it)) }
+        new?.let { batch.set(lookupRef(it), mapOf(UID to uid)) }
+        batch.commit().await()
+        new
+    }
+
+    /** `userLookup/{hash}` -> uid -> the synced profile (read from the server for an account newer than the snapshot). */
+    suspend fun findByPhone(raw: String): Result<Member?> = runCatching {
+        val e164 = requireNotNull(PhoneNumbers.toE164(raw)) { INVALID_PHONE }
+        val uid = lookupRef(e164).get(Source.SERVER).await().getString(UID) ?: return@runCatching null
+        _members.value.find { it.id == uid }
+            ?: UserDto.fromSnapshot(firestore.collection(UserDto.COLLECTION).document(uid).get().await())
+                // Listed until the next snapshot, so adding them as a friend by their email finds them.
+                ?.also { found -> _members.value = _members.value + found }
+    }
+
+    private companion object {
+        const val PRIVATE = "private"
+        const val PROFILE = "profile"
+        const val PHONE = "phone"
+        const val LOOKUP = "userLookup"
+        const val UID = "uid"
+        const val INVALID_PHONE = "Enter a valid phone number, with the country code if it's from another country."
     }
 }
 

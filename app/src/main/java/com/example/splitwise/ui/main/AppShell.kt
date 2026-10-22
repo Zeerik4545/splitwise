@@ -169,7 +169,11 @@ fun AppShell(
                         modifier = Modifier.statusBarsPadding(),
                     )
                 }
-                CompositionLocalProvider(LocalPendingIds provides pendingIds, LocalBottomGlassPadding provides bottomGlassPadding) {
+                CompositionLocalProvider(
+                    LocalPendingIds provides pendingIds,
+                    LocalBottomGlassPadding provides bottomGlassPadding,
+                    LocalFindUser provides viewModel::findUser, // Add people: someone found by email or phone
+                ) {
                     ShellNavDisplay(
                         nav = nav,
                         uiState = uiState,
