@@ -19,6 +19,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -47,6 +49,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -54,6 +57,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -62,11 +66,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -91,11 +95,13 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -875,13 +881,9 @@ internal fun GlassCapsule(
 }
 
 /**
- * Top app bar floating over its screen's content. At rest ([scrolled] false) it is flat on the page; once content
- * scrolls beneath it, it fades to frosted glass with a 1dp hairline. The screen's scroll container is the
- * [hazeState] source and applies the Scaffold padding inside its scroll, so the first item starts below the bar.
- * Pass the scroll state's `canScrollBackward` as [scrolled].
- *
- * Tint 0.88, above the pill's ~0.8: the bar can carry secondary text (onSurfaceVariant), which must keep 4.5:1 over
- * the worst content beneath (ink panel in light theme: 4.56; white in dark theme: 5.07).
+ * Top app bar floating over its screen's content, with iOS 26's scroll edge effect ([scrollEdgeEffect]) in place of a
+ * bar of its own. The screen's scroll container is the [hazeState] source and applies the Scaffold padding inside its
+ * scroll, so the first item starts below the bar. Pass the scroll state's `canScrollBackward` as [scrolled].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -893,23 +895,78 @@ internal fun GlassTopAppBar(
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    val glass by animateFloatAsState(if (scrolled) 1f else 0f, label = "topBarGlass")
-    val hairline = MaterialTheme.colorScheme.outlineVariant
-    val glassModifier = if (glass > 0f) {
-        Modifier
-            .hazeEffect(state = hazeState, style = glassStyle(tintAlpha = 0.88f)) { alpha = glass }
-            .drawBehind {
-                val h = 1.dp.toPx()
-                drawRect(hairline.copy(alpha = glass), topLeft = Offset(0f, size.height - h), size = Size(size.width, h))
-            }
-    } else {
-        Modifier
-    }
     TopAppBar(
         title = title,
         navigationIcon = navigationIcon,
         actions = actions,
         colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent),
-        modifier = modifier.then(glassModifier),
+        modifier = modifier.scrollEdgeEffect(hazeState, scrolled),
     )
+}
+
+/**
+ * [GlassTopAppBar] with iOS's large title: the [title] shows large under the bar, and scrolling slides it up under the
+ * bar, which then shows it inline, centred. [collapse] is an exitUntilCollapsed behaviour whose connection is on the
+ * content. Both titles are headings; the one out of sight is transparent, so TalkBack reads the one shown.
+ */
+@ExperimentalMaterial3Api
+@Composable
+internal fun GlassLargeTopAppBar(
+    title: @Composable () -> Unit,
+    hazeState: HazeState,
+    scrolled: Boolean,
+    collapse: TopAppBarScrollBehavior,
+    modifier: Modifier = Modifier,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    val state = collapse.state
+    Column(modifier.scrollEdgeEffect(hazeState, scrolled)) {
+        CenterAlignedTopAppBar(
+            // Comes in as the large title finishes sliding under the bar.
+            title = { Box(Modifier.graphicsLayer { alpha = ((state.collapsedFraction - 0.6f) / 0.4f).coerceIn(0f, 1f) }) { title() } },
+            actions = actions,
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent),
+        )
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clipToBounds()
+                .layout { measurable, constraints ->
+                    // The behaviour collapses it by its own height; it slides up as it goes.
+                    val placeable = measurable.measure(constraints)
+                    val limit = -placeable.height.toFloat()
+                    if (state.heightOffsetLimit != limit) state.heightOffsetLimit = limit
+                    val shown = (placeable.height + state.heightOffset).roundToInt().coerceAtLeast(0)
+                    layout(placeable.width, shown) { placeable.place(0, shown - placeable.height) }
+                }
+                .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+        ) {
+            ProvideTextStyle(MaterialTheme.typography.headlineLarge, title)
+        }
+    }
+}
+
+/**
+ * iOS 26's scroll edge effect for a top bar: no bar of its own. At rest ([scrolled] false) it is flat on the page;
+ * once content scrolls beneath, what passes under blurs and fades into the page colour, fully under the bar's controls
+ * and softening to nothing over its last 16dp, so there's no hard edge or hairline. One masked blur, no more than the
+ * frosted bar it replaces.
+ *
+ * Tint 0.88 under the controls, above the pill's ~0.8: the bar can carry secondary text (onSurfaceVariant), which
+ * must keep 4.5:1 over the worst content beneath (ink panel in light theme: 4.56; white in dark theme: 5.07).
+ */
+@Composable
+private fun Modifier.scrollEdgeEffect(hazeState: HazeState, scrolled: Boolean): Modifier {
+    val glass by animateFloatAsState(if (scrolled) 1f else 0f, label = "topBarGlass")
+    var height by remember { mutableIntStateOf(0) }
+    val fade = with(LocalDensity.current) { 16.dp.toPx() }
+    val sized = onSizeChanged { height = it.height }
+    if (glass <= 0f) return sized
+    val mask = remember(height, fade) {
+        Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = height - fade, endY = height.toFloat())
+    }
+    return sized.hazeEffect(state = hazeState, style = glassStyle(tintAlpha = 0.88f)) {
+        alpha = glass
+        this.mask = mask
+    }
 }

@@ -14,14 +14,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -35,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.statusBars
@@ -576,10 +577,12 @@ private fun NavKey.belongsToGroup(groupId: String): Boolean = when (this) {
 }
 
 /**
- * Top bar for a bottom-bar destination; detail screens bring their own bar with a back button.
+ * Top bar for a bottom-bar destination, with iOS's large title that collapses into the bar as the content scrolls;
+ * detail screens bring their own bar with a back button.
  * With a [scrollState] the content fills the area under the glass bar and gets the bar's height as `top`
  * to pad inside its scroll; without one (screens with a fixed search header) it sits below the bar and `top` is 0.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TopLevelScaffold(
     @StringRes title: Int,
@@ -588,17 +591,20 @@ private fun TopLevelScaffold(
     content: @Composable (top: Dp) -> Unit,
 ) {
     val topBarHaze = remember { HazeState() }
+    // Content that can't scroll leaves the large title be, as on iOS.
+    val largeTitle = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
+        canScroll = { scrollState == null || scrollState.canScrollForward || scrollState.canScrollBackward },
+    )
     Scaffold(
         topBar = {
-            GlassTopAppBar(
+            GlassLargeTopAppBar(
                 title = { Text(stringResource(title), Modifier.semantics { heading() }) },
                 hazeState = topBarHaze,
                 scrolled = scrollState?.canScrollBackward == true,
+                collapse = largeTitle,
                 actions = { // M7: global search entry
                     if (onSearch != null) {
-                        IconButton(onClick = onSearch) {
-                            Icon(Icons.Default.Search, contentDescription = stringResource(R.string.search_action))
-                        }
+                        GlassIconButton(onClick = onSearch, icon = Icons.Default.Search, contentDescription = stringResource(R.string.search_action))
                     }
                 },
             )
@@ -606,6 +612,7 @@ private fun TopLevelScaffold(
     ) { padding ->
         Box(
             Modifier
+                .nestedScroll(largeTitle.nestedScrollConnection)
                 .then(if (scrollState != null) Modifier.hazeSource(topBarHaze) else Modifier.padding(padding))
                 .consumeWindowInsets(padding),
         ) { content(if (scrollState != null) padding.calculateTopPadding() else 0.dp) }
