@@ -7,6 +7,7 @@ import com.example.splitwise.ExpenseDetail
 import com.example.splitwise.ExpenseComposer
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -29,12 +30,29 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -52,6 +70,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -552,21 +571,55 @@ private fun ShellNavDisplay(
         }
     }
 
+    // Every screen on the page colour, so the black behind them shows only through the one underneath as it dims.
+    val ground = MaterialTheme.colorScheme.background
+    val opaque = remember(ground) { NavEntryDecorator<NavKey> { Box(Modifier.fillMaxSize().background(ground)) { it.Content() } } }
     // Decorate each tab's stack separately so its saved UI state outlives being off screen.
     val entriesByTab: Map<TopLevelTab, List<NavEntry<NavKey>>> = TopLevelTab.entries.associateWith { tab ->
         rememberDecoratedNavEntries(
             backStack = nav.stacks[tab.ordinal],
-            entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
+            entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), opaque),
             entryProvider = provider,
         )
     }
 
+    // A tab change swaps screens in place, as iOS's tab bar does; only pushes and pops within a tab slide.
+    val tab = nav.selectedTab
+    val shownTab = remember { arrayOf(tab) }
+    val tabSwitch = tab != shownTab[0]
+    SideEffect { shownTab[0] = tab }
     NavDisplay(
         entries = nav.visibleTabs.flatMap { entriesByTab.getValue(it) },
         onBack = nav::goBack,
-        modifier = modifier,
+        modifier = modifier.background(Color.Black),
+        transitionSpec = { if (tabSwitch) Swap else push() },
+        popTransitionSpec = { if (tabSwitch) Swap else pop(NavSlide, NavFade) },
+        // The finger drives it: linear, so the screen stays under the finger, and it finishes from where it's let go.
+        predictivePopTransitionSpec = { pop(tween(NavFollowMillis, easing = LinearEasing), tween(NavFollowMillis, easing = LinearEasing)) },
     )
 }
+
+/**
+ * iOS's push: the new screen slides in from the trailing edge while the one it covers drifts 30% the other way and
+ * dims 10% (fading over the black behind NavDisplay). Start/End slides mirror in RTL. With animations off (Android's
+ * "Remove animations") Compose runs none of it: the screens just swap.
+ */
+private fun AnimatedContentTransitionScope<*>.push(): ContentTransform =
+    slideIntoContainer(SlideDirection.Start, NavSlide) togetherWith
+        (slideOutOfContainer(SlideDirection.Start, NavSlide) { it * 3 / 10 } + fadeOut(NavFade, targetAlpha = UnderAlpha))
+
+/** iOS's pop, [push] reversed: the top screen slides off to the trailing edge, uncovering the one beneath as it brightens. */
+private fun AnimatedContentTransitionScope<*>.pop(slide: FiniteAnimationSpec<IntOffset>, fade: FiniteAnimationSpec<Float>): ContentTransform =
+    (slideIntoContainer(SlideDirection.End, slide) { it * 3 / 10 } + fadeIn(fade, initialAlpha = UnderAlpha)) togetherWith
+        slideOutOfContainer(SlideDirection.End, slide)
+
+private val Swap = ContentTransform(EnterTransition.None, ExitTransition.None)
+private const val UnderAlpha = 0.9f
+private const val NavFollowMillis = 350
+
+// Critically damped, as UIKit's navigation springs: no bounce, settled in about 0.4s.
+private val NavSlide = spring(dampingRatio = 1f, stiffness = 400f, visibilityThreshold = IntOffset.VisibilityThreshold)
+private val NavFade = spring<Float>(dampingRatio = 1f, stiffness = 400f)
 
 /** Group detail and the screens it opens, for [groupId]: what leaving the group pops. */
 private fun NavKey.belongsToGroup(groupId: String): Boolean = when (this) {
