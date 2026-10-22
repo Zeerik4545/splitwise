@@ -2,6 +2,9 @@ package com.example.splitwise.ui.expense
 
 import com.example.splitwise.ui.main.GlassIconButton
 import com.example.splitwise.ui.main.GlassMenu
+import com.example.splitwise.ui.main.GlassMenuItem
+import com.example.splitwise.ui.main.glassMenuAnchor
+import com.example.splitwise.ui.main.rememberGlassMenuAnchor
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +20,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -121,21 +123,24 @@ fun ExpenseDetailScreen(
                     if (live != null && canModify) {
                         val editLabel = stringResource(R.string.expense_detail_edit_label, live.title)
                         val deleteLabel = stringResource(R.string.expense_detail_delete_label, live.title)
+                        val moreLabel = stringResource(R.string.expense_detail_more_options, live.title)
+                        val menuAnchor = rememberGlassMenuAnchor()
                         Box {
                             GlassIconButton(
                                 onClick = { menuOpen = true },
                                 icon = Icons.Default.MoreVert,
-                                contentDescription = stringResource(R.string.expense_detail_more_options, live.title),
+                                contentDescription = moreLabel,
+                                modifier = Modifier.glassMenuAnchor(menuAnchor),
                             )
-                            GlassMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.expense_detail_edit)) },
+                            GlassMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, anchor = menuAnchor, title = moreLabel) {
+                                GlassMenuItem(
+                                    text = stringResource(R.string.expense_detail_edit),
                                     onClick = { menuOpen = false; onEdit() },
                                     enabled = isOnline,
                                     modifier = Modifier.semantics { contentDescription = editLabel },
                                 )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.expense_detail_delete)) },
+                                GlassMenuItem(
+                                    text = stringResource(R.string.expense_detail_delete),
                                     onClick = { menuOpen = false; openDialog(ShellDialog.DeleteExpense(live)) },
                                     enabled = isOnline,
                                     modifier = Modifier.semantics { contentDescription = deleteLabel },

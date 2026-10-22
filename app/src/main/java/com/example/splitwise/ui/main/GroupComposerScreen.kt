@@ -34,7 +34,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -43,7 +42,6 @@ import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -78,7 +76,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -456,10 +453,12 @@ private fun NamePanel(name: String, nameError: Boolean, onName: (String) -> Unit
 private fun CurrencyPill(selected: CurrencyCode, onSelect: (CurrencyCode) -> Unit, modifier: Modifier = Modifier) {
     var open by rememberSaveable { mutableStateOf(false) }
     val press = rememberLiquidPress()
+    val anchor = rememberGlassMenuAnchor()
     val description = stringResource(R.string.composer_currency_change, selected.code)
     Box(modifier) {
         Row(
             Modifier
+                .glassMenuAnchor(anchor)
                 .liquidPress(press, CircleShape)
                 .background(Color.White.copy(alpha = 0.10f))
                 .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
@@ -472,32 +471,17 @@ private fun CurrencyPill(selected: CurrencyCode, onSelect: (CurrencyCode) -> Uni
             Text(selected.code, style = MaterialTheme.typography.titleSmall, color = Color.White)
             Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = PanelMuted, modifier = Modifier.size(20.dp))
         }
-        GlassMenu(expanded = open, onDismissRequest = { open = false }) {
-            Text(
-                stringResource(R.string.composer_currency_fixed),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            )
+        GlassMenu(expanded = open, onDismissRequest = { open = false }, anchor = anchor, title = stringResource(R.string.currency_label)) {
+            GlassMenuCaption(stringResource(R.string.composer_currency_fixed))
             Currencies.supported.forEach { currency ->
-                val isSelected = currency == selected
-                DropdownMenuItem(
-                    text = {
-                        Column {
-                            Text(currency.code, style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                Currency.getInstance(currency.code).displayName,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    },
-                    trailingIcon = if (isSelected) ({ Icon(Icons.Default.Check, contentDescription = null) }) else null,
+                GlassMenuItem(
+                    text = currency.code,
+                    detail = Currency.getInstance(currency.code).displayName,
+                    selected = currency == selected,
                     onClick = {
                         onSelect(currency)
                         open = false
                     },
-                    modifier = Modifier.semantics { this.selected = isSelected },
                 )
             }
         }
