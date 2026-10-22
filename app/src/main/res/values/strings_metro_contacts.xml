@@ -2,17 +2,10 @@
 <resources>
     <!-- Contact picker: pick people from the phone's contacts. -->
     <string name="contacts_close">Close</string>
-    <!-- Entry points next to email fields, and the picker titles they open -->
+    <!-- Add friend's entry point next to its email field, and the picker title it opens -->
     <string name="contacts_from_contacts">From contacts</string>
-    <string name="contacts_title_invite">Invite from contacts</string>
     <string name="contacts_title_friend">Choose a friend</string>
-    <!-- Group detail: overflow item, picker title (%1$s group), outcome, and the join-link step for phone-only picks -->
-    <string name="contacts_add_from">Add from contacts</string>
-    <string name="contacts_title_group">Add to %1$s</string>
-    <plurals name="contacts_invited">
-        <item quantity="one">Invited %d person</item>
-        <item quantity="other">Invited %d people</item>
-    </plurals>
+    <!-- "Let them know" channels for the group join link -->
     <string name="contacts_send_whatsapp">WhatsApp</string>
     <string name="contacts_send_sms">Text message</string>
     <!-- "Let them know" after an invite: the app can't email by itself, so the user sends the invite from their own apps -->

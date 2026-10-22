@@ -6,24 +6,22 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.PersonAdd
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,7 +31,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,7 +44,6 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.splitwise.R
 import com.example.splitwise.data.model.Group
@@ -55,17 +51,23 @@ import com.example.splitwise.data.model.GroupCategory
 import com.example.splitwise.data.model.Invitation
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.domain.money.Money
+import com.example.splitwise.ui.GroupUiModel
 import com.example.splitwise.ui.components.AvatarBadge
-import com.example.splitwise.ui.components.EmailWarning
 import com.example.splitwise.ui.components.RoleBadge
-import com.example.splitwise.ui.components.rememberEmailIssue
 import com.example.splitwise.ui.format.Formatters
 import com.example.splitwise.ui.join.joinShareText
 import com.example.splitwise.ui.join.shareText
 import kotlinx.coroutines.launch
 
-/** Membership operations for one group, wired to the ViewModel by the shell. */
+/**
+ * Membership operations for one group, wired to the ViewModel by the shell. [people] are the user's friends and
+ * co-members (Add people's "On Splitwise"), [myEmail] the user's own address.
+ */
 class GroupMemberActions(
+    val people: List<Member>,
+    val myEmail: String,
+    /** Owner only: a friend or co-member joins directly. */
+    val addMember: suspend (memberId: String) -> Result<*>,
     val addGuest: suspend (name: String) -> Result<*>,
     val invite: suspend (email: String) -> Result<*>,
     val update: suspend (name: String, category: GroupCategory) -> Result<*>,
@@ -84,20 +86,16 @@ class GroupMemberActions(
 )
 
 sealed interface MemberDialog {
-    data object AddGuest : MemberDialog
-    data object Invite : MemberDialog
+    data object AddPeople : MemberDialog
     data object Edit : MemberDialog
     data class Remove(val member: Member) : MemberDialog
     data object Leave : MemberDialog
     data class LeaveBlocked(val reason: String) : MemberDialog
     data class CancelInvite(val invitation: Invitation) : MemberDialog
-    /** Not a dialog: fetches (or creates) the join link, then opens the share sheet. */
-    data object ShareLink : MemberDialog
     data object ResetLink : MemberDialog
-    data object FromContacts : MemberDialog
 }
 
-/** Group detail's top-bar overflow menu: the join link, the membership dialogs, and (owner) resetting the link. */
+/** Group detail's top-bar overflow menu: Add people (which also shares the join link), rename, and (owner) resetting the link. */
 @Composable
 fun GroupActionsMenu(group: Group, isOwner: Boolean, openDialog: (MemberDialog) -> Unit) {
     var open by remember { mutableStateOf(false) }
@@ -105,10 +103,7 @@ fun GroupActionsMenu(group: Group, isOwner: Boolean, openDialog: (MemberDialog) 
         GlassIconButton(onClick = { open = true }, icon = Icons.Default.MoreVert, contentDescription = stringResource(R.string.group_more_options, group.name))
         GlassMenu(expanded = open, onDismissRequest = { open = false }) {
             listOfNotNull(
-                Triple(R.string.join_share_link, Icons.Outlined.Share, MemberDialog.ShareLink),
-                Triple(R.string.group_add_guest, Icons.Outlined.PersonAdd, MemberDialog.AddGuest),
-                Triple(R.string.group_invite_by_email, Icons.Outlined.Email, MemberDialog.Invite),
-                Triple(R.string.contacts_add_from, Icons.Outlined.Contacts, MemberDialog.FromContacts),
+                Triple(R.string.add_people, Icons.Outlined.PersonAdd, MemberDialog.AddPeople),
                 Triple(R.string.group_edit, Icons.Outlined.Edit, MemberDialog.Edit),
                 if (isOwner) Triple(R.string.join_reset_link, Icons.Outlined.LinkOff, MemberDialog.ResetLink) else null,
             ).forEach { (label, icon, dialog) ->
@@ -137,8 +132,16 @@ fun LazyListScope.groupMemberItems(
     openDialog: (MemberDialog) -> Unit,
 ) {
     val isOwner = group.createdBy == currentUserId
-    // Add guest / invite / rename live in the top bar's overflow menu (GroupActionsMenu).
-    item(key = "members_header") { SectionHeader(stringResource(R.string.group_members_title)) }
+    // Add people is also in the top bar's overflow menu (GroupActionsMenu), with rename.
+    item(key = "members_header") {
+        SectionHeader(stringResource(R.string.group_members_title)) {
+            TextButton(onClick = { openDialog(MemberDialog.AddPeople) }) {
+                Icon(Icons.Outlined.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.add_people))
+            }
+        }
+    }
     itemsIndexed(members, key = { _, it -> "member_" + it.id }) { index, member ->
         if (index > 0) RowDivider()
         val canRemove = isOwner && member.id != currentUserId
@@ -220,7 +223,8 @@ private fun MemberRow(
                 }
             }
             if (removable != null) {
-                IconButton(onClick = onRemove, enabled = removable) {
+                // 48dp, not 40 plus touch padding: the padding gets clipped when the row sits at the list's edge.
+                IconButton(onClick = onRemove, enabled = removable, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Default.PersonRemove, contentDescription = stringResource(R.string.member_remove_action, member.name, groupName))
                 }
             }
@@ -260,21 +264,37 @@ private fun PendingInviteRow(invitation: Invitation, canCancel: Boolean, onCance
         }
 }
 
+/** Who to send the join link after Add people: everyone invited by email, and phone-only guests. */
+private class LetThemKnow(val to: List<String>, val emails: List<String>, val phones: List<String>)
+
 /** Every membership dialog; results come back through [GroupMemberActions.showMessage]. */
 @Composable
 fun GroupMemberDialogs(
     dialog: MemberDialog?,
-    group: Group,
+    groupUi: GroupUiModel,
+    currentUserId: String,
     actions: GroupMemberActions,
     onDismiss: () -> Unit,
 ) {
+    val group = groupUi.group
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val resources = LocalResources.current
     val failed = { e: Throwable -> e.message ?: resources.getString(R.string.error_unknown) }
-    // The address just invited: "Let them know" follows the invite dialog.
-    var invited by rememberSaveable { mutableStateOf<String?>(null) }
-    invited?.let { email ->
-        SendGroupLinkDialog(groupName = group.name, to = listOf(email), emails = listOf(email), joinLink = actions.joinLink, onDismiss = { invited = null })
+    var letThemKnow by remember { mutableStateOf<LetThemKnow?>(null) }
+    letThemKnow?.let {
+        SendGroupLinkDialog(groupName = group.name, to = it.to, emails = it.emails, phones = it.phones, joinLink = actions.joinLink, onDismiss = { letThemKnow = null })
+    }
+
+    /** Adds everyone in [plan], reports how it went, then offers "Let them know" to whoever needs the link. */
+    suspend fun addPeople(plan: AddPeoplePlan) {
+        var failure: Throwable? = null
+        fun Result<*>.ok() = onFailure { if (failure == null) failure = it }.isSuccess
+        plan.memberIds.forEach { actions.addMember(it).ok() }
+        val invited = plan.inviteEmails.filter { actions.invite(it).ok() }
+        val phoned = plan.guests.filter { (name, _) -> actions.addGuest(name).ok() }.mapNotNull { (name, phone) -> phone?.let { name to it } }
+        actions.showMessage(failure?.let(failed) ?: resources.getQuantityString(R.plurals.add_people_done, plan.size, plan.size))
+        if (invited.isNotEmpty() || phoned.isNotEmpty()) letThemKnow = LetThemKnow(invited + phoned.map { it.first }, invited, phoned.map { it.second })
     }
 
     /** Confirmed actions close the dialog first and report the outcome in a snackbar. */
@@ -293,24 +313,25 @@ fun GroupMemberDialogs(
 
     when (dialog) {
         null -> Unit
-        MemberDialog.AddGuest -> TextEntryDialog(
-            title = stringResource(R.string.group_add_guest_title, group.name),
-            label = stringResource(R.string.composer_guest_name_label),
-            confirmLabel = stringResource(R.string.group_add_guest),
-            keyboardType = KeyboardType.Text,
-            onDismiss = onDismiss,
-            onSubmit = { name ->
-                actions.addGuest(name).onSuccess { actions.showMessage(resources.getString(R.string.group_guest_added, name.trim())) }
+        MemberDialog.AddPeople -> AddPeopleScreen(
+            people = actions.people.filter { !it.isGuest && it.id != currentUserId && it.id !in group.memberIds },
+            myEmail = actions.myEmail,
+            takenEmails = (groupUi.members.map { it.email } + groupUi.pendingInvites.map { it.email })
+                .map(Invitation::normalize).filter { it.isNotEmpty() }.toSet(),
+            takenGuestNames = group.guests.mapTo(HashSet()) { it.name.lowercase() },
+            onAdd = { picks ->
+                addPeople(planAddPeople(picks, isOwner = group.createdBy == currentUserId))
+                onDismiss()
             },
-        )
-        MemberDialog.Invite -> TextEntryDialog(
-            title = stringResource(R.string.group_invite_title, group.name),
-            label = stringResource(R.string.composer_invite_email_label),
-            confirmLabel = stringResource(R.string.group_send_invite),
-            keyboardType = KeyboardType.Email,
             onDismiss = onDismiss,
-            onSubmit = { email ->
-                actions.invite(email).onSuccess { invited = Invitation.normalize(email) }
+            // Fetches (or creates) the join link, then opens the share sheet over this screen.
+            onShareLink = {
+                scope.launch {
+                    actions.joinLink().fold(
+                        onSuccess = { shareText(context, joinShareText(context, group.name, it)) },
+                        onFailure = { actions.showMessage(failed(it)) },
+                    )
+                }
             },
         )
         MemberDialog.Edit -> EditGroupDialog(group = group, onDismiss = onDismiss, onSave = actions.update)
@@ -347,17 +368,6 @@ fun GroupMemberDialogs(
             onDismiss = onDismiss,
             onConfirm = { runAndReport({ actions.cancelInvite(dialog.invitation.id) }, resources.getString(R.string.invite_cancelled)) },
         )
-        MemberDialog.ShareLink -> {
-            val context = LocalContext.current
-            LaunchedEffect(Unit) {
-                actions.joinLink().fold(
-                    onSuccess = { shareText(context, joinShareText(context, group.name, it)) },
-                    onFailure = { actions.showMessage(failed(it)) },
-                )
-                onDismiss()
-            }
-        }
-        MemberDialog.FromContacts -> AddFromContacts(group, actions, scope, onDismiss)
         MemberDialog.ResetLink -> ConfirmDialog(
             title = stringResource(R.string.join_reset_title),
             body = stringResource(R.string.join_reset_body, group.name),
@@ -376,62 +386,6 @@ fun ConfirmDialog(title: String, body: String, confirmLabel: String, onDismiss: 
         text = { Text(body) },
         confirmButton = { Button(onClick = onConfirm) { Text(confirmLabel) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
-    )
-}
-
-/** One-field dialog that stays open with the error inline until [onSubmit] succeeds. */
-@Composable
-private fun TextEntryDialog(
-    title: String,
-    label: String,
-    confirmLabel: String,
-    keyboardType: KeyboardType,
-    onDismiss: () -> Unit,
-    onSubmit: suspend (String) -> Result<*>,
-) {
-    val scope = rememberCoroutineScope()
-    val resources = LocalResources.current
-    var value by rememberSaveable { mutableStateOf("") }
-    var error by rememberSaveable { mutableStateOf<String?>(null) }
-    var busy by rememberSaveable { mutableStateOf(false) }
-    val emailIssue = if (keyboardType == KeyboardType.Email) rememberEmailIssue(value) else null
-    AlertDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(title) },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = value,
-                    onValueChange = {
-                        value = it
-                        error = null
-                    },
-                    label = { Text(label) },
-                    isError = error != null,
-                    supportingText = error?.let { { Text(it) } },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (error == null) EmailWarning(emailIssue, onUseSuggestion = { value = it })
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = !busy && value.isNotBlank(),
-                onClick = {
-                    scope.launch {
-                        busy = true
-                        onSubmit(value).fold(
-                            onSuccess = { onDismiss() },
-                            onFailure = { error = it.message ?: resources.getString(R.string.error_unknown) },
-                        )
-                        busy = false
-                    }
-                },
-            ) { Text(confirmLabel) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 

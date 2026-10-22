@@ -294,6 +294,9 @@ class SplitwiseViewModel(
 
     suspend fun inviteToGroup(groupId: String, email: String): Result<Invitation> = ledgerRepository.inviteToGroup(groupId, email)
 
+    /** Owner only: a friend or co-member joins the group directly. */
+    suspend fun addToGroup(groupId: String, memberId: String): Result<Unit> = ledgerRepository.addToGroup(groupId, memberId)
+
     suspend fun removeFromGroup(groupId: String, memberOrGuestId: String): Result<Unit> =
         ledgerRepository.removeFromGroup(groupId, memberOrGuestId)
 

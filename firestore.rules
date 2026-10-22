@@ -286,7 +286,7 @@ service cloud.firestore {
       return hasRequiredFields(data, ['type', 'actorId', 'actorName', 'details', 'createdAt', 'schemaVersion']) &&
         hasOnlyAllowedFields(data, ['type', 'actorId', 'actorName', 'subjectId', 'subjectName', 'details', 'createdAt', 'schemaVersion']) &&
         data.type is string &&
-        data.type in ['GROUP_CREATED', 'MEMBER_JOINED', 'MEMBER_LEFT', 'MEMBER_REMOVED', 'GUEST_ADDED', 'GROUP_UPDATED'] &&
+        data.type in ['GROUP_CREATED', 'MEMBER_JOINED', 'MEMBER_LEFT', 'MEMBER_REMOVED', 'GUEST_ADDED', 'GROUP_UPDATED', 'MEMBER_ADDED'] &&
         data.actorId == request.auth.uid &&
         isShortText(data.actorName) &&
         (!('subjectId' in data) || isId(data.subjectId)) &&
@@ -314,6 +314,7 @@ service cloud.firestore {
     //   MEMBER_REMOVED: the owner removed the subject: a member, or the guest {subjectId, subjectName}.
     //   GUEST_ADDED:    a member added the guest {subjectId, subjectName}.
     //   GROUP_UPDATED:  a member changed the name and/or category; newName/newCategory are the new values.
+    //   MEMBER_ADDED:   the owner added the subject, who wasn't a member and is now.
     function isGroupEventInBatch(groupId, eventId, data) {
       let uid = request.auth.uid;
       let after = getAfter(groupPath(groupId)).data;
@@ -328,7 +329,11 @@ service cloud.firestore {
         (data.type == 'GUEST_ADDED' && uid in after.memberIds &&
           eventGuest(data) in after.get('guests', []) &&
           !(eventGuest(data) in get(groupPath(groupId)).data.get('guests', []))) ||
-        (data.type == 'GROUP_UPDATED' && uid in after.memberIds && isDetailsChangeInBatch(groupId, data.details, after));
+        (data.type == 'GROUP_UPDATED' && uid in after.memberIds && isDetailsChangeInBatch(groupId, data.details, after)) ||
+        (data.type == 'MEMBER_ADDED' &&
+          get(groupPath(groupId)).data.get('createdBy', null) == uid &&
+          !(data.get('subjectId', '') in get(groupPath(groupId)).data.memberIds) &&
+          data.get('subjectId', '') in after.memberIds);
     }
 
     function isRemovedInBatch(groupId, data, after) {

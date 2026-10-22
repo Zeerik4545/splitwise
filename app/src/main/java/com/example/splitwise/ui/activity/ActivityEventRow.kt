@@ -91,6 +91,7 @@ private fun groupSentence(e: GroupEvent, info: EventInfo, currentUserId: String)
         }
         GroupEventType.MEMBER_LEFT -> stringResource(R.string.group_activity_left, actor, group)
         GroupEventType.MEMBER_REMOVED -> stringResource(R.string.group_activity_removed, actor, subject)
+        GroupEventType.MEMBER_ADDED -> stringResource(R.string.group_activity_member_added, actor, subject)
         GroupEventType.GUEST_ADDED -> stringResource(R.string.group_activity_guest_added, actor, subject)
         GroupEventType.GROUP_UPDATED -> {
             val oldName = e.details[GroupEvent.OLD_NAME] ?: group
@@ -108,7 +109,7 @@ private fun groupSentence(e: GroupEvent, info: EventInfo, currentUserId: String)
 
 private fun groupEventIcon(type: GroupEventType): ImageVector = when (type) {
     GroupEventType.GROUP_CREATED -> Icons.Outlined.GroupAdd
-    GroupEventType.MEMBER_JOINED -> Icons.Outlined.PersonAdd
+    GroupEventType.MEMBER_JOINED, GroupEventType.MEMBER_ADDED -> Icons.Outlined.PersonAdd
     GroupEventType.MEMBER_LEFT -> Icons.AutoMirrored.Outlined.Logout
     GroupEventType.MEMBER_REMOVED -> Icons.Outlined.PersonRemove
     GroupEventType.GUEST_ADDED -> Icons.Outlined.PersonAddAlt

@@ -2,13 +2,13 @@ package com.example.splitwise.data.model
 
 import com.example.splitwise.data.newId
 
-enum class GroupEventType { GROUP_CREATED, MEMBER_JOINED, MEMBER_LEFT, MEMBER_REMOVED, GUEST_ADDED, GROUP_UPDATED }
+enum class GroupEventType { GROUP_CREATED, MEMBER_JOINED, MEMBER_LEFT, MEMBER_REMOVED, GUEST_ADDED, GROUP_UPDATED, MEMBER_ADDED }
 
 /**
  * One entry of a group's activity log (`groups/{groupId}/activity/{id}`, docs/FIRESTORE_SCHEMA.md
  * "Group activity"), written in the same batch as the change it records; never edited.
- * [actorName] / [subjectName] are snapshots from that moment. [subjectId] is the person joined or
- * removed, or the guest added. [details]: [OLD_NAME] / [NEW_NAME], [OLD_CATEGORY] / [NEW_CATEGORY]
+ * [actorName] / [subjectName] are snapshots from that moment. [subjectId] is the person joined, added
+ * (by the owner) or removed, or the guest added. [details]: [OLD_NAME] / [NEW_NAME], [OLD_CATEGORY] / [NEW_CATEGORY]
  * (only what changed), [VIA] ([VIA_LINK] / [VIA_INVITE]). [createdAt] is the server time.
  */
 data class GroupEvent(

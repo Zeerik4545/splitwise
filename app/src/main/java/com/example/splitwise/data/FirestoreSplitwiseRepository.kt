@@ -241,6 +241,9 @@ class FirestoreSplitwiseRepository(
     override suspend fun addGuest(groupId: String, name: String): Result<Guest> =
         online(OnlineOnly.GROUP) { groupsSource.addGuest(groupId, name, currentUserId(), myName()) }
 
+    override suspend fun addToGroup(groupId: String, memberId: String): Result<Unit> =
+        online(OnlineOnly.GROUP) { groupsSource.addMember(groupId, memberId, getMember(memberId)?.name, currentUserId(), myName()) }
+
     override suspend fun inviteToGroup(groupId: String, email: String): Result<Invitation> = runCatching {
         val userId = currentUserId() ?: throw IllegalStateException("No user logged in")
         val group = groupsSource.find(groupId)

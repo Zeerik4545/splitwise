@@ -20,21 +20,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Flight
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.InputChip
-import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -76,18 +72,14 @@ import com.example.splitwise.domain.email.checkEmail
 import com.example.splitwise.domain.money.Currencies
 import com.example.splitwise.domain.money.CurrencyCode
 import com.example.splitwise.ui.components.CurrencyPicker
-import com.example.splitwise.ui.contacts.ContactPickerDialog
-import com.example.splitwise.ui.components.EmailWarning
-import com.example.splitwise.ui.components.PickerOption
-import com.example.splitwise.ui.components.SearchablePickerDialog
 import com.example.splitwise.ui.components.emailIssueText
 import com.example.splitwise.ui.components.iconForCustomCategory
-import com.example.splitwise.ui.components.rememberEmailIssue
 import kotlinx.coroutines.launch
 
 /**
  * Everything the composer collects before Create. Nothing is written until then, so Cancel leaves
  * nothing behind. [groupId] is generated once per composer and doubles as the idempotency key.
+ * [guestPhones]: guest id to phone, for guests picked from contacts without an email ("Let them know" after Create).
  */
 data class GroupDraft(
     val groupId: String = newId(),
@@ -97,6 +89,7 @@ data class GroupDraft(
     val memberIds: List<String> = emptyList(),
     val guests: List<Guest> = emptyList(),
     val inviteEmails: List<String> = emptyList(),
+    val guestPhones: Map<String, String> = emptyMap(),
 ) {
     val hasOtherParticipants: Boolean get() = memberIds.isNotEmpty() || guests.isNotEmpty() || inviteEmails.isNotEmpty()
 
@@ -116,20 +109,22 @@ data class GroupDraft(
                 listOf(
                     it.groupId, it.name, it.currency.code, it.category.value,
                     ArrayList(it.memberIds), ArrayList(it.guests.map(Guest::id)), ArrayList(it.guests.map(Guest::name)),
-                    ArrayList(it.inviteEmails),
+                    ArrayList(it.inviteEmails), ArrayList(it.guests.map { guest -> it.guestPhones[guest.id].orEmpty() }),
                 )
             },
             restore = {
                 @Suppress("UNCHECKED_CAST")
                 fun strings(i: Int) = it[i] as List<String>
+                val guests = strings(5).zip(strings(6)) { id, name -> Guest(id, name) }
                 GroupDraft(
                     groupId = it[0] as String,
                     name = it[1] as String,
                     currency = CurrencyCode(it[2] as String),
                     category = GroupCategory.of(it[3] as String) ?: GroupCategory.TRIP,
                     memberIds = strings(4),
-                    guests = strings(5).zip(strings(6)) { id, name -> Guest(id, name) },
+                    guests = guests,
                     inviteEmails = strings(7),
+                    guestPhones = guests.zip(strings(8)).filter { (_, phone) -> phone.isNotEmpty() }.associate { (guest, phone) -> guest.id to phone },
                 )
             },
         )
@@ -151,8 +146,8 @@ fun validateInviteEmail(raw: String, myEmail: String, alreadyAdded: List<String>
 
 /**
  * Full-screen group composer (route `NewGroup`). [people] are the user's friends and co-members.
- * On success [onCreated] gets the new group's id, after "Let them know" when there were email invites ([joinLink]
- * makes the link it sends); on failure the draft stays and the error shows.
+ * On success [onCreated] gets the new group's id, after "Let them know" when there were email invites or guests with
+ * a phone ([joinLink] makes the link it sends); on failure the draft stays and the error shows.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -168,37 +163,18 @@ fun GroupComposerScreen(
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     var draft by rememberSaveable(stateSaver = GroupDraft.Saver) { mutableStateOf(GroupDraft(currency = currentUser.preferredCurrency)) }
-    var guestInput by rememberSaveable { mutableStateOf("") }
-    var emailInput by rememberSaveable { mutableStateOf("") }
-    var emailError by rememberSaveable { mutableStateOf<InviteEmailError?>(null) }
     var nameError by rememberSaveable { mutableStateOf(false) }
     var formError by rememberSaveable { mutableStateOf<String?>(null) }
-    var showPeoplePicker by rememberSaveable { mutableStateOf(false) }
-    var showContacts by rememberSaveable { mutableStateOf(false) }
+    var showAddPeople by rememberSaveable { mutableStateOf(false) }
     var isSubmitting by rememberSaveable { mutableStateOf(false) }
     var created by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) } // id, name; while "Let them know" shows
 
     val candidates = people.filter { it.id != currentUser.id && !it.isGuest }
     val peopleById = candidates.associateBy { it.id }
+    val phoneGuests = draft.guests.filter { it.id in draft.guestPhones }
     fun update(change: GroupDraft.() -> GroupDraft) {
         draft = draft.change()
         formError = null
-    }
-
-    fun addGuest() {
-        val name = guestInput.trim()
-        if (name.isEmpty()) return
-        update { copy(guests = guests + Guest(Guest.ID_PREFIX + newId(), name.take(100))) }
-        guestInput = ""
-    }
-
-    fun addEmail() {
-        val error = validateInviteEmail(emailInput, currentUser.email, draft.inviteEmails)
-        emailError = error
-        if (error == null) {
-            update { copy(inviteEmails = inviteEmails + Invitation.normalize(emailInput)) }
-            emailInput = ""
-        }
     }
 
     fun create() {
@@ -213,14 +189,21 @@ fun GroupComposerScreen(
             val result = onCreate(draft.toGroup(), draft.inviteEmails)
             isSubmitting = false
             result.fold(
-                onSuccess = { if (draft.inviteEmails.isEmpty()) onCreated(it.id) else created = it.id to it.name },
+                onSuccess = { if (draft.inviteEmails.isEmpty() && phoneGuests.isEmpty()) onCreated(it.id) else created = it.id to it.name },
                 onFailure = { formError = it.message ?: resources.getString(R.string.composer_error_generic) },
             )
         }
     }
 
     created?.let { (id, name) ->
-        SendGroupLinkDialog(groupName = name, to = draft.inviteEmails, emails = draft.inviteEmails, joinLink = { joinLink(id) }, onDismiss = { onCreated(id) })
+        SendGroupLinkDialog(
+            groupName = name,
+            to = draft.inviteEmails + phoneGuests.map { it.name },
+            emails = draft.inviteEmails,
+            phones = phoneGuests.map { draft.guestPhones.getValue(it.id) },
+            joinLink = { joinLink(id) },
+            onDismiss = { onCreated(id) },
+        )
     }
 
     val scroll = rememberScrollState()
@@ -274,89 +257,38 @@ fun GroupComposerScreen(
                 CategoryChips(selected = draft.category, onSelect = { update { copy(category = it) } })
             }
 
+            // Everyone added, however they join; Add people picks the way in.
             ComposerSection(stringResource(R.string.composer_people_title)) {
-                OutlinedButton(onClick = { showPeoplePicker = true }, enabled = candidates.isNotEmpty()) {
-                    Text(stringResource(R.string.composer_choose_people))
-                }
-                if (candidates.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.composer_no_people),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                RemovableChips(
-                    labels = draft.memberIds.map { peopleById[it]?.name ?: it },
-                    onRemove = { index -> update { copy(memberIds = memberIds - memberIds[index]) } },
-                )
-            }
-
-            ComposerSection(stringResource(R.string.composer_guests_title)) {
                 Text(
-                    text = stringResource(R.string.composer_guests_hint),
+                    text = stringResource(R.string.composer_people_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                InputWithAdd(
-                    value = guestInput,
-                    onValueChange = { guestInput = it },
-                    label = stringResource(R.string.composer_guest_name_label),
-                    addLabel = stringResource(R.string.composer_add_guest),
-                    keyboardType = KeyboardType.Text,
-                    onAdd = ::addGuest,
-                )
-                RemovableChips(
-                    labels = draft.guests.map { it.name },
-                    onRemove = { index -> update { copy(guests = guests - guests[index]) } },
-                )
-            }
-
-            ComposerSection(stringResource(R.string.composer_invites_title)) {
-                val emailIssue = rememberEmailIssue(emailInput)
-                InputWithAdd(
-                    value = emailInput,
-                    onValueChange = {
-                        emailInput = it
-                        emailError = null
-                    },
-                    label = stringResource(R.string.composer_invite_email_label),
-                    addLabel = stringResource(R.string.composer_add_invite),
-                    keyboardType = KeyboardType.Email,
-                    error = emailError?.let {
-                        stringResource(
-                            when (it) {
-                                InviteEmailError.INVALID -> R.string.invite_error_invalid
-                                InviteEmailError.SELF -> R.string.invite_error_self
-                                InviteEmailError.DUPLICATE -> R.string.invite_error_duplicate
-                            },
-                        )
-                    },
-                    onAdd = ::addEmail,
-                    warning = { EmailWarning(emailIssue, onUseSuggestion = { emailInput = it }) },
-                )
-                RemovableChips(
-                    labels = draft.inviteEmails,
-                    onRemove = { index -> update { copy(inviteEmails = inviteEmails - inviteEmails[index]) } },
-                    warnings = draft.inviteEmails.map { email -> checkEmail(email)?.let { emailIssueText(it) } },
-                )
-                OutlinedButton(onClick = { showContacts = true }, shape = MaterialTheme.shapes.small) {
-                    Icon(Icons.Outlined.Contacts, contentDescription = null, modifier = Modifier.padding(end = 8.dp).size(18.dp))
-                    Text(stringResource(R.string.contacts_from_contacts))
+                if (draft.hasOtherParticipants) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        draft.memberIds.forEach { id ->
+                            PersonChip(peopleById[id]?.name ?: id, onRemove = { update { copy(memberIds = memberIds - id) } })
+                        }
+                        draft.guests.forEach { guest ->
+                            PersonChip(
+                                guest.name,
+                                onRemove = { update { copy(guests = guests - guest, guestPhones = guestPhones - guest.id) } },
+                                badge = stringResource(R.string.badge_guest),
+                            )
+                        }
+                        draft.inviteEmails.forEach { email ->
+                            PersonChip(
+                                email,
+                                onRemove = { update { copy(inviteEmails = inviteEmails - email) } },
+                                badge = stringResource(R.string.badge_invited),
+                                warning = checkEmail(email)?.let { emailIssueText(it) },
+                            )
+                        }
+                    }
                 }
-                if (showContacts) {
-                    ContactPickerDialog(
-                        title = stringResource(R.string.contacts_title_invite),
-                        includePhoneOnly = false,
-                        onDismiss = { showContacts = false },
-                        onPicked = { picked ->
-                            // Same rules as a typed email; self and duplicates are skipped quietly.
-                            val added = picked.mapNotNull { it.email }.fold(draft.inviteEmails) { list, email ->
-                                if (validateInviteEmail(email, currentUser.email, list) == null) list + email else list
-                            }
-                            update { copy(inviteEmails = added) }
-                            showContacts = false
-                        },
-                    )
+                OutlinedButton(onClick = { showAddPeople = true }, shape = MaterialTheme.shapes.small) {
+                    Icon(Icons.Outlined.PersonAdd, contentDescription = null, modifier = Modifier.padding(end = 8.dp).size(18.dp))
+                    Text(stringResource(R.string.add_people))
                 }
             }
 
@@ -386,18 +318,27 @@ fun GroupComposerScreen(
         }
     }
 
-    if (showPeoplePicker) {
-        SearchablePickerDialog(
-            title = stringResource(R.string.composer_choose_people),
-            options = candidates.map { PickerOption(it.id, it.name, it.email) },
-            selectedIds = draft.memberIds.toSet(),
-            multiSelect = true,
-            onDismiss = { showPeoplePicker = false },
-            onConfirm = { ids ->
-                // Keep the order people were picked in; new picks go to the end.
-                update { copy(memberIds = memberIds.filter { it in ids } + candidates.map { it.id }.filter { it in ids && it !in memberIds }) }
-                showPeoplePicker = false
+    if (showAddPeople) {
+        AddPeopleScreen(
+            people = candidates.filter { it.id !in draft.memberIds },
+            myEmail = currentUser.email,
+            takenEmails = (draft.inviteEmails + draft.memberIds.mapNotNull { peopleById[it]?.email?.let(Invitation::normalize) }).toSet(),
+            takenGuestNames = draft.guests.mapTo(HashSet()) { it.name.lowercase() },
+            onAdd = { picks ->
+                // The creator owns the group, so friends join directly.
+                val plan = planAddPeople(picks, isOwner = true)
+                val added = plan.guests.map { (name, phone) -> Guest(Guest.ID_PREFIX + newId(), name) to phone }
+                update {
+                    copy(
+                        memberIds = (memberIds + plan.memberIds).distinct(),
+                        inviteEmails = (inviteEmails + plan.inviteEmails).distinct(),
+                        guests = guests + added.map { it.first },
+                        guestPhones = guestPhones + added.mapNotNull { (guest, phone) -> phone?.let { guest.id to it } },
+                    )
+                }
+                showAddPeople = false
             },
+            onDismiss = { showAddPeople = false },
         )
     }
 }
@@ -481,24 +422,17 @@ private fun InputWithAdd(
     addLabel: String,
     keyboardType: KeyboardType,
     onAdd: () -> Unit,
-    error: String? = null,
-    warning: @Composable () -> Unit = {},
 ) {
     val field = @Composable { fieldModifier: Modifier ->
-        Column(fieldModifier) {
-            OutlinedTextField(
-                value = value,
-                onValueChange = onValueChange,
-                label = { Text(label) },
-                isError = error != null,
-                supportingText = error?.let { { Text(it) } },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { onAdd() }),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            if (error == null) warning() // one message under the field at a time; the error wins
-        }
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            label = { Text(label) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { onAdd() }),
+            modifier = fieldModifier,
+        )
     }
     val add = @Composable { buttonModifier: Modifier ->
         OutlinedButton(onClick = onAdd, enabled = value.isNotBlank(), shape = MaterialTheme.shapes.small, modifier = buttonModifier) { Text(addLabel) }
@@ -509,31 +443,10 @@ private fun InputWithAdd(
             add(Modifier)
         }
     } else {
-        // Side by side; top-aligned so an error line under the field doesn't move the button.
+        // Side by side; top-aligned with the field's box.
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             field(Modifier.weight(1f))
             add(Modifier.padding(top = 12.dp)) // centres the 48dp button on the 56dp box under the 8dp label inset
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun RemovableChips(labels: List<String>, onRemove: (index: Int) -> Unit, warnings: List<String?> = emptyList()) {
-    if (labels.isEmpty()) return
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        labels.forEachIndexed { index, label ->
-            InputChip(
-                selected = false,
-                onClick = { onRemove(index) },
-                label = { Text(label) },
-                leadingIcon = warnings.getOrNull(index)?.let { warning ->
-                    { Icon(Icons.Outlined.WarningAmber, contentDescription = warning, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(InputChipDefaults.IconSize)) }
-                },
-                trailingIcon = {
-                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.composer_remove_item, label), modifier = Modifier.size(18.dp))
-                },
-            )
         }
     }
 }

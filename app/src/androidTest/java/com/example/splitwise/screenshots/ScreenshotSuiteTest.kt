@@ -180,8 +180,10 @@ class ScreenshotSuiteTest {
             field("Group name").performTextInput("Beach Trip")
             shot("group_composer")
             step("group_composer_filled") {
-                field("Guest name").performTextInput("Sam"); click("Add guest")
-                field("Email address").performTextInput("zoe@example.com"); click("Add invite")
+                click("Add people")
+                type("Name, email or phone", "Sam"); click("Add “Sam” as a guest")
+                type("Name, email or phone", "zoe@example.com"); click("Invite “zoe@example.com”")
+                click("Add (2)")
                 shot("group_composer_guest_invite")
             }
             back()

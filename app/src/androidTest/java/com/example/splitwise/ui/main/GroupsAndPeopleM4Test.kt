@@ -31,6 +31,7 @@ import org.junit.Rule
 import kotlinx.coroutines.runBlocking
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performSemanticsAction
 import org.junit.Test
@@ -68,6 +69,13 @@ class GroupsAndPeopleM4Test {
 
   private fun group(id: String) = repository.groups.value.first { it.id == id }
 
+  /** On the Add people screen: types [query] in its search and taps the row it offers ([offer]). */
+  private fun addTyped(query: String, offer: String) {
+    field("Name, email or phone").performTextInput(query)
+    composeTestRule.waitForIdle()
+    click(offer)
+  }
+
   @Test
   fun composer_createWithPersonGuestAndInvite_opensGroupDetail() {
     setShell()
@@ -75,13 +83,13 @@ class GroupsAndPeopleM4Test {
     click("New group")
 
     field("Group name").performTextInput("Beach Trip")
-    click("Choose people")
+    composeTestRule.onNodeWithText("Add people").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+    // One screen: a friend, a typed name (a guest) and a typed address (an invitation).
     click("Sarah Chen")
-    click("Done")
-    field("Guest name").performTextInput("Sam")
-    click("Add guest")
-    field("Email address").performScrollTo().performTextInput("zoe@example.com")
-    click("Add invite")
+    addTyped("Sam", "Add “Sam” as a guest")
+    addTyped("zoe@example.com", "Invite “zoe@example.com”")
+    click("Add (3)")
 
     composeTestRule.onNodeWithText("Members (2): You, Sarah Chen").performScrollTo().assertExists()
     composeTestRule.onNodeWithText("Guests (1): Sam").assertExists()
@@ -120,9 +128,12 @@ class GroupsAndPeopleM4Test {
     openGroupsAndPeople()
     click("New group")
 
-    field("Email address").performScrollTo().performTextInput("alex@example.com")
-    click("Add invite")
+    composeTestRule.onNodeWithText("Add people").performScrollTo().performClick()
+    field("Name, email or phone").performTextInput("alex@example.com")
     composeTestRule.onNodeWithText("You can't invite yourself").assertExists()
+    composeTestRule.onNodeWithText("Invite “alex@example.com”").assertDoesNotExist()
+    composeTestRule.onNodeWithContentDescription("Close").performClick()
+    composeTestRule.waitForIdle()
 
     composeTestRule.onNodeWithText("Create group").performScrollTo().performClick()
     composeTestRule.waitForIdle()
@@ -151,10 +162,11 @@ class GroupsAndPeopleM4Test {
       )
     }
     field("Group name").performTextInput("Road Trip")
-    field("Guest name").performTextInput("Sam")
-    click("Add guest")
-    field("Email address").performScrollTo().performTextInput("zoe@example.com")
-    click("Add invite")
+    composeTestRule.onNodeWithText("Add people").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+    addTyped("Sam", "Add “Sam” as a guest")
+    addTyped("zoe@example.com", "Invite “zoe@example.com”")
+    click("Add (2)")
 
     tester.emulateSavedInstanceStateRestore()
     composeTestRule.waitForIdle()
@@ -307,21 +319,55 @@ class GroupsAndPeopleM4Test {
   }
 
   @Test
-  fun groupDetail_addGuest_showsGuestBadge() {
+  fun groupDetail_addPeople_nonOwnerInvitesFriendAndAddsGuest() {
     setShell()
     openGroupsAndPeople()
-    click("Lahore Visit 🇵🇰")
+    click("Lahore Visit 🇵🇰") // David's group: Alex can't add members, only invite them
     composeTestRule.onNodeWithContentDescription("More options for Lahore Visit 🇵🇰").performClick()
-    click("Add guest")
+    composeTestRule.onNode(hasText("Add people") and hasAnyAncestor(isPopup())).performClick()
+    composeTestRule.waitForIdle()
 
-    composeTestRule.onNodeWithText("Add a guest to Lahore Visit 🇵🇰").assertExists()
-    field("Guest name").performTextInput("Bilal")
-    click("Add guest") // the dialog's confirm button; the menu has closed
+    composeTestRule.onNodeWithText("Share invite link").assertExists()
+    composeTestRule.onNode(hasText("David Kim") and hasAnyAncestor(isDialog())).assertDoesNotExist() // already in
+    click("Sarah Chen")
+    addTyped("Bilal", "Add “Bilal” as a guest")
+    click("Add (2)")
 
     composeTestRule.waitUntil(5_000) { group("group_lahore").guests.any { it.name == "Bilal" } }
-    composeTestRule.waitForIdle()
+    assertEquals(listOf("user_me", "user_david"), group("group_lahore").memberIds)
+    val invite = repository.invitations.value.single { it.groupId == "group_lahore" }
+    assertEquals(Invitation.groupInviteId("group_lahore", "sarah.chen@example.com"), invite.id)
+
+    // The invitee gets "Let them know"; the guest had no phone.
+    composeTestRule.onNodeWithText("Send sarah.chen@example.com the link to join Lahore Visit 🇵🇰 from your email, WhatsApp or texts.").assertExists()
+    click("Not now")
     scrollTo(hasText("Bilal"))
     composeTestRule.onNodeWithText("Guest").assertExists()
+  }
+
+  @Test
+  fun groupDetail_addPeople_ownerAddsFriendDirectly() {
+    setShell()
+    openGroupsAndPeople()
+    click("Trip to Tokyo 🇯🇵") // Alex's group
+    scrollTo(hasText("Add people"))
+    // Semantic click: the scrolled-to header can sit under the floating glass tab bar.
+    composeTestRule.onNodeWithText("Add people").performSemanticsAction(SemanticsActions.OnClick)
+    composeTestRule.waitForIdle()
+
+    // Test installs grant READ_CONTACTS, so the phone's contacts are listed (with or without email).
+    composeTestRule.onNode(hasText("Contacts") and hasAnyAncestor(isDialog())).assertExists()
+    // Kenji is already a guest here: not offered again.
+    field("Name, email or phone").performTextInput("Kenji")
+    composeTestRule.onNodeWithText("“Kenji” is already on the list").assertExists()
+    composeTestRule.onNodeWithContentDescription("Clear search").performClick()
+    click("Emma Watson")
+    click("Add (1)")
+
+    composeTestRule.waitUntil(5_000) { "user_emma" in group("group_tokyo").memberIds }
+    assertTrue(repository.invitations.value.none { it.groupId == "group_tokyo" && it.email == "emma.w@example.com" })
+    composeTestRule.waitUntil(5_000) { composeTestRule.onAllNodes(hasText("Added 1 person")).fetchSemanticsNodes().isNotEmpty() }
+    composeTestRule.onNodeWithText("Let them know").assertDoesNotExist()
   }
 
 }
