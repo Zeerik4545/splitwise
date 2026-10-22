@@ -146,7 +146,7 @@ class ScreenshotSuiteTest {
             Mode.EMPTY_OVERVIEW -> OverviewScreen(empty, me.id, synced, {}, {}, {}, {}, {})
             Mode.EMPTY_GROUPS -> GroupsAndPeopleScreen(
                 empty, synced, {}, {}, {}, {}, {},
-                InvitationActions({ Result.success(Unit) }, { Result.success(Unit) }, { Result.success(Unit) }, { Result.success("") }, {}),
+                InvitationActions({ Result.success(Unit) }, { Result.success(Unit) }, { Result.success("") }, {}, { Result.success(Unit) }),
             )
             Mode.EMPTY_ACTIVITY -> ActivityScreen(empty, synced, {}, {}, {})
             Mode.SHELL -> AppShell(viewModel = viewModel)

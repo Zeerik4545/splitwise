@@ -71,9 +71,8 @@ class GroupMemberActions(
     val update: suspend (name: String, category: GroupCategory) -> Result<*>,
     val remove: suspend (memberOrGuestId: String) -> Result<*>,
     val leave: suspend () -> Result<*>,
-    val cancelInvite: suspend (invitationId: String) -> Result<*>,
-    /** Swipe an invite the user sent away. Null (not wired by the shell): no swipe. */
-    val deleteInvite: (suspend (invitationId: String) -> Result<*>)? = null,
+    /** Swipe an invite the user sent away (a pending one is gone for the invitee too). */
+    val deleteInvite: suspend (invitationId: String) -> Result<*>,
     /** The group's join URL (created on first use). */
     val joinLink: suspend () -> Result<String>,
     /** Owner only: a new join URL; old links stop working. */
@@ -91,11 +90,10 @@ sealed interface MemberDialog {
     data class Remove(val member: Member) : MemberDialog
     data object Leave : MemberDialog
     data class LeaveBlocked(val reason: String) : MemberDialog
-    data class CancelInvite(val invitation: Invitation) : MemberDialog
     data object ResetLink : MemberDialog
 }
 
-/** Members (owner badge, "You"), guests (guest badge) and pending invites: Add people in the header, remove / cancel on the rows. */
+/** Members (owner badge, "You"), guests (guest badge) and pending invites: Add people in the header, remove / swipe-delete on the rows. */
 @OptIn(ExperimentalLayoutApi::class)
 fun LazyListScope.groupMemberItems(
     group: Group,
@@ -106,7 +104,7 @@ fun LazyListScope.groupMemberItems(
     actions: GroupMemberActions,
     openDialog: (MemberDialog) -> Unit,
     swipe: SwipeActionsState,
-    deleteInvite: ((Invitation) -> Unit)?,
+    deleteInvite: (Invitation) -> Unit,
 ) {
     val isOwner = group.createdBy == currentUserId
     item(key = "members_header") {
@@ -135,14 +133,10 @@ fun LazyListScope.groupMemberItems(
         item(key = "invites_header") { SectionHeader(stringResource(R.string.group_pending_invites)) }
         itemsIndexed(pendingInvites, key = { _, it -> "invite_" + it.id }) { index, invitation ->
             if (index > 0) RowDivider()
-            val mine = invitation.invitedBy == currentUserId
-            val delete = deleteInvite?.takeIf { mine }?.let { delete -> deleteInviteAction(invitation) { delete(invitation) } }
+            // Only the inviter can delete it; the rules agree.
+            val delete = if (invitation.invitedBy == currentUserId) deleteInviteAction(invitation) { deleteInvite(invitation) } else null
             SwipeActionsRow(key = invitation.id, state = swipe, actions = listOfNotNull(delete)) {
-                PendingInviteRow(
-                    invitation = invitation,
-                    canCancel = mine,
-                    onCancel = { openDialog(MemberDialog.CancelInvite(invitation)) },
-                )
+                PendingInviteRow(invitation)
             }
         }
     }
@@ -174,15 +168,14 @@ internal fun rememberShareJoinLink(groupName: String, actions: GroupMemberAction
     }
 }
 
-/** Deletes an invite the user sent (null until the shell wires [GroupMemberActions.deleteInvite]); the outcome goes to the snackbar. */
+/** Deletes an invite the user sent; the outcome goes to the snackbar. */
 @Composable
-internal fun rememberDeleteInvite(actions: GroupMemberActions): ((Invitation) -> Unit)? {
+internal fun rememberDeleteInvite(actions: GroupMemberActions): (Invitation) -> Unit {
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
-    val delete = actions.deleteInvite ?: return null
     return { invitation ->
         scope.launch {
-            delete(invitation.id).fold(
+            actions.deleteInvite(invitation.id).fold(
                 onSuccess = { actions.showMessage(resources.getString(R.string.invite_deleted)) },
                 onFailure = { actions.showMessage(it.message ?: resources.getString(R.string.error_unknown)) },
             )
@@ -244,37 +237,22 @@ private fun MemberRow(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PendingInviteRow(invitation: Invitation, canCancel: Boolean, onCancel: () -> Unit) {
-        FlowRow(
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // Same 40dp slot as the member avatars, so names line up.
-                Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.Email, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Column(Modifier.padding(start = 14.dp)) {
-                    Text(invitation.email, style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        stringResource(R.string.invite_pending_by, invitation.inviterName),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            if (canCancel) {
-                val description = stringResource(R.string.invite_cancel_action, invitation.email)
-                TextButton(onClick = onCancel, modifier = Modifier.semantics { contentDescription = description }) {
-                    Text(stringResource(R.string.invite_cancel))
-                }
-            }
+private fun PendingInviteRow(invitation: Invitation) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Same 40dp slot as the member avatars, so names line up.
+        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+            Icon(Icons.Outlined.Email, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        Column(Modifier.padding(start = 14.dp)) {
+            Text(invitation.email, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                stringResource(R.string.invite_pending_by, invitation.inviterName),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 /** Who to send the join link after Add people: everyone invited by email, and phone-only guests. */
@@ -366,13 +344,6 @@ fun GroupMemberDialogs(
             title = { Text(stringResource(R.string.group_leave_blocked_title)) },
             text = { Text(dialog.reason) },
             confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_ok)) } },
-        )
-        is MemberDialog.CancelInvite -> ConfirmDialog(
-            title = stringResource(R.string.invite_cancel_title),
-            body = stringResource(R.string.invite_cancel_body, dialog.invitation.email, group.name),
-            confirmLabel = stringResource(R.string.invite_cancel),
-            onDismiss = onDismiss,
-            onConfirm = { runAndReport({ actions.cancelInvite(dialog.invitation.id) }, resources.getString(R.string.invite_cancelled)) },
         )
         MemberDialog.ResetLink -> ConfirmDialog(
             title = stringResource(R.string.join_reset_title),

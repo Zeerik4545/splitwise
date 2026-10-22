@@ -540,7 +540,7 @@ class SplitwiseRepositoryTest {
     }
 
     @Test
-    fun m4_invitationTransitions_acceptDeclineCancel() = runTest {
+    fun m4_invitationTransitions_acceptDecline() = runTest {
         val repo = DefaultSplitwiseRepository()
 
         repo.acceptInvitation(skiInvite).getOrThrow()
@@ -548,19 +548,11 @@ class SplitwiseRepositoryTest {
         assertTrue("Accepted invitations drop out of the invitee's list", repo.invitations.value.none { it.id == skiInvite })
         assertTrue(repo.declineInvitation(skiInvite).isFailure)
 
-        // Outgoing: only the inviter may cancel, and only while pending.
+        // Only the invitee answers; inviting again while pending reuses the same document.
         val miaInvite = Invitation.groupInviteId("group_tokyo", "mia@example.com")
         assertTrue(repo.acceptInvitation(miaInvite).message().contains("isn't addressed to you"))
-        repo.signIn("david.kim@example.com", "password123")
-        assertTrue(repo.cancelInvitation(miaInvite).message().contains("Only the person"))
-        repo.signIn("alex@example.com", "password123")
-        repo.cancelInvitation(miaInvite).getOrThrow()
-        assertEquals(InvitationStatus.CANCELLED, repo.invitation(miaInvite).status)
-        assertTrue(repo.cancelInvitation(miaInvite).isFailure)
-
-        // Re-inviting reuses the same document and makes it pending again.
         assertEquals(miaInvite, repo.inviteToGroup("group_tokyo", "MIA@example.com").getOrThrow().id)
-        assertEquals(InvitationStatus.PENDING, repo.invitation(miaInvite).status)
+        assertEquals(1, repo.invitations.value.count { it.id == miaInvite })
     }
 
     @Test
@@ -578,8 +570,7 @@ class SplitwiseRepositoryTest {
         assertTrue(repo.invitations.value.none { it.id == miaInvite })
         repo.deleteInvitation(miaInvite).getOrThrow() // already gone
 
-        // Cancelled first, then deleted.
-        repo.cancelInvitation(priyaInvite).getOrThrow()
+        // A friend invite too.
         repo.deleteInvitation(priyaInvite).getOrThrow()
         assertTrue(repo.invitations.value.none { it.id == priyaInvite })
 

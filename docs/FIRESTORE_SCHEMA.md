@@ -139,7 +139,7 @@ Access:
 - **Read (list by `invitedBy == uid`):** the inviter.
 - **Status transitions:**
   - The invitee may set `PENDING → ACCEPTED | DECLINED`.
-  - The inviter may set `PENDING → CANCELLED`.
+  - The inviter may set `PENDING → CANCELLED`. (The app no longer cancels; it deletes. Older `CANCELLED` docs still show their status and can be deleted.)
   - No other field may change.
 - **Re-inviting after DECLINED/CANCELLED:** the inviter may update the same doc back to `PENDING`, keeping immutables.
 - **Delete:** the inviter only (`invitedBy == auth.uid`), in any status. A deleted `PENDING` invitation is gone for the invitee too, and can no longer be used to join (the invitee join `get`s it). Nothing reads an `ACCEPTED`, `DECLINED` or `CANCELLED` one, so deleting it only removes history; inviting the same email again creates a fresh doc. The invitee can't delete (an answered invitation already leaves their list). Deleting a missing doc is denied.

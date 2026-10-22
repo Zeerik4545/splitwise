@@ -187,11 +187,6 @@
 
     <!-- Invitations -->
     <string name="invite_pending_by">Invited by %1$s · Pending</string>
-    <string name="invite_cancel">Cancel invite</string>
-    <string name="invite_cancel_action">Cancel invite for %1$s</string>
-    <string name="invite_cancel_title">Cancel invitation?</string>
-    <string name="invite_cancel_body">%1$s won\'t be able to join %2$s with this invitation.</string>
-    <string name="invite_cancelled">Invitation cancelled</string>
     <string name="invitations_title">Pending invitations</string>
     <string name="invitations_sent_title">Sent invitations</string>
     <string name="groups_list_title">Your groups</string>

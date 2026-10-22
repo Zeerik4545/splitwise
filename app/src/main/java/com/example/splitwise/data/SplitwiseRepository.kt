@@ -169,8 +169,6 @@ interface LedgerRepository {
     /** Group invite: joins the group. Friend invite: links both users as friends. */
     suspend fun acceptInvitation(invitationId: String): Result<Unit>
     suspend fun declineInvitation(invitationId: String): Result<Unit>
-    /** Inviter only. */
-    suspend fun cancelInvitation(invitationId: String): Result<Unit>
     /** Inviter only, any status: gone for good (a pending one for the invitee too). Works offline; already gone succeeds. */
     suspend fun deleteInvitation(invitationId: String): Result<Unit>
 

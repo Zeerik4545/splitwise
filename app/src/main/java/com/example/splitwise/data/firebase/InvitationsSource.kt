@@ -110,9 +110,12 @@ internal class InvitationsSource(
         }
     }
 
-    suspend fun decline(invitationId: String): Result<Unit> = setStatus(invitationId, InvitationStatus.DECLINED)
-
-    suspend fun cancel(invitationId: String): Result<Unit> = setStatus(invitationId, InvitationStatus.CANCELLED)
+    suspend fun decline(invitationId: String): Result<Unit> = runCatching {
+        val invitation = find(invitationId)
+        if (invitation.status == InvitationStatus.DECLINED) return@runCatching
+        require(invitation.status == InvitationStatus.PENDING) { "This invitation is no longer pending" }
+        ref(invitationId).update(InvitationDto.statusUpdate(InvitationStatus.DECLINED)).await()
+    }
 
     /**
      * Inviter only, any status: the invitation is gone for good (a pending one for the invitee too). Queued like the
@@ -130,16 +133,6 @@ internal class InvitationsSource(
                 if (e.code != FirebaseFirestoreException.Code.PERMISSION_DENIED || runCatching { ref.existsOnServer() }.getOrDefault(true)) throw e
             }
         }
-    }
-
-    private suspend fun setStatus(invitationId: String, status: InvitationStatus): Result<Unit> = runCatching {
-        val invitation = find(invitationId)
-        if (invitation.status == status) return@runCatching
-        require(invitation.status == InvitationStatus.PENDING) { "This invitation is no longer pending" }
-        if (status == InvitationStatus.CANCELLED) {
-            require(invitation.invitedBy == auth.currentUser?.uid) { "Only the person who sent this invitation can cancel it" }
-        }
-        ref(invitationId).update(InvitationDto.statusUpdate(status)).await()
     }
 
     /** The loaded invitation, else a server read (the "to me" list only keeps pending ones). */

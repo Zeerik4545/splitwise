@@ -72,15 +72,14 @@ import com.example.splitwise.ui.components.matchesQuery
 import com.example.splitwise.ui.format.Formatters
 import kotlinx.coroutines.launch
 
-/** Accept / decline (incoming), cancel, delete and send again (outgoing; [joinLink] for group invites) for the hub's invitations. */
+/** Accept / decline (incoming), send again and delete (outgoing; [joinLink] for group invites) for the hub's invitations. */
 class InvitationActions(
     val accept: suspend (Invitation) -> Result<*>,
     val decline: suspend (Invitation) -> Result<*>,
-    val cancel: suspend (Invitation) -> Result<*>,
     val joinLink: suspend (groupId: String) -> Result<String>,
     val showMessage: (String) -> Unit,
-    /** Swipe a sent invitation away, any status. Null (not wired by the shell): no swipe. */
-    val delete: (suspend (Invitation) -> Result<*>)? = null,
+    /** Swipe a sent invitation away, in any status (a pending one is gone for the invitee too). */
+    val delete: suspend (Invitation) -> Result<*>,
 )
 
 @Composable
@@ -222,15 +221,11 @@ fun GroupsAndPeopleScreen(
                     item(key = "sent_header") { SectionHeader(stringResource(R.string.invitations_sent_title)) }
                     itemsIndexed(outgoing, key = { _, it -> "out_" + it.id }) { index, invitation ->
                         if (index > 0) RowDivider()
-                        val delete = invitationActions.delete?.let { delete ->
-                            deleteInviteAction(invitation) { run(delete, invitation, resources.getString(R.string.invite_deleted)) }
+                        val delete = deleteInviteAction(invitation) {
+                            run(invitationActions.delete, invitation, resources.getString(R.string.invite_deleted))
                         }
-                        SwipeActionsRow(key = invitation.id, state = swipe, actions = listOfNotNull(delete)) {
-                            OutgoingInvitationRow(
-                                invitation = invitation,
-                                onSendAgain = { sendAgainId = invitation.id },
-                                onCancel = { run(invitationActions.cancel, invitation, resources.getString(R.string.invite_cancelled)) },
-                            )
+                        SwipeActionsRow(key = invitation.id, state = swipe, actions = listOf(delete)) {
+                            OutgoingInvitationRow(invitation = invitation, onSendAgain = { sendAgainId = invitation.id })
                         }
                     }
                 }
@@ -336,7 +331,7 @@ private fun IncomingInvitationRow(invitation: Invitation, onAccept: () -> Unit, 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun OutgoingInvitationRow(invitation: Invitation, onSendAgain: () -> Unit, onCancel: () -> Unit) {
+private fun OutgoingInvitationRow(invitation: Invitation, onSendAgain: () -> Unit) {
     val status = stringResource(
         when (invitation.status) {
             InvitationStatus.PENDING -> R.string.invitation_status_pending
@@ -365,15 +360,10 @@ private fun OutgoingInvitationRow(invitation: Invitation, onSendAgain: () -> Uni
                 )
             }
         }
+        // Removing it is the row's swipe (and its TalkBack action).
         if (invitation.status == InvitationStatus.PENDING) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onSendAgain) {
-                    Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = stringResource(R.string.invitation_send_again_action, invitation.email))
-                }
-                val description = stringResource(R.string.invite_cancel_action, invitation.email)
-                TextButton(onClick = onCancel, modifier = Modifier.semantics { contentDescription = description }) {
-                    Text(stringResource(R.string.invite_cancel))
-                }
+            IconButton(onClick = onSendAgain) {
+                Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = stringResource(R.string.invitation_send_again_action, invitation.email))
             }
         }
     }

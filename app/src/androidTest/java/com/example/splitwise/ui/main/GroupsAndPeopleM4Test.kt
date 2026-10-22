@@ -16,6 +16,10 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import com.example.splitwise.data.SyncState
+import com.example.splitwise.ui.SplitwiseUiState
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
@@ -142,7 +146,7 @@ class GroupsAndPeopleM4Test {
     scrollTo(hasText("Sam"))
     composeTestRule.onNodeWithText("Guest").assertExists()
     scrollTo(hasText("zoe@example.com"))
-    composeTestRule.onNodeWithContentDescription("Cancel invite for zoe@example.com").assertExists()
+    composeTestRule.onNodeWithText("zoe@example.com").assertExists()
 
     // Back to the group, then back skips the composer and returns to the hub.
     composeTestRule.onNodeWithContentDescription("Back").performClick()
@@ -288,40 +292,44 @@ class GroupsAndPeopleM4Test {
     assertTrue("user_me" !in group("group_ski").memberIds)
   }
 
-  @Test
-  fun hub_cancelSentInvitation() {
-    setShell()
-    openGroupsAndPeople()
-    val miaInvite = Invitation.groupInviteId("group_tokyo", "mia@example.com")
-    scrollTo(hasContentDescription("Cancel invite for mia@example.com"))
-
-    // Semantic click: after scrollTo the row can sit under the floating glass tab bar, which would take a touch.
-    composeTestRule.onNodeWithContentDescription("Cancel invite for mia@example.com").performSemanticsAction(SemanticsActions.OnClick)
-
-    composeTestRule.waitUntil(5_000) {
-      repository.invitations.value.first { it.id == miaInvite }.status == InvitationStatus.CANCELLED
-    }
-  }
-
-  // The swipe gesture itself is SwipeActionsRowTest's; here the rows are reached as TalkBack does (and a touch could
-  // land on the floating glass tab bar).
+  // In the shell the rows are reached as TalkBack does: after scrollTo a row can sit under the floating glass tab bar,
+  // which would take a touch. The swipe gesture is covered below and in SwipeActionsRowTest.
   @OptIn(ExperimentalTestApi::class)
   @Test
-  fun hub_deleteSentInvitations_pendingAndCancelled() {
+  fun hub_deleteSentInvitation() {
     setShell()
     openGroupsAndPeople()
     val miaInvite = Invitation.groupInviteId("group_tokyo", "mia@example.com")
     scrollTo(hasText("mia@example.com"))
+    // No Cancel any more: removing an invite is the row's swipe, or this action.
+    composeTestRule.onNodeWithText("Cancel invite").assertDoesNotExist()
     composeTestRule.onNodeWithText("mia@example.com").performCustomAccessibilityActionWithLabel("Delete invitation to mia@example.com")
     composeTestRule.waitUntil(5_000) { repository.invitations.value.none { it.id == miaInvite } }
     composeTestRule.onNodeWithText("mia@example.com").assertDoesNotExist()
+  }
 
-    // A cancelled invite stays listed with its status until it's swiped away.
-    val priya = repository.invitations.value.first { it.email == "priya@example.com" }
-    runBlocking { repository.cancelInvitation(priya.id).getOrThrow() }
-    scrollTo(hasText("Friend invitation · Cancelled"))
-    composeTestRule.onNodeWithText("priya@example.com").performCustomAccessibilityActionWithLabel("Delete invitation to priya@example.com")
-    composeTestRule.waitUntil(5_000) { repository.invitations.value.none { it.id == priya.id } }
+  /** An invite cancelled before Cancel was removed still shows its status, and swipes away like any other. */
+  @Test
+  fun hub_oldCancelledInvite_showsItsStatus_andSwipesAway() {
+    val cancelled = Invitation(
+      id = Invitation.friendInviteId("user_me", "old@example.com"), email = "old@example.com", groupId = null, groupName = "",
+      invitedBy = "user_me", inviterName = "Alex", status = InvitationStatus.CANCELLED,
+    )
+    val deleted = mutableListOf<Invitation>()
+    composeTestRule.setContent {
+      GroupsAndPeopleScreen(
+        uiState = SplitwiseUiState(currentUser = repository.currentUser.value, isLoaded = true, outgoingInvitations = listOf(cancelled)),
+        syncState = SyncState.Synced(fromCache = false, lastSyncedAt = null),
+        onRetry = {}, onGroupClick = {}, onPersonClick = {}, onNewGroup = {}, openDialog = {},
+        invitationActions = InvitationActions(
+          accept = { Result.success(Unit) }, decline = { Result.success(Unit) }, joinLink = { Result.success("") }, showMessage = {},
+          delete = { deleted += it; Result.success(Unit) },
+        ),
+      )
+    }
+    composeTestRule.onNodeWithText("Friend invitation · Cancelled").assertExists()
+    composeTestRule.onNodeWithText("old@example.com").performTouchInput { swipeLeft() } // a full swipe
+    composeTestRule.waitUntil(5_000) { deleted == listOf(cancelled) }
   }
 
   @OptIn(ExperimentalTestApi::class)

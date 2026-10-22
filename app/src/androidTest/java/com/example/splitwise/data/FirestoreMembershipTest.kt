@@ -245,7 +245,7 @@ class FirestoreMembershipTest {
     }
 
     @Test
-    fun declineAndCancel_andReinviteAfterCancel() = runBlocking<Unit> {
+    fun declineAndDelete_andReinviteAfterDelete() = runBlocking<Unit> {
         val alEmail = newEmail("al")
         val deeEmail = newEmail("dee")
         val eveEmail = newEmail("eve")
@@ -258,8 +258,8 @@ class FirestoreMembershipTest {
         val eveInvite = Invitation.groupInviteId(group.id, eveEmail)
         awaitInvitation(eveInvite, InvitationStatus.PENDING)
 
-        assertTrue(repo.cancelInvitation(eveInvite).isSuccess)
-        awaitInvitation(eveInvite, InvitationStatus.CANCELLED)
+        assertTrue(repo.deleteInvitation(eveInvite).isSuccess)
+        within { repo.invitations.first { list -> list.none { it.id == eveInvite } } }
         val reopened = repo.inviteToGroup(group.id, eveEmail).getOrThrow()
         assertEquals(InvitationStatus.PENDING, reopened.status)
         awaitInvitation(eveInvite, InvitationStatus.PENDING)

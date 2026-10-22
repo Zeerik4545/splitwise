@@ -324,8 +324,6 @@ class SplitwiseViewModel(
 
     suspend fun declineInvitation(invitationId: String): Result<Unit> = ledgerRepository.declineInvitation(invitationId)
 
-    suspend fun cancelInvitation(invitationId: String): Result<Unit> = ledgerRepository.cancelInvitation(invitationId)
-
     suspend fun deleteInvitation(invitationId: String): Result<Unit> = ledgerRepository.deleteInvitation(invitationId)
 
     // ---- Join links ----

@@ -846,13 +846,6 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         saveInvitation(respond(invitationId, InvitationStatus.DECLINED))
     }
 
-    override suspend fun cancelInvitation(invitationId: String): Result<Unit> = online(OnlineOnly.INVITATION) {
-        val invitation = requireInvitation(invitationId)
-        require(invitation.invitedBy == me().id) { "Only the person who sent this invitation can cancel it" }
-        require(invitation.status == InvitationStatus.PENDING) { "This invitation is no longer pending" }
-        saveInvitation(invitation.copy(status = InvitationStatus.CANCELLED))
-    }
-
     // Like Firestore: works offline (the write is queued), and already gone succeeds.
     override suspend fun deleteInvitation(invitationId: String): Result<Unit> = runCatching {
         val invitation = allInvitations.value.find { it.id == invitationId } ?: return@runCatching
