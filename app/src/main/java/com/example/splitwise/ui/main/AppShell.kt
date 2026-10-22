@@ -340,6 +340,7 @@ private fun ShellNavDisplay(
                         accept = { viewModel.acceptInvitation(it.id) },
                         decline = { viewModel.declineInvitation(it.id) },
                         cancel = { viewModel.cancelInvitation(it.id) },
+                        delete = { viewModel.deleteInvitation(it.id) },
                         joinLink = viewModel::joinLink,
                         showMessage = showMessage,
                     ),
@@ -453,6 +454,7 @@ private fun ShellNavDisplay(
                             }.await()
                         },
                         cancelInvite = { viewModel.cancelInvitation(it) },
+                        deleteInvite = { viewModel.deleteInvitation(it) },
                         joinLink = { viewModel.joinLink(key.groupId) },
                         resetJoinLink = { viewModel.resetJoinLink(key.groupId) },
                         hasOpenBalance = { viewModel.hasOpenBalance(key.groupId, it) },
