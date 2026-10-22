@@ -64,17 +64,23 @@ import com.example.splitwise.ui.common.SyncStateContainer
 import com.example.splitwise.ui.components.AvatarBadge
 import com.example.splitwise.ui.components.GroupItemCard
 import com.example.splitwise.ui.components.LineBadge
+import com.example.splitwise.ui.components.SwipeAction
+import com.example.splitwise.ui.components.SwipeActionsRow
+import com.example.splitwise.ui.components.closeSwipeActionsOnOutsideTouch
+import com.example.splitwise.ui.components.rememberSwipeActionsState
 import com.example.splitwise.ui.components.matchesQuery
 import com.example.splitwise.ui.format.Formatters
 import kotlinx.coroutines.launch
 
-/** Accept / decline (incoming), cancel and send again (outgoing; [joinLink] for group invites) for the hub's invitations. */
+/** Accept / decline (incoming), cancel, delete and send again (outgoing; [joinLink] for group invites) for the hub's invitations. */
 class InvitationActions(
     val accept: suspend (Invitation) -> Result<*>,
     val decline: suspend (Invitation) -> Result<*>,
     val cancel: suspend (Invitation) -> Result<*>,
     val joinLink: suspend (groupId: String) -> Result<String>,
     val showMessage: (String) -> Unit,
+    /** Swipe a sent invitation away, any status. Null (not wired by the shell): no swipe. */
+    val delete: (suspend (Invitation) -> Result<*>)? = null,
 )
 
 @Composable
@@ -100,6 +106,7 @@ fun GroupsAndPeopleScreen(
     val showingGroups = segment == 0
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
+    val swipe = rememberSwipeActionsState()
 
     val groups = uiState.groups.filter { matchesQuery(query, it.group.name) }
     val friends = uiState.friends.filter { matchesQuery(query, it.member.name, it.member.email) }
@@ -154,7 +161,7 @@ fun GroupsAndPeopleScreen(
             },
         ) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().closeSwipeActionsOnOutsideTouch(swipe),
                 state = listState,
                 contentPadding = PaddingValues(
                     start = 16.dp,
@@ -215,11 +222,16 @@ fun GroupsAndPeopleScreen(
                     item(key = "sent_header") { SectionHeader(stringResource(R.string.invitations_sent_title)) }
                     itemsIndexed(outgoing, key = { _, it -> "out_" + it.id }) { index, invitation ->
                         if (index > 0) RowDivider()
-                        OutgoingInvitationRow(
-                            invitation = invitation,
-                            onSendAgain = { sendAgainId = invitation.id },
-                            onCancel = { run(invitationActions.cancel, invitation, resources.getString(R.string.invite_cancelled)) },
-                        )
+                        val delete = invitationActions.delete?.let { delete ->
+                            deleteInviteAction(invitation) { run(delete, invitation, resources.getString(R.string.invite_deleted)) }
+                        }
+                        SwipeActionsRow(key = invitation.id, state = swipe, actions = listOfNotNull(delete)) {
+                            OutgoingInvitationRow(
+                                invitation = invitation,
+                                onSendAgain = { sendAgainId = invitation.id },
+                                onCancel = { run(invitationActions.cancel, invitation, resources.getString(R.string.invite_cancelled)) },
+                            )
+                        }
                     }
                 }
             }
@@ -366,6 +378,15 @@ private fun OutgoingInvitationRow(invitation: Invitation, onSendAgain: () -> Uni
         }
     }
 }
+
+/** The swipe's red Delete for an invitation the user sent; also the row's TalkBack action. */
+@Composable
+internal fun deleteInviteAction(invitation: Invitation, onDelete: () -> Unit) = SwipeAction(
+    label = stringResource(R.string.invite_delete),
+    description = stringResource(R.string.invite_delete_action, invitation.email),
+    color = MaterialTheme.colorScheme.error,
+    onClick = onDelete,
+)
 
 private fun initialsOf(name: String) = name.split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() }
 

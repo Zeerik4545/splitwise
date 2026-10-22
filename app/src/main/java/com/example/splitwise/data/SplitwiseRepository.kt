@@ -171,6 +171,8 @@ interface LedgerRepository {
     suspend fun declineInvitation(invitationId: String): Result<Unit>
     /** Inviter only. */
     suspend fun cancelInvitation(invitationId: String): Result<Unit>
+    /** Inviter only, any status: gone for good (a pending one for the invitee too). Works offline; already gone succeeds. */
+    suspend fun deleteInvitation(invitationId: String): Result<Unit>
 
     // ---- Join links (docs/FIRESTORE_SCHEMA.md "Join links"; build and parse URLs with [JoinLinks]) ----
 

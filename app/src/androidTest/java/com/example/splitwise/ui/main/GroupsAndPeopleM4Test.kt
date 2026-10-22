@@ -1,6 +1,7 @@
 package com.example.splitwise.ui.main
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
@@ -299,6 +301,39 @@ class GroupsAndPeopleM4Test {
     composeTestRule.waitUntil(5_000) {
       repository.invitations.value.first { it.id == miaInvite }.status == InvitationStatus.CANCELLED
     }
+  }
+
+  // The swipe gesture itself is SwipeActionsRowTest's; here the rows are reached as TalkBack does (and a touch could
+  // land on the floating glass tab bar).
+  @OptIn(ExperimentalTestApi::class)
+  @Test
+  fun hub_deleteSentInvitations_pendingAndCancelled() {
+    setShell()
+    openGroupsAndPeople()
+    val miaInvite = Invitation.groupInviteId("group_tokyo", "mia@example.com")
+    scrollTo(hasText("mia@example.com"))
+    composeTestRule.onNodeWithText("mia@example.com").performCustomAccessibilityActionWithLabel("Delete invitation to mia@example.com")
+    composeTestRule.waitUntil(5_000) { repository.invitations.value.none { it.id == miaInvite } }
+    composeTestRule.onNodeWithText("mia@example.com").assertDoesNotExist()
+
+    // A cancelled invite stays listed with its status until it's swiped away.
+    val priya = repository.invitations.value.first { it.email == "priya@example.com" }
+    runBlocking { repository.cancelInvitation(priya.id).getOrThrow() }
+    scrollTo(hasText("Friend invitation · Cancelled"))
+    composeTestRule.onNodeWithText("priya@example.com").performCustomAccessibilityActionWithLabel("Delete invitation to priya@example.com")
+    composeTestRule.waitUntil(5_000) { repository.invitations.value.none { it.id == priya.id } }
+  }
+
+  @OptIn(ExperimentalTestApi::class)
+  @Test
+  fun groupSettings_deletePendingInvite() {
+    setShell()
+    openGroupsAndPeople()
+    openGroupSettings("Trip to Tokyo 🇯🇵")
+    scrollTo(hasText("mia@example.com"))
+    composeTestRule.onNodeWithText("mia@example.com").performCustomAccessibilityActionWithLabel("Delete invitation to mia@example.com")
+    composeTestRule.waitUntil(5_000) { repository.invitations.value.none { it.email == "mia@example.com" } }
+    composeTestRule.onNodeWithText("mia@example.com").assertDoesNotExist()
   }
 
   @Test

@@ -326,6 +326,8 @@ class SplitwiseViewModel(
 
     suspend fun cancelInvitation(invitationId: String): Result<Unit> = ledgerRepository.cancelInvitation(invitationId)
 
+    suspend fun deleteInvitation(invitationId: String): Result<Unit> = ledgerRepository.deleteInvitation(invitationId)
+
     // ---- Join links ----
 
     /** The group's shareable join URL (created on first use). */

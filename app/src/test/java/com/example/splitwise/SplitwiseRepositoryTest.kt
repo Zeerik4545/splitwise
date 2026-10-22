@@ -564,6 +564,30 @@ class SplitwiseRepositoryTest {
     }
 
     @Test
+    fun m4_deleteInvitation_byInviterOnly_inAnyStatus() = runTest {
+        val repo = DefaultSplitwiseRepository()
+        val miaInvite = Invitation.groupInviteId("group_tokyo", "mia@example.com")
+        val priyaInvite = repo.invitations.value.first { it.email == "priya@example.com" }.id
+
+        repo.signIn("david.kim@example.com", "password123")
+        assertTrue(repo.deleteInvitation(miaInvite).message().contains("Only the person"))
+        repo.signIn("alex@example.com", "password123")
+
+        // Pending: gone for both sides.
+        repo.deleteInvitation(miaInvite).getOrThrow()
+        assertTrue(repo.invitations.value.none { it.id == miaInvite })
+        repo.deleteInvitation(miaInvite).getOrThrow() // already gone
+
+        // Cancelled first, then deleted.
+        repo.cancelInvitation(priyaInvite).getOrThrow()
+        repo.deleteInvitation(priyaInvite).getOrThrow()
+        assertTrue(repo.invitations.value.none { it.id == priyaInvite })
+
+        // Inviting again starts a fresh one.
+        assertEquals(InvitationStatus.PENDING, repo.inviteToGroup("group_tokyo", "mia@example.com").getOrThrow().status)
+    }
+
+    @Test
     fun m4_decline_leavesGroupUntouched() = runTest {
         val repo = DefaultSplitwiseRepository()
         repo.declineInvitation(skiInvite).getOrThrow()

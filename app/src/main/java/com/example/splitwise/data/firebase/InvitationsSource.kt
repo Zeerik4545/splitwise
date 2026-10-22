@@ -114,6 +114,24 @@ internal class InvitationsSource(
 
     suspend fun cancel(invitationId: String): Result<Unit> = setStatus(invitationId, InvitationStatus.CANCELLED)
 
+    /**
+     * Inviter only, any status: the invitation is gone for good (a pending one for the invitee too). Queued like the
+     * other writes, so it works offline and the list drops it at once. Already gone, here or on the server, is success.
+     */
+    suspend fun delete(invitationId: String): Result<Unit> = runCatching {
+        val invitation = results.items.value.find { it.id == invitationId } ?: return@runCatching
+        require(invitation.invitedBy == auth.currentUser?.uid) { "Only the person who sent this invitation can delete it" }
+        val ref = ref(invitationId)
+        writes.submit(queued(invitation)) {
+            try {
+                ref.delete().await()
+            } catch (e: FirebaseFirestoreException) {
+                // The rules deny deleting a missing doc: another device deleted it first.
+                if (e.code != FirebaseFirestoreException.Code.PERMISSION_DENIED || runCatching { ref.existsOnServer() }.getOrDefault(true)) throw e
+            }
+        }
+    }
+
     private suspend fun setStatus(invitationId: String, status: InvitationStatus): Result<Unit> = runCatching {
         val invitation = find(invitationId)
         if (invitation.status == status) return@runCatching

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Swipe a sent invitation toward the start to reveal Delete. -->
+    <string name="invite_delete">Delete</string>
+    <!-- TalkBack: the row's custom action and the revealed button. -->
+    <string name="invite_delete_action">Delete invitation to %1$s</string>
+    <string name="invite_deleted">Invitation deleted</string>
+</resources>

@@ -50,6 +50,8 @@ import com.example.splitwise.domain.money.Money
 import com.example.splitwise.ui.GroupUiModel
 import com.example.splitwise.ui.components.AvatarBadge
 import com.example.splitwise.ui.components.RoleBadge
+import com.example.splitwise.ui.components.SwipeActionsRow
+import com.example.splitwise.ui.components.SwipeActionsState
 import com.example.splitwise.ui.format.Formatters
 import com.example.splitwise.ui.join.joinShareText
 import com.example.splitwise.ui.join.shareText
@@ -70,6 +72,8 @@ class GroupMemberActions(
     val remove: suspend (memberOrGuestId: String) -> Result<*>,
     val leave: suspend () -> Result<*>,
     val cancelInvite: suspend (invitationId: String) -> Result<*>,
+    /** Swipe an invite the user sent away. Null (not wired by the shell): no swipe. */
+    val deleteInvite: (suspend (invitationId: String) -> Result<*>)? = null,
     /** The group's join URL (created on first use). */
     val joinLink: suspend () -> Result<String>,
     /** Owner only: a new join URL; old links stop working. */
@@ -101,6 +105,8 @@ fun LazyListScope.groupMemberItems(
     currentUserId: String,
     actions: GroupMemberActions,
     openDialog: (MemberDialog) -> Unit,
+    swipe: SwipeActionsState,
+    deleteInvite: ((Invitation) -> Unit)?,
 ) {
     val isOwner = group.createdBy == currentUserId
     item(key = "members_header") {
@@ -129,11 +135,15 @@ fun LazyListScope.groupMemberItems(
         item(key = "invites_header") { SectionHeader(stringResource(R.string.group_pending_invites)) }
         itemsIndexed(pendingInvites, key = { _, it -> "invite_" + it.id }) { index, invitation ->
             if (index > 0) RowDivider()
-            PendingInviteRow(
-                invitation = invitation,
-                canCancel = invitation.invitedBy == currentUserId,
-                onCancel = { openDialog(MemberDialog.CancelInvite(invitation)) },
-            )
+            val mine = invitation.invitedBy == currentUserId
+            val delete = deleteInvite?.takeIf { mine }?.let { delete -> deleteInviteAction(invitation) { delete(invitation) } }
+            SwipeActionsRow(key = invitation.id, state = swipe, actions = listOfNotNull(delete)) {
+                PendingInviteRow(
+                    invitation = invitation,
+                    canCancel = mine,
+                    onCancel = { openDialog(MemberDialog.CancelInvite(invitation)) },
+                )
+            }
         }
     }
 }
@@ -158,6 +168,22 @@ internal fun rememberShareJoinLink(groupName: String, actions: GroupMemberAction
         scope.launch {
             actions.joinLink().fold(
                 onSuccess = { shareText(context, joinShareText(context, groupName, it)) },
+                onFailure = { actions.showMessage(it.message ?: resources.getString(R.string.error_unknown)) },
+            )
+        }
+    }
+}
+
+/** Deletes an invite the user sent (null until the shell wires [GroupMemberActions.deleteInvite]); the outcome goes to the snackbar. */
+@Composable
+internal fun rememberDeleteInvite(actions: GroupMemberActions): ((Invitation) -> Unit)? {
+    val scope = rememberCoroutineScope()
+    val resources = LocalResources.current
+    val delete = actions.deleteInvite ?: return null
+    return { invitation ->
+        scope.launch {
+            delete(invitation.id).fold(
+                onSuccess = { actions.showMessage(resources.getString(R.string.invite_deleted)) },
                 onFailure = { actions.showMessage(it.message ?: resources.getString(R.string.error_unknown)) },
             )
         }

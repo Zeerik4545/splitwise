@@ -278,6 +278,8 @@ class FirestoreSplitwiseRepository(
     override suspend fun cancelInvitation(invitationId: String): Result<Unit> =
         online(OnlineOnly.INVITATION) { invitationsSource.cancel(invitationId) }
 
+    override suspend fun deleteInvitation(invitationId: String): Result<Unit> = invitationsSource.delete(invitationId)
+
     // Join links. An existing link is shared offline too; creating, resetting, previewing and joining need the server.
     override suspend fun joinLink(groupId: String): Result<String> =
         getGroup(groupId)?.joinToken?.let { Result.success(JoinLinks.url(it)) }

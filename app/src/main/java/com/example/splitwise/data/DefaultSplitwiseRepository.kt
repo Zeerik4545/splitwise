@@ -853,6 +853,14 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         saveInvitation(invitation.copy(status = InvitationStatus.CANCELLED))
     }
 
+    // Like Firestore: works offline (the write is queued), and already gone succeeds.
+    override suspend fun deleteInvitation(invitationId: String): Result<Unit> = runCatching {
+        val invitation = allInvitations.value.find { it.id == invitationId } ?: return@runCatching
+        require(invitation.invitedBy == me().id) { "Only the person who sent this invitation can delete it" }
+        allInvitations.value -= invitation
+        _invitations.value = visibleInvitations(_currentUser.value)
+    }
+
     // ---- Join links (mirrors docs/FIRESTORE_SCHEMA.md "Join links") ----
 
     /** token -> groupId. A reset removes the old token, so its links stop working. */

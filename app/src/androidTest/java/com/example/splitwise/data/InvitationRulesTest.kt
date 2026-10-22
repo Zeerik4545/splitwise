@@ -3,8 +3,10 @@ package com.example.splitwise.data
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.UUID
@@ -123,10 +125,84 @@ class InvitationRulesTest {
         val own = db.collection(INVITATIONS).whereEqualTo("email", outsider.email).get().awaitWithin()
         assertTrue(own.isEmpty)
 
-        signIn(v)
-        expectDenied("invitee delete") { groupRef.delete().awaitWithin() }
+        // Deletes: see delete_byInviterOnly_inAnyStatus.
+    }
+
+    @Test
+    fun delete_byInviterOnly_inAnyStatus() = runBlocking<Unit> {
+        val v = newVerifiedUser()
+        val outsider = newVerifiedUser()
+        val a = newUser()
+        val owner = newUser()
+        val g = createGroup(owner, listOf(owner.uid, a.uid)) // a is a member, not the owner
         signIn(a)
-        expectDenied("inviter delete") { groupRef.delete().awaitWithin() }
+        val pending = v2Invitation(randomEmail(), a.uid, g)
+        val cancelled = v2Invitation(randomEmail(), a.uid)
+        val accepted = v2Invitation(v.email, a.uid)        // friend invite
+        val declined = v2Invitation(v.email, a.uid, g)     // group invite
+        listOf(pending, cancelled, accepted, declined).forEach { invite(it) }
+        val refs = listOf(pending, cancelled, accepted, declined).map { inv(it["id"] as String) }
+        refs[1].update("status", "CANCELLED").awaitWithin()
+        signIn(v)
+        refs[2].update("status", "ACCEPTED").awaitWithin()
+        refs[3].update("status", "DECLINED").awaitWithin()
+
+        assertAllDenied("invitee deletes", mapOf(
+            "own ACCEPTED invite" to { refs[2].delete().awaitWithin() },
+            "own DECLINED invite" to { refs[3].delete().awaitWithin() },
+        ))
+        signIn(outsider)
+        assertAllDenied("outsider deletes", mapOf(
+            "PENDING" to { refs[0].delete().awaitWithin() },
+            "CANCELLED" to { refs[1].delete().awaitWithin() },
+            "ACCEPTED" to { refs[2].delete().awaitWithin() },
+            "DECLINED" to { refs[3].delete().awaitWithin() },
+        ))
+        signIn(owner)
+        assertAllDenied("group owner deletes a member's invites", mapOf(
+            "PENDING" to { refs[0].delete().awaitWithin() },
+            "DECLINED" to { refs[3].delete().awaitWithin() },
+        ))
+
+        signIn(a)
+        refs.forEach { it.delete().awaitWithin() }
+        val left = db.collection(INVITATIONS).whereEqualTo("invitedBy", a.uid).get().awaitWithin().documents.map { it.id }
+        assertTrue("deleted in every status: $left", refs.none { it.id in left })
+        expectDenied("delete a missing invitation") { refs[0].delete().awaitWithin() }
+
+        // Inviting the same email again creates a fresh pending one.
+        invite(pending)
+    }
+
+    @Test
+    fun deletedInvitation_cantBeUsedToJoin() = runBlocking<Unit> {
+        val v = newVerifiedUser()
+        val a = newUser()
+        val g = createGroup(a)
+        val vInv = v2Invitation(v.email, a.uid, g)
+        invite(vInv)
+        val invRef = inv(vInv["id"] as String)
+        invRef.delete().awaitWithin()
+
+        signIn(v)
+        val groupRef = group(g)
+        expectDenied("plain join") { groupRef.update("memberIds", FieldValue.arrayUnion(v.uid)).awaitWithin() }
+        expectDenied("re-create it ACCEPTED in the join batch") {
+            db.batch()
+                .set(invRef, vInv + ("status" to "ACCEPTED"))
+                .update(groupRef, "memberIds", FieldValue.arrayUnion(v.uid))
+                .commit().awaitWithin()
+        }
+        // The accept batch itself: its update of the missing invitation fails (denied, or not found).
+        try {
+            db.batch()
+                .update(invRef, "status", "ACCEPTED")
+                .update(groupRef, "memberIds", FieldValue.arrayUnion(v.uid))
+                .commit().awaitWithin()
+            fail("accepting a deleted invitation joined the group")
+        } catch (e: FirebaseFirestoreException) {
+            assertTrue("$e", e.code in setOf(FirebaseFirestoreException.Code.PERMISSION_DENIED, FirebaseFirestoreException.Code.NOT_FOUND))
+        }
     }
 
     @Test

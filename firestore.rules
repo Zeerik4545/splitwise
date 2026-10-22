@@ -865,7 +865,13 @@ service cloud.firestore {
               request.auth.uid in get(groupPath(resource.data.groupId)).data.memberIds))
         );
 
-      // No delete rule: invitations are never deleted.
+      // Inviter only, in any status. A PENDING one is gone for the invitee too, like a cancel.
+      // Safe: the only rule that reads an invitation is the invitee join (isGroupInviteeJoin),
+      // which needs it PENDING before and ACCEPTED after in the same batch; get() of a deleted
+      // one fails, so it can't be used to join. Once ACCEPTED or answered it is history only.
+      // Deleting a missing document is denied (resource is null), so this reveals nothing.
+      allow delete: if isAuthenticated() &&
+        resource.data.invitedBy == request.auth.uid;
     }
 
     // -------------------------------------------------------------

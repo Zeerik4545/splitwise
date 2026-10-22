@@ -45,6 +45,8 @@ import com.example.splitwise.R
 import com.example.splitwise.domain.money.Money
 import com.example.splitwise.ui.GroupUiModel
 import com.example.splitwise.ui.components.LineBadge
+import com.example.splitwise.ui.components.closeSwipeActionsOnOutsideTouch
+import com.example.splitwise.ui.components.rememberSwipeActionsState
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 
@@ -68,6 +70,8 @@ fun GroupSettingsScreen(
     var memberDialog by remember { mutableStateOf<MemberDialog?>(null) }
     GroupMemberDialogs(dialog = memberDialog, groupUi = groupUi, currentUserId = currentUserId, actions = actions, onDismiss = { memberDialog = null })
     val shareLink = rememberShareJoinLink(group.name, actions)
+    val swipe = rememberSwipeActionsState()
+    val deleteInvite = rememberDeleteInvite(actions)
 
     // Item 0 is the name card, so the members' header is item 1.
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = if (atMembers) 1 else 0)
@@ -85,7 +89,7 @@ fun GroupSettingsScreen(
         },
     ) { innerPadding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().hazeSource(topBarHaze),
+            modifier = Modifier.fillMaxSize().hazeSource(topBarHaze).closeSwipeActionsOnOutsideTouch(swipe),
             state = listState,
             contentPadding = PaddingValues(
                 start = 16.dp,
@@ -125,6 +129,8 @@ fun GroupSettingsScreen(
                 currentUserId = currentUserId,
                 actions = actions,
                 openDialog = { memberDialog = it },
+                swipe = swipe,
+                deleteInvite = deleteInvite,
             )
 
             item(key = "link_header") { SectionHeader(stringResource(R.string.group_invite_link)) }

@@ -142,7 +142,7 @@ Access:
   - The inviter may set `PENDING → CANCELLED`.
   - No other field may change.
 - **Re-inviting after DECLINED/CANCELLED:** the inviter may update the same doc back to `PENDING`, keeping immutables.
-- No deletes.
+- **Delete:** the inviter only (`invitedBy == auth.uid`), in any status. A deleted `PENDING` invitation is gone for the invitee too, and can no longer be used to join (the invitee join `get`s it). Nothing reads an `ACCEPTED`, `DECLINED` or `CANCELLED` one, so deleting it only removes history; inviting the same email again creates a fresh doc. The invitee can't delete (an answered invitation already leaves their list). Deleting a missing doc is denied.
 
 ## users/{uid}: friend links
 
