@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Person
@@ -35,6 +36,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -48,6 +55,8 @@ import com.example.splitwise.AccountSecurity
 import com.example.splitwise.R
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.settings.preferredCurrency
+import com.example.splitwise.notifications.notificationsEnabled
+import com.example.splitwise.notifications.openNotificationSettings
 import com.example.splitwise.ui.components.AvatarBadge
 
 /** Account hub (M9): who you are, then one row per settings screen, then sign out. */
@@ -87,6 +96,7 @@ fun AccountScreen(
             HubRow(Icons.Outlined.Person, R.string.acct_row_profile, null) { onOpen(AccountProfile) }
             HubRow(Icons.Outlined.Payments, R.string.acct_row_currency, member.preferredCurrency.code) { onOpen(AccountCurrency) }
             HubRow(Icons.Outlined.Palette, R.string.acct_row_appearance, null) { onOpen(AccountAppearance) }
+            NotificationsRow()
             HubRow(Icons.Outlined.Lock, R.string.acct_row_security, null) { onOpen(AccountSecurity) }
             HubRow(Icons.Outlined.PrivacyTip, R.string.acct_row_privacy, null, divider = false) { onOpen(AccountPrivacy) }
         }
@@ -100,6 +110,19 @@ fun AccountScreen(
             Text(stringResource(R.string.account_sign_out))
         }
     }
+}
+
+/** On or off as the system has it (re-read on return from its settings, where each kind is switched). */
+@Composable
+private fun NotificationsRow() {
+    val context = LocalContext.current
+    var on by remember { mutableStateOf(notificationsEnabled(context)) }
+    LifecycleResumeEffect(Unit) {
+        on = notificationsEnabled(context)
+        onPauseOrDispose {}
+    }
+    val state = stringResource(if (on) R.string.acct_notifications_on else R.string.acct_notifications_off)
+    HubRow(Icons.Outlined.Notifications, R.string.acct_row_notifications, state) { openNotificationSettings(context) }
 }
 
 @Composable

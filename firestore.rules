@@ -51,6 +51,9 @@ rules_version = '2';
 //   - userLookup/p_<sha256 hex of the phone> = { uid }: get by any signed-in user, never listed;
 //     claimed by its owner in the batch that saves the matching private phone; one account per number.
 //
+// Push devices (see "Push devices" in docs/FIRESTORE_SCHEMA.md and docs/NOTIFICATIONS.md):
+//   - users/{uid}/devices/{installationId} = { token, platform: 'android', updatedAt: server time }: owner-only.
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -651,6 +654,24 @@ service cloud.firestore {
         key == phoneLookupKey(getAfter(privateProfilePath(request.auth.uid)).data.phone);
 
       allow delete: if isAuthenticated() && resource.data.uid == request.auth.uid;
+    }
+
+    // -------------------------------------------------------------
+    // 1c. Push devices
+    // -------------------------------------------------------------
+    // users/{uid}/devices/{deviceId}: one install's FCM token (deviceId = its Firebase installation id), written at
+    // sign-in and deleted at sign-out. Owner only. The notification relay (relay/) reads them and deletes dead ones
+    // with a service account, which bypasses these rules.
+    match /users/{userId}/devices/{deviceId} {
+      allow read, delete: if isAuthenticated() && request.auth.uid == userId;
+
+      allow create, update: if isAuthenticated() && request.auth.uid == userId &&
+        deviceId.size() <= 128 &&
+        request.resource.data.keys().hasOnly(['token', 'platform', 'updatedAt']) &&
+        request.resource.data.get('token', null) is string &&
+        request.resource.data.token.size() >= 1 && request.resource.data.token.size() <= 4096 &&
+        request.resource.data.get('platform', null) == 'android' &&
+        request.resource.data.get('updatedAt', null) == request.time;
     }
 
     // -------------------------------------------------------------

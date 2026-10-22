@@ -27,6 +27,8 @@ internal class PendingWrites(
     private val isOnline: () -> Boolean,
     private val store: SyncStore,
     private val ackTimeoutMs: Long = ACK_TIMEOUT_MS,
+    /** The server has [write] (acked now, acked later, or found by [recheck]): push notifications go out from here. */
+    private val onConfirmed: (write: QueuedWrite) -> Unit = {},
 ) {
     private var userId: String? = null
     private val _all = MutableStateFlow<List<QueuedWrite>>(emptyList())
@@ -55,6 +57,7 @@ internal class PendingWrites(
         if (!job.isCompleted && isOnline()) withTimeoutOrNull(ackTimeoutMs) { job.join() }
         if (job.isCompleted) {
             job.await()
+            onConfirmed(write)
             return WriteOutcome.Confirmed
         }
         synchronized(this) { watching += write.id }
@@ -62,6 +65,7 @@ internal class PendingWrites(
         job.invokeOnCompletion { e ->
             synchronized(this) { watching -= write.id }
             val rejection = e?.takeIf { it !is CancellationException }
+            if (e == null) onConfirmed(write)
             update(owner) { list ->
                 list.filterNot { it.id == write.id } + listOfNotNull(rejection?.let { write.copy(error = it.message ?: REJECTED) })
             }
@@ -83,6 +87,7 @@ internal class PendingWrites(
         flush()
         for (write in stale) {
             val landed = if (write.path == null) true else runCatching { exists(write.path) }.getOrNull() ?: continue
+            if (landed) onConfirmed(write)
             update(owner) { list -> list.filterNot { it.id == write.id } + listOfNotNull(write.copy(error = REJECTED).takeIf { !landed }) }
         }
     }

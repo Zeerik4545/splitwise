@@ -17,10 +17,20 @@ android {
         versionName = "1.0"
         // M10: true only in the baseline-profile plugin's benchmark variants (see androidComponents below).
         buildConfigField("boolean", "BENCHMARK", "false")
+        // Push relay (relay/, docs/NOTIFICATIONS.md). "" = no relay: the app sends no events (benchmark variants too).
+        buildConfigField("String", "RELAY_URL", "\"\"")
     }
 
     buildTypes {
+        debug {
+            // `npm run dev` in relay/ (wrangler dev) on this machine, as the Android emulator sees it. It reads the
+            // same local Auth/Firestore emulators debug builds use.
+            buildConfigField("String", "RELAY_URL", "\"http://10.0.2.2:8787\"")
+        }
         release {
+            // Paste the deployed Worker's URL here, e.g. "https://splitwise-relay.<account>.workers.dev" (no trailing
+            // slash). Until then release builds register for push but never trigger one.
+            buildConfigField("String", "RELAY_URL", "\"\"")
             // ponytail: signed with the debug key so testers' installs keep Google sign-in and App Links (both
             // registered for it); switch to a Play upload key + its SHAs in Firebase and assetlinks before publishing.
             signingConfig = signingConfigs.getByName("debug")
@@ -112,6 +122,8 @@ dependencies {
   implementation(firebaseBom)
   implementation(libs.firebase.auth)
   implementation(libs.firebase.firestore)
+  implementation(libs.firebase.messaging)
+  implementation(libs.firebase.installations)
 
   // Google sign-in (Credential Manager)
   implementation(libs.androidx.credentials)

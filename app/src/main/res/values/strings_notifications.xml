@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Push notifications (docs/NOTIFICATIONS.md). The notification text itself comes from the relay. -->
+<resources>
+    <!-- System notification channels: their names and descriptions show in Settings > Notifications -->
+    <string name="notif_channel_expenses">Expenses</string>
+    <string name="notif_channel_expenses_desc">Expenses you paid for or share in: added, edited, deleted or restored</string>
+    <string name="notif_channel_payments">Payments</string>
+    <string name="notif_channel_payments_desc">Payments between you and someone else, and payments marked as not received</string>
+    <string name="notif_channel_groups">Groups &amp; invites</string>
+    <string name="notif_channel_groups_desc">Being added to a group, invitations and new friends</string>
+
+    <!-- Asked once, right after a first group or friend; "Turn on" shows the system permission dialog -->
+    <string name="notif_prompt_title">Get notified?</string>
+    <string name="notif_prompt_body">We\'ll let you know when someone adds an expense with you, records a payment, or adds you to a group. You can turn each kind off in Settings at any time.</string>
+    <string name="notif_prompt_allow">Turn on</string>
+    <string name="notif_prompt_not_now">Not now</string>
+
+    <!-- Account hub row: opens the system notification settings -->
+    <string name="acct_row_notifications">Notifications</string>
+    <string name="acct_notifications_on">On</string>
+    <string name="acct_notifications_off">Off</string>
+</resources>

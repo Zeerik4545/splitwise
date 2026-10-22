@@ -130,6 +130,31 @@ class PendingWritesTest {
     }
 
     @Test
+    fun onConfirmed_firesOnceTheServerHasIt_nowLaterOrAfterARestart_neverForARejection() = runTest {
+        val confirmed = mutableListOf<String>()
+        val writes = PendingWrites(CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler)), { online }, store, 3_000) {
+            confirmed += it.id
+        }.also { it.bind("me") }
+
+        writes.submit(write.copy(id = "now")) { }
+        online = false
+        val later = CompletableDeferred<Unit>()
+        val denied = CompletableDeferred<Unit>()
+        writes.submit(write.copy(id = "later")) { later.await() }
+        writes.submit(write.copy(id = "denied")) { denied.await() }
+        assertEquals(listOf("now"), confirmed)
+        later.complete(Unit)
+        denied.completeExceptionally(IllegalStateException("denied"))
+        advanceUntilIdle()
+        assertEquals(listOf("now", "later"), confirmed)
+
+        store.setWrites("me", listOf(write.copy(id = "landed", path = "expenses/landed"), write.copy(id = "lost", path = "expenses/lost")))
+        writes.bind("me")
+        writes.recheck(flush = {}) { path -> path == "expenses/landed" }
+        assertEquals(listOf("now", "later", "landed"), confirmed)
+    }
+
+    @Test
     fun aLateAnswerAfterSignOut_doesNotTouchTheNextUser() = runTest {
         online = false
         val writes = writes()

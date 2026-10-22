@@ -2,6 +2,7 @@ package com.example.splitwise.di
 
 import android.content.Context
 import android.util.Log
+import com.example.splitwise.BuildConfig
 import com.example.splitwise.data.DefaultSplitwiseRepository
 import com.example.splitwise.data.FirestoreSplitwiseRepository
 import com.example.splitwise.data.SplitwiseRepository
@@ -9,6 +10,7 @@ import com.example.splitwise.data.auth.CredentialManagerGoogleIdTokenProvider
 import com.example.splitwise.data.auth.GoogleIdTokenProvider
 import com.example.splitwise.data.sync.ConnectivityMonitor
 import com.example.splitwise.data.sync.SharedPreferencesStore
+import com.example.splitwise.notifications.Push
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.runBlocking
@@ -23,6 +25,8 @@ import kotlinx.coroutines.runBlocking
 interface AppContainer : AutoCloseable {
     val splitwiseRepository: SplitwiseRepository
     val googleIdTokenProvider: GoogleIdTokenProvider
+    /** Push notifications (docs/NOTIFICATIONS.md); null where there is no Firebase (benchmark builds). */
+    val push: Push? get() = null
 }
 
 class DefaultAppContainer(
@@ -45,12 +49,15 @@ class DefaultAppContainer(
         }
     }
 
+    override val push: Push = Push(context, auth, firestore, BuildConfig.RELAY_URL)
+
     private val repositoryDelegate = lazy {
         FirestoreSplitwiseRepository(
             auth = auth,
             firestore = firestore,
             isOnline = ConnectivityMonitor(context).isOnline,
             keyValueStore = SharedPreferencesStore(context.getSharedPreferences("sync", Context.MODE_PRIVATE)),
+            push = push,
         )
     }
     override val splitwiseRepository: SplitwiseRepository by repositoryDelegate

@@ -26,13 +26,18 @@ import com.example.splitwise.ui.auth.SignInScreen
 import com.example.splitwise.ui.auth.VerifyEmailScreen
 import com.example.splitwise.ui.main.AppShell
 
-/** [joinToken]: a group join link to answer once signed in; [onJoinHandled] clears it. */
+/**
+ * [joinToken]: a group join link to answer once signed in; [onJoinHandled] clears it.
+ * [openLink]: a tapped notification's screen to open once signed in; [onOpenHandled] clears it.
+ */
 @Composable
 fun MainNavigation(
   repository: SplitwiseRepository,
   googleIdTokenProvider: GoogleIdTokenProvider,
   joinToken: String? = null,
   onJoinHandled: () -> Unit = {},
+  openLink: NavKey? = null,
+  onOpenHandled: () -> Unit = {},
 ) {
   val authViewModel = viewModel<AuthViewModel> { AuthViewModel(repository) }
   val sessionState by authViewModel.sessionState.collectAsStateWithLifecycle()
@@ -62,7 +67,7 @@ fun MainNavigation(
     },
     signedIn = {
       val userId = (sessionState as? SessionState.SignedIn)?.member?.id.orEmpty()
-      AppNavigation(repository, userId, joinToken, onJoinHandled)
+      AppNavigation(repository, userId, joinToken, onJoinHandled, openLink, onOpenHandled)
     },
   )
 }
@@ -72,10 +77,24 @@ fun MainNavigation(
  * back stacks are keyed by user so a different account never sees the previous user's state.
  */
 @Composable
-private fun AppNavigation(repository: SplitwiseRepository, userId: String, joinToken: String?, onJoinHandled: () -> Unit) {
+private fun AppNavigation(
+  repository: SplitwiseRepository,
+  userId: String,
+  joinToken: String?,
+  onJoinHandled: () -> Unit,
+  openLink: NavKey?,
+  onOpenHandled: () -> Unit,
+) {
   key(userId) {
     val viewModel = viewModel<SplitwiseViewModel>(key = "shell:$userId") { SplitwiseViewModel(repository) }
-    AppShell(viewModel = viewModel, modifier = Modifier.fillMaxSize(), joinToken = joinToken, onJoinHandled = onJoinHandled)
+    AppShell(
+      viewModel = viewModel,
+      modifier = Modifier.fillMaxSize(),
+      joinToken = joinToken,
+      onJoinHandled = onJoinHandled,
+      openLink = openLink,
+      onOpenHandled = onOpenHandled,
+    )
   }
 }
 

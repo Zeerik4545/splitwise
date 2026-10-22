@@ -90,6 +90,8 @@ import com.example.splitwise.ui.common.LoadingState
 import com.example.splitwise.ui.expense.ExpenseComposerScreen
 import com.example.splitwise.ui.expense.ExpenseDetailScreen
 import com.example.splitwise.ui.join.JoinGroupPrompt
+import com.example.splitwise.notifications.open
+import androidx.compose.runtime.LaunchedEffect
 import com.example.splitwise.ui.common.PermissionLostState
 import com.example.splitwise.ui.common.SyncStateContainer
 import com.example.splitwise.ui.sync.LocalPendingIds
@@ -116,10 +118,13 @@ fun AppShell(
     modifier: Modifier = Modifier,
     joinToken: String? = null,
     onJoinHandled: () -> Unit = {},
+    openLink: NavKey? = null, // a tapped notification's screen (MainActivity keeps it until onOpenHandled)
+    onOpenHandled: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val repoSyncState by viewModel.syncState.collectAsStateWithLifecycle()
     val nav = rememberShellNavState()
+    LaunchedEffect(openLink) { openLink?.let { nav.open(it); onOpenHandled() } }
     val snackbarHostState = remember { SnackbarHostState() }
     var dialog by remember { mutableStateOf<ShellDialog?>(null) }
 

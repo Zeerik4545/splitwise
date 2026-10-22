@@ -380,3 +380,23 @@ Typed and contact numbers go to E.164 with Android's `PhoneNumberUtils.formatNum
 - Phone contacts are **not** matched in the background: the contacts disclosure promises they aren't uploaded, and 200 `get`s per screen would add up on Spark. A number is looked up only when the user types it or picks that one contact.
 - Numbers are never logged or sent to analytics.
 - No phone record is left for someone not on Splitwise: invitations are keyed by email, so "Let them know" sends the app link by WhatsApp or text instead.
+
+---
+
+# Push devices
+
+Decided 2026-10-22 (docs/NOTIFICATIONS.md). One document per signed-in install, so the notification relay can reach a user's phones.
+
+## users/{uid}/devices/{deviceId}
+
+`deviceId` is the install's Firebase installation id (stable per install, never backed up or shared between phones).
+
+| Field | Type | Notes |
+|---|---|---|
+| token | string | the FCM registration token, 1–4096 chars |
+| platform | string | `android` |
+| updatedAt | timestamp | == `request.time` (written at every sign-in / app start and when FCM rotates the token) |
+
+Access:
+- **Owner only** (`request.auth.uid == uid`): read, create, update (exact shape above), delete. The app deletes its doc before signing out.
+- The relay reads every device of a recipient and deletes a doc whose token FCM reports `UNREGISTERED`, with a service account, which bypasses the rules. Nobody else can see a token.
