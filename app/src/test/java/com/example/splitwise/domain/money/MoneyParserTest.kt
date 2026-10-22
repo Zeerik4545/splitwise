@@ -2,6 +2,8 @@ package com.example.splitwise.domain.money
 
 import com.example.splitwise.domain.money.MoneyParseResult.Invalid.Reason
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.text.DecimalFormatSymbols
 import java.util.Locale
@@ -127,5 +129,14 @@ class MoneyParserTest {
     @Test
     fun ignoresBidiMarks() {
         assertOk(1050, "‏10.50‎", enUS)
+    }
+
+    @Test
+    fun isTypable_numbersOnly_oneDecimalMark_capsDecimals() {
+        listOf("", "1", "12.5", "1,234.50", "0.").forEach { assertTrue(it, MoneyParser.isTypable(it, 2, enUS)) }
+        listOf("12a", "$10", "1.2.3", "1.234", "-5", "1 0").forEach { assertFalse(it, MoneyParser.isTypable(it, 2, enUS)) }
+        assertTrue(MoneyParser.isTypable("10,50", 2, deDE)) // the locale's decimal mark
+        assertTrue(MoneyParser.isTypable("3", 0, enUS))
+        assertFalse(MoneyParser.isTypable("3.", 0, enUS)) // shares: whole numbers
     }
 }

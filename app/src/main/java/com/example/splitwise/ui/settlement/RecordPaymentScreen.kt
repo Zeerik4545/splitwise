@@ -86,6 +86,7 @@ import com.example.splitwise.data.newId
 import com.example.splitwise.domain.ledger.SettlementPolicy
 import com.example.splitwise.domain.money.Currencies
 import com.example.splitwise.domain.money.Money
+import com.example.splitwise.domain.money.MoneyParser
 import com.example.splitwise.ui.SplitwiseViewModel
 import com.example.splitwise.ui.common.LoadingState
 import com.example.splitwise.ui.components.messageRes
@@ -353,7 +354,9 @@ private fun PaymentForm(
                 }
                 TextField(
                     value = draft.amountText,
-                    onValueChange = { onChange(draft.copy(amountText = it)) },
+                    onValueChange = {
+                        if (MoneyParser.isTypable(it, Currencies.minorDigits(debt.currencyCode), locale)) onChange(draft.copy(amountText = it))
+                    },
                     label = { Text(stringResource(R.string.pay_amount, debt.currency)) },
                     placeholder = { Text("0", style = MaterialTheme.typography.displayMedium.money(), color = PanelMuted.copy(alpha = 0.6f)) },
                     textStyle = MaterialTheme.typography.displayMedium.money(),

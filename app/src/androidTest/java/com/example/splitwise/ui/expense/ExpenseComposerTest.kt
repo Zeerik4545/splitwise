@@ -193,16 +193,18 @@ class ExpenseComposerTest {
   }
 
   @Test
-  fun invalidAmount_showsFieldError_andStaysOnForm() {
+  fun amountField_takesNumbersOnly_andAnEmptyAmountStaysOnForm() {
     setComposer(ExpenseComposer(groupId = "group_tokyo"))
     type("Description", "Taxi")
-    type("Amount (USD)", "abc")
+    type("Amount (USD)", "abc") // refused at the field
     clickButton("Add expense")
 
-    exists("Enter a number, like 12.50")
+    exists("Enter an amount")
     assertNull(savedId)
-    field("Amount (USD)").performTextReplacement("12.345")
-    exists("Use at most 2 decimal places")
+    field("Amount (USD)").performTextReplacement("12.34")
+    field("Amount (USD)").performTextReplacement("12.345") // a third decimal is refused too
+    exists("12.34")
+    composeTestRule.onNodeWithText("12.345").assertDoesNotExist()
   }
 
   @Test

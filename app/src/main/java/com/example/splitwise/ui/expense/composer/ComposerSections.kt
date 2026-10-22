@@ -85,6 +85,8 @@ import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.model.SplitMethodKind
 import com.example.splitwise.domain.ledger.ExpensePolicy
 import com.example.splitwise.domain.ledger.LedgerValidation
+import com.example.splitwise.domain.money.Currencies
+import com.example.splitwise.domain.money.MoneyParser
 import com.example.splitwise.domain.money.Money
 import com.example.splitwise.ui.GroupUiModel
 import com.example.splitwise.ui.components.AvatarBadge
@@ -167,7 +169,7 @@ internal fun ComposerFormSections(
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FieldError(draft.saveError)
-        HeroPanel(draft, people, errors, onChange, onPickContext = { picking = Pick.CONTEXT })
+        HeroPanel(draft, people, errors, locale, onChange, onPickContext = { picking = Pick.CONTEXT })
         if (form.groupId == null && form.hasContext) {
             if (draft.editing) {
                 Hint(stringResource(R.string.ecomp_currency_fixed))
@@ -365,7 +367,7 @@ private fun SplitSection(
                     }
                 }
                 if (included && form.method != SplitMethodKind.EQUAL) {
-                    SplitInput(form, id, people, allocation, onChange)
+                    SplitInput(form, id, people, allocation, locale, onChange)
                 }
             }
         }
@@ -389,7 +391,7 @@ internal fun equalLeftover(form: ExpenseForm, allocation: Allocation): Pair<Mone
 }
 
 @Composable
-private fun SplitInput(form: ExpenseForm, id: String, people: ComposerPeople, allocation: Allocation, onChange: (ExpenseForm) -> Unit) {
+private fun SplitInput(form: ExpenseForm, id: String, people: ComposerPeople, allocation: Allocation, locale: Locale, onChange: (ExpenseForm) -> Unit) {
     val you = id == people.currentUserId
     val name = people.name(id)
     val (label, invalid, keyboard) = when (form.method) {
@@ -406,10 +408,16 @@ private fun SplitInput(form: ExpenseForm, id: String, people: ComposerPeople, al
             R.string.ecomp_input_invalid_shares, KeyboardType.Number,
         )
     }
+    // Exact amounts take the currency's minor digits, percents two decimals (basis points), shares whole numbers.
+    val maxDecimals = when (form.method) {
+        SplitMethodKind.EXACT -> Currencies.minorDigits(form.currencyCode)
+        SplitMethodKind.PERCENTAGE -> 2
+        else -> 0
+    }
     val inputError = if (id in allocation.badInputs) stringResource(invalid) else null
     OutlinedTextField(
         value = form.inputs[id].orEmpty(),
-        onValueChange = { onChange(form.withInput(id, it)) },
+        onValueChange = { if (MoneyParser.isTypable(it, maxDecimals, locale)) onChange(form.withInput(id, it)) },
         label = { Text(label) },
         placeholder = { Text("0") },
         isError = inputError != null,
@@ -472,7 +480,14 @@ internal fun utcDateAsLocal(utcMillis: Long, keepTimeOf: Long): Long {
  * what it was for. Ink like the balance panels (InkSoft in dark theme), white text, muted captions.
  */
 @Composable
-private fun HeroPanel(draft: ComposerDraft, people: ComposerPeople, errors: FormErrors, onChange: (ExpenseForm) -> Unit, onPickContext: () -> Unit) {
+private fun HeroPanel(
+    draft: ComposerDraft,
+    people: ComposerPeople,
+    errors: FormErrors,
+    locale: Locale,
+    onChange: (ExpenseForm) -> Unit,
+    onPickContext: () -> Unit,
+) {
     val form = draft.form
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     Column(
@@ -503,7 +518,7 @@ private fun HeroPanel(draft: ComposerDraft, people: ComposerPeople, errors: Form
         val amountError = errors.amount?.let { stringResource(it.messageRes()) }
         TextField(
             value = form.amountText,
-            onValueChange = { onChange(form.copy(amountText = it)) },
+            onValueChange = { if (MoneyParser.isTypable(it, Currencies.minorDigits(form.currencyCode), locale)) onChange(form.copy(amountText = it)) },
             label = { Text(stringResource(R.string.ecomp_amount, form.currency)) },
             // The label carries the currency; the figure stands alone, like the balance panels'.
             placeholder = { Text("0", style = MaterialTheme.typography.displayMedium.money(), color = PanelMuted.copy(alpha = 0.6f)) },

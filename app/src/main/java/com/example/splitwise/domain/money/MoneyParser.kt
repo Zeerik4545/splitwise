@@ -49,6 +49,18 @@ sealed interface MoneyParseResult {
  */
 object MoneyParser {
 
+    /**
+     * Whether [input] may stand in a number field as it's typed: digits, the locale's grouping separator, and at
+     * most one decimal separator with at most [maxDecimals] digits after it (0: whole numbers only). Letters,
+     * symbols and a pasted "$10" are refused at the field; [parse] still has the final word on save.
+     */
+    fun isTypable(input: String, maxDecimals: Int, locale: Locale): Boolean {
+        val symbols = DecimalFormatSymbols.getInstance(locale)
+        if (!input.all { Character.isDigit(it) || it == symbols.decimalSeparator || it == symbols.groupingSeparator }) return false
+        val parts = input.split(symbols.decimalSeparator)
+        return parts.size == 1 || (parts.size == 2 && maxDecimals > 0 && parts[1].length <= maxDecimals)
+    }
+
     fun parse(input: String, currency: CurrencyCode, locale: Locale): MoneyParseResult {
         val symbols = DecimalFormatSymbols.getInstance(locale)
         val minorDigits = Currencies.minorDigits(currency)
