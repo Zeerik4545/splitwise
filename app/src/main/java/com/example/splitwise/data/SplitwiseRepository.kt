@@ -147,6 +147,8 @@ interface LedgerRepository {
     suspend fun createGroup(group: Group, inviteEmails: List<String>): Result<Group>
     suspend fun updateGroup(groupId: String, name: String, category: GroupCategory): Result<Unit>
     suspend fun addGuest(groupId: String, name: String): Result<Guest>
+    /** Owner only: [memberId], a friend or co-member with an account, joins the group as a member. */
+    suspend fun addToGroup(groupId: String, memberId: String): Result<Unit>
     suspend fun inviteToGroup(groupId: String, email: String): Result<Invitation>
     /** Owner only. Fails with a readable message while that member/guest has a non-zero balance in the group. */
     suspend fun removeFromGroup(groupId: String, memberOrGuestId: String): Result<Unit>

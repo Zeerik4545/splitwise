@@ -62,6 +62,18 @@ class GroupActivityFakeTest {
     }
 
     @Test
+    fun addToGroup_ownerOnly_logsAddedWithTheMemberAsSubject() = runTest {
+        repo.addToGroup("group_tokyo", "user_emma").getOrThrow()
+        assertTrue("user_emma" in repo.getGroup("group_tokyo")!!.memberIds)
+        assertEquals(GroupEventType.MEMBER_ADDED, latest().type)
+        assertEquals("user_emma" to "Emma Watson", latest().subjectId to latest().subjectName)
+
+        assertTrue(repo.addToGroup("group_tokyo", "user_emma").isFailure) // already in
+        assertTrue(repo.addToGroup("group_lahore", "user_emma").isFailure) // David owns it
+        assertEquals(listOf("user_me", "user_david"), repo.getGroup("group_lahore")!!.memberIds)
+    }
+
+    @Test
     fun acceptInvitation_thenLeave_logsJoinedViaInvite_thenLeft() = runTest {
         repo.acceptInvitation(Invitation.groupInviteId("group_ski", "alex@example.com")).getOrThrow()
         val joined = latest()

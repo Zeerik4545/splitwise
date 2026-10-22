@@ -191,10 +191,13 @@ class AppShellTest {
     composeTestRule.onNodeWithContentDescription("Cancel new group").assertExists()
 
     composeTestRule.onNode(hasText("Group name") and hasSetTextAction()).performTextInput("Draft Trip")
-    composeTestRule.onNode(hasText("Guest name") and hasSetTextAction()).performTextInput("Maya Draft")
-    click("Add guest")
-    composeTestRule.onNode(hasText("Email address") and hasSetTextAction()).performScrollTo().performTextInput("maya@example.com")
-    click("Add invite")
+    composeTestRule.onNodeWithText("Add people").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNode(hasText("Name, email or phone") and hasSetTextAction()).performTextInput("Maya Draft")
+    click("Add “Maya Draft” as a guest")
+    composeTestRule.onNode(hasText("Name, email or phone") and hasSetTextAction()).performTextInput("maya@example.com")
+    click("Invite “maya@example.com”")
+    click("Add (2)")
 
     // The draft only lives on screen until Create.
     composeTestRule.onNodeWithText("Guests (1): Maya Draft").performScrollTo().assertExists()

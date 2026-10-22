@@ -366,6 +366,9 @@ private fun ShellNavDisplay(
                         onSettleUp = { nav.push(it?.let(::recordPaymentFor) ?: RecordPayment(groupId = key.groupId)) },
                         onExpenseClick = openExpense,
                         memberActions = GroupMemberActions(
+                            people = uiState.members,
+                            myEmail = currentUser.email,
+                            addMember = { viewModel.addToGroup(key.groupId, it) },
                             addGuest = { viewModel.addGuest(key.groupId, it) },
                             invite = { viewModel.inviteToGroup(key.groupId, it) },
                             update = { name, category -> viewModel.updateGroup(key.groupId, name, category) },

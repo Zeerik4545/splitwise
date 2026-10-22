@@ -109,7 +109,7 @@ fun GroupDetailScreen(
     val group = groupUi.group
     val memberMap = groupUi.members.associateBy { it.id }
     var memberDialog by remember { mutableStateOf<MemberDialog?>(null) }
-    GroupMemberDialogs(dialog = memberDialog, group = group, actions = memberActions, onDismiss = { memberDialog = null })
+    GroupMemberDialogs(dialog = memberDialog, groupUi = groupUi, currentUserId = currentUserId, actions = memberActions, onDismiss = { memberDialog = null })
 
     val stops = remember(expenses, settlements, currentUserId, group.currency) {
         balanceRoute(expenses, settlements, currentUserId, group.currency)

@@ -11,6 +11,8 @@
     <string name="group_activity_left">%1$s left %2$s</string>
     <!-- %2$s the person removed ("you" for the user) -->
     <string name="group_activity_removed">%1$s removed %2$s</string>
+    <!-- %2$s the member the owner added ("you" for the user) -->
+    <string name="group_activity_member_added">%1$s added %2$s</string>
     <!-- %2$s guest name -->
     <string name="group_activity_guest_added">%1$s added %2$s as a guest</string>
     <!-- %2$s old group name, %3$s new name -->

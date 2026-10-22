@@ -127,6 +127,20 @@ internal class GroupsSource(private val firestore: FirebaseFirestore, private va
         guest
     }
 
+    /** Owner only: [memberId] (a user; [memberName] for the log, when known) becomes a member. */
+    suspend fun addMember(groupId: String, memberId: String, memberName: String?, userId: String?, userName: String): Result<Unit> = runCatching {
+        val group = find(groupId)
+        require(userId != null && userId == group.createdBy) { "Only the owner of ${group.name} can add members" }
+        require(memberId !in group.memberIds) { "${memberName ?: "This person"} is already in ${group.name}" }
+        require(group.memberIds.size < LedgerValidation.MAX_GROUP_MEMBERS) {
+            "A group can have at most ${LedgerValidation.MAX_GROUP_MEMBERS} members"
+        }
+        val name = memberName?.trim()?.take(LedgerValidation.MAX_NAME_LENGTH)?.ifEmpty { null }
+        firestore.batch().update(ref(groupId), GroupDto.MEMBER_IDS, FieldValue.arrayUnion(memberId))
+            .logGroupEvent(firestore, groupEvent(groupId, GroupEventType.MEMBER_ADDED, userId, userName, memberId, name))
+            .commit().await()
+    }
+
     /**
      * Owner only; blocked while [memberOrGuestId] has an open balance in the loaded [expenses] / [settlements].
      * [memberName]: the removed member's name for the log, when known (a guest's comes from the group).

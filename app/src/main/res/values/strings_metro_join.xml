@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Shareable group join links (ui/join/, group detail overflow menu). -->
+    <!-- Shareable group join links (ui/join/, group detail overflow menu, Add people). -->
     <string name="group_more_options">More options for %1$s</string>
-    <string name="join_share_link">Share join link</string>
+    <string name="join_share_link">Share invite link</string>
     <string name="join_reset_link">Reset join link</string>
     <!-- %1$s group name, %2$s app name, %3$s link -->
     <string name="join_share_text">Join \"%1$s\" on %2$s to split expenses: %3$s</string>

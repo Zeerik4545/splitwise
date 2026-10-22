@@ -35,55 +35,11 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.example.splitwise.R
-import com.example.splitwise.data.contacts.DeviceContact
-import com.example.splitwise.data.model.Group
-import com.example.splitwise.ui.contacts.ContactPickerDialog
 import com.example.splitwise.ui.join.joinShareText
 import com.example.splitwise.ui.join.shareText
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/**
- * Group detail's "Add from contacts": picked emails are invited, then everyone picked can be sent the group's
- * join link from the user's email, WhatsApp or texts. [scope] must outlive this dialog (the host's), so invites
- * finish after it closes.
- */
-@Composable
-internal fun AddFromContacts(group: Group, actions: GroupMemberActions, scope: CoroutineScope, onDismiss: () -> Unit) {
-    val resources = LocalResources.current
-    var picked by remember { mutableStateOf<List<DeviceContact>?>(null) }
-    val people = picked
-    if (people == null) {
-        ContactPickerDialog(
-            title = stringResource(R.string.contacts_title_group, group.name),
-            includePhoneOnly = true,
-            onDismiss = onDismiss,
-            onPicked = { contacts ->
-                val emails = contacts.mapNotNull { it.email }
-                if (emails.isNotEmpty()) scope.launch {
-                    val results = emails.map { actions.invite(it) }
-                    val invited = results.count { it.isSuccess }
-                    actions.showMessage(
-                        if (invited > 0) resources.getQuantityString(R.plurals.contacts_invited, invited, invited)
-                        else results.first().exceptionOrNull()?.message ?: resources.getString(R.string.error_unknown),
-                    )
-                }
-                if (contacts.isEmpty()) onDismiss() else picked = contacts
-            },
-        )
-        return
-    }
-    SendGroupLinkDialog(
-        groupName = group.name,
-        to = people.map { it.name },
-        emails = people.mapNotNull { it.email },
-        phones = people.mapNotNull { it.phone },
-        joinLink = actions.joinLink,
-        onDismiss = onDismiss,
-    )
-}
-
-/** [SendInviteDialog] with the group's join link, for people just invited (by email or from contacts) to [groupName]. */
+/** [SendInviteDialog] with the group's join link, for people just added to [groupName] by email or phone. */
 @Composable
 internal fun SendGroupLinkDialog(
     groupName: String,

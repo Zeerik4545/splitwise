@@ -756,6 +756,19 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         guest
     }
 
+    override suspend fun addToGroup(groupId: String, memberId: String): Result<Unit> = online(OnlineOnly.GROUP) {
+        val user = me()
+        val group = requireMemberOf(groupId, user)
+        require(group.createdBy == user.id) { "Only the owner of ${group.name} can add members" }
+        val member = requireNotNull(getMember(memberId)) { "Person not found" }
+        require(memberId !in group.memberIds) { "${member.name} is already in ${group.name}" }
+        require(group.memberIds.size < LedgerValidation.MAX_GROUP_MEMBERS) {
+            "A group can have at most ${LedgerValidation.MAX_GROUP_MEMBERS} members"
+        }
+        saveGroup(group.copy(memberIds = group.memberIds + memberId))
+        log(groupId, GroupEventType.MEMBER_ADDED, memberId, member.name)
+    }
+
     override suspend fun inviteToGroup(groupId: String, email: String): Result<Invitation> = runCatching {
         val user = me()
         val group = requireMemberOf(groupId, user)

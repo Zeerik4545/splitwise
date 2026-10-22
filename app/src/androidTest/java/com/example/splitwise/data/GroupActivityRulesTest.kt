@@ -186,6 +186,33 @@ class GroupActivityRulesTest {
     }
 
     @Test
+    fun ownerAddsMember_logsAdded() = runBlocking<Unit> {
+        val owner = newUser()
+        val member = newUser()
+        val friend = newUser()
+        val other = newUser()
+        val id = newGroup(owner, listOf(owner.uid, member.uid))
+        val add = { uid: String -> mapOf("memberIds" to FieldValue.arrayUnion(uid)) }
+
+        signIn(member)
+        expectDenied("added by a non-owner") { withEvent(id, add(friend.uid), event("MEMBER_ADDED", member.uid, friend.uid, "Fay")) }
+
+        signIn(owner)
+        assertAllDenied("owner events that don't match the batch", mapOf(
+            "added without adding" to { withEvent(id, null, event("MEMBER_ADDED", owner.uid, friend.uid, "Fay")) },
+            "adds one, logs another" to { withEvent(id, add(other.uid), event("MEMBER_ADDED", owner.uid, friend.uid, "Fay")) },
+            "added while already a member" to { withEvent(id, null, event("MEMBER_ADDED", owner.uid, member.uid, "Ann")) },
+        ))
+        withEvent(id, add(friend.uid), event("MEMBER_ADDED", owner.uid, friend.uid, "Fay"))
+
+        signIn(friend)
+        assertEquals(
+            listOf("GROUP_CREATED", "MEMBER_ADDED"),
+            log(id).orderBy("createdAt").get().awaitWithin().documents.map { it.getString("type") },
+        )
+    }
+
+    @Test
     fun joins_byLinkAndByInvitation_logJoined() = runBlocking<Unit> {
         val owner = newUser()
         val joiner = newUser()

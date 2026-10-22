@@ -4,7 +4,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
 
-/** Groups & People hub, group/person detail and the group composer with its validation errors. */
+/** Groups & People hub, group/person detail, Add people, and the group composer with its validation errors. */
 @RunWith(Parameterized::class)
 class GroupsA11yTest(mode: A11yMode) : ShellA11yTest(mode) {
 
@@ -17,6 +17,9 @@ class GroupsA11yTest(mode: A11yMode) : ShellA11yTest(mode) {
 
         click("Trip to Tokyo 🇯🇵")
         check("Group detail")
+        click("Add people")
+        check("Add people")
+        click("Close")
         back()
 
         click("People")

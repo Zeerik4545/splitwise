@@ -150,15 +150,6 @@
     <string name="composer_currency_fixed">The currency can\'t be changed after the group is created.</string>
     <string name="group_category_label">Category</string>
     <string name="composer_people_title">People</string>
-    <string name="composer_choose_people">Choose people</string>
-    <string name="composer_no_people">Add friends first, or add guests and invite people by email below.</string>
-    <string name="composer_guests_title">Guests</string>
-    <string name="composer_guests_hint">Guests don\'t need an account. They can pay and be part of splits in this group only.</string>
-    <string name="composer_guest_name_label">Guest name</string>
-    <string name="composer_add_guest">Add guest</string>
-    <string name="composer_invites_title">Invite by email</string>
-    <string name="composer_invite_email_label">Email address</string>
-    <string name="composer_add_invite">Add invite</string>
     <string name="composer_remove_item">Remove %1$s</string>
     <string name="composer_summary_title">Summary</string>
     <string name="composer_summary_members">Members (%1$d)</string>
@@ -173,8 +164,6 @@
 
     <!-- Group detail: members -->
     <string name="group_members_title">Group Members</string>
-    <string name="group_add_guest">Add guest</string>
-    <string name="group_invite_by_email">Invite by email</string>
     <string name="group_edit">Rename or recategorize</string>
     <string name="group_edit_title">Edit group</string>
     <string name="group_currency_locked">Currency: %1$s (fixed)</string>
@@ -184,10 +173,6 @@
     <string name="group_leave_body">You\'ll stop seeing this group and its expenses.</string>
     <string name="group_leave_blocked_title">You can\'t leave yet</string>
     <string name="group_left">You left %1$s</string>
-    <string name="group_add_guest_title">Add a guest to %1$s</string>
-    <string name="group_guest_added">%1$s added as a guest</string>
-    <string name="group_invite_title">Invite someone to %1$s</string>
-    <string name="group_send_invite">Send invite</string>
     <string name="member_name_you">%1$s (You)</string>
     <string name="member_name_guest">%1$s (guest)</string>
     <string name="badge_owner">Owner</string>
