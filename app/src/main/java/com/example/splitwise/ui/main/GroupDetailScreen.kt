@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Balance
@@ -364,7 +363,7 @@ internal fun InkPanel(label: String, modifier: Modifier = Modifier, content: @Co
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(panel, RoundedCornerShape(24.dp))
+            .background(panel, MaterialTheme.shapes.extraLarge)
             .semantics(mergeDescendants = true) {}
             .padding(horizontal = 20.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),

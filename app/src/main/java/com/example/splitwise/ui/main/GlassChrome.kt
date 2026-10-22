@@ -19,10 +19,12 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -36,6 +38,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -46,12 +49,15 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -60,10 +66,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -74,22 +81,32 @@ import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
@@ -158,6 +175,31 @@ private fun glassRim(): Brush {
         Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.04f)))
     } else {
         Brush.verticalGradient(listOf(scheme.outlineVariant, scheme.outlineVariant.copy(alpha = 0.45f)))
+    }
+}
+
+/**
+ * iOS's tertiary system fill, for controls that sit in the page rather than float over it (search fields, segment
+ * tracks, capsules). As Apple's HIG has it, Liquid Glass is only for the floating layer: bars, the FAB, docks, menus.
+ * Placeholder and icon ink on it is onSurfaceVariant, >= 5:1 in both themes.
+ */
+@Composable
+internal fun contentFill(): Color {
+    val scheme = MaterialTheme.colorScheme
+    return if (scheme.surface.luminance() < 0.5f) scheme.surfaceContainerHighest else scheme.surfaceContainerHigh
+}
+
+/**
+ * The ground under controls pinned over a scrolling list (a search field, segments): the page colour, so rows pass
+ * under them out of sight, softening over the last [fade] the way iOS's scroll edge effect does. Put it before the
+ * header's padding so it covers that too.
+ */
+@Composable
+internal fun Modifier.scrollEdge(fade: Dp = 8.dp): Modifier {
+    val ground = MaterialTheme.colorScheme.background
+    return drawBehind {
+        val solid = (1f - fade.toPx() / size.height).coerceIn(0f, 1f)
+        drawRect(Brush.verticalGradient(0f to ground, solid to ground, 1f to ground.copy(alpha = 0f)))
     }
 }
 
@@ -348,6 +390,10 @@ private fun DrawScope.drawLiquidLight(glow: Brush, radius: Float, at: Offset, pr
  * Floating icon-only tab bar on Liquid Glass. The selected tab sits in an orange capsule that flows between tabs
  * ([LiquidSelection]): the bar pops under the tap, and the capsule can be dragged. Each tab keeps its name in
  * semantics (TalkBack, tests) and is a 48dp+ target.
+ *
+ * [minimized] ([TabBarMinimize]) folds it, as iOS 26 does on scrolling down: the glass shrinks on a spring to a 64dp
+ * circle at the start holding the selected tab's icon, the other tabs fading as it goes; a tap there ([onExpand])
+ * springs it open. With animations off it just swaps.
  */
 @Composable
 internal fun GlassTabBar(
@@ -355,35 +401,118 @@ internal fun GlassTabBar(
     selected: TopLevelTab,
     onSelect: (TopLevelTab) -> Unit,
     modifier: Modifier = Modifier,
+    minimized: Boolean = false,
+    onExpand: () -> Unit = {},
 ) {
     val tabs = TopLevelTab.entries
     val labels = tabs.map { stringResource(it.label) }
-    LiquidSelectionBar(
-        backdrop = backdrop,
-        count = tabs.size,
-        selected = tabs.indexOf(selected),
-        onSelect = { onSelect(tabs[it]) },
-        inset = 6.dp,
-        swell = 16.dp,
-        modifier = modifier.padding(horizontal = 24.dp).fillMaxWidth().height(64.dp),
-        // Icon-only: the name stays in semantics, so TalkBack (and tests) still read "Activity" etc.
-        itemModifier = { Modifier.fillMaxHeight().semantics { text = AnnotatedString(labels[it]) } },
-    ) { index, ink ->
-        Icon(tabs[index].icon, contentDescription = null, tint = ink)
+    val fold = remember { Animatable(if (minimized) 1f else 0f, visibilityThreshold = 0.001f) }
+    LaunchedEffect(minimized) {
+        val to = if (minimized) 1f else 0f
+        if (reducedMotion(coroutineContext)) fold.snapTo(to) else fold.animateTo(to, FoldSpring)
+    }
+    // Read in composition only as they flip, not every frame of the fold.
+    val folded by remember { derivedStateOf { fold.value >= 1f } }
+    val open by remember { derivedStateOf { fold.value <= 0f } }
+    Box(modifier.padding(horizontal = 24.dp).fillMaxWidth().height(64.dp)) {
+        // Folded all the way, the bar goes: the circle below carries its own glass, and the content beside it takes touches.
+        if (!(minimized && folded)) {
+            LiquidSelectionBar(
+                backdrop = backdrop,
+                count = tabs.size,
+                selected = tabs.indexOf(selected),
+                onSelect = { onSelect(tabs[it]) },
+                inset = 6.dp,
+                swell = 16.dp,
+                modifier = Modifier.fillMaxSize().then(if (minimized) Modifier.clearAndSetSemantics {} else Modifier),
+                // Icon-only: the name stays in semantics, so TalkBack (and tests) still read "Activity" etc.
+                itemModifier = { Modifier.fillMaxHeight().semantics { text = AnnotatedString(labels[it]) } },
+                fold = { fold.value },
+            ) { index, ink ->
+                Icon(tabs[index].icon, contentDescription = null, tint = ink)
+            }
+        }
+        if (minimized || !open) {
+            val press = rememberLiquidPress()
+            val description = stringResource(R.string.nav_show_tabs, stringResource(selected.label))
+            Box(
+                Modifier
+                    .size(64.dp)
+                    .graphicsLayer { alpha = fold.value.coerceIn(0f, 1f) }
+                    .then(if (minimized && folded) Modifier.liquidGlass(backdrop, CircleShape, press = press) else Modifier)
+                    .clip(CircleShape)
+                    .then(
+                        if (minimized) {
+                            Modifier
+                                .clickable(interactionSource = null, indication = press, role = Role.Button, onClick = onExpand)
+                                .semantics { contentDescription = description }
+                        } else {
+                            Modifier.clearAndSetSemantics {}
+                        },
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(selected.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            }
+        }
     }
 }
 
-/** Two or more text segments on one glass track, the selection sliding between them like the tab bar's. */
+/** The tab bar folding and opening: a touch of overshoot, settled in about a third of a second. */
+private val FoldSpring = spring(dampingRatio = 0.8f, stiffness = 380f, visibilityThreshold = 0.001f)
+
+/**
+ * iOS 26's `tabBarMinimizeBehavior(.onScrollDown)` for [GlassTabBar]: give the content [minimizeOnScroll]. A finger
+ * scrolling the page on (down it) for [travel] px minimizes the bar; scrolling back as far restores it. Only scrolling
+ * under a finger counts, so TalkBack's and tests' scroll actions, and scrolling by code, leave the bar as it is.
+ */
+@Stable
+internal class TabBarMinimize(private val travel: Float) : NestedScrollConnection {
+    var minimized by mutableStateOf(false)
+    internal var touching = false
+
+    /** Scrolled so far in one direction: negative is on down the page. */
+    private var run = 0f
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        val dy = consumed.y
+        if (touching && dy != 0f) {
+            run = if ((dy < 0f) == (run < 0f)) run + dy else dy // a turn starts the count again
+            if (run <= -travel) minimized = true else if (run >= travel) minimized = false
+        }
+        return Offset.Zero
+    }
+}
+
+/** Watches the content's scrolling (and whether a finger is on it) for [state]; consumes nothing. */
+internal fun Modifier.minimizeOnScroll(state: TabBarMinimize): Modifier =
+    nestedScroll(state).pointerInput(state) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            state.touching = true
+            try {
+                do {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                } while (event.changes.any { it.pressed })
+            } finally {
+                state.touching = false
+            }
+        }
+    }
+
+/**
+ * Two or more text segments, iOS's segmented control: a filled track (it sits in the page, so no glass) with a raised
+ * thumb that slides between them like the tab bar's selection.
+ */
 @Composable
 internal fun GlassSegmentedRow(
-    backdrop: Backdrop,
     options: List<String>,
     selected: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LiquidSelectionBar(
-        backdrop = backdrop,
+        backdrop = null,
         count = options.size,
         selected = selected,
         onSelect = onSelect,
@@ -397,14 +526,18 @@ internal fun GlassSegmentedRow(
 }
 
 /**
- * [count] equal slots on a glass capsule with an orange selection that flows between them, as iOS 26's tab bar: see
- * [LiquidSelection]. A tap selects at once (the motion is only visual); the capsule also drags, settling on release.
+ * [count] equal slots on a capsule with a selection that flows between them, as iOS 26's tab bar: see
+ * [LiquidSelection]. A tap selects at once (the motion is only visual) with iOS's selection tick, if the system's
+ * touch feedback is on; the capsule also drags, settling on release.
  * Under a press the bar [swell]s that much, items and all, while the capsule only slides; [inset] is the gutter round
- * the slots. Layers, bottom to top: the glass (with the light riding on the capsule), the capsule, the items in [ink].
+ * the slots. Layers, bottom to top: the track (with the light riding on the capsule), the capsule, the items in [ink].
+ * On a [backdrop] the track is glass and the capsule orange (the tab bar); without one (a control in the page) the
+ * track is [contentFill] and the capsule a raised thumb, as iOS's segmented control. [fold] (the tab bar's minimize, 0
+ * to 1) narrows the track to a circle at the start, the bar's height across, and fades the capsule and items.
  */
 @Composable
 private fun LiquidSelectionBar(
-    backdrop: Backdrop,
+    backdrop: Backdrop?,
     count: Int,
     selected: Int,
     onSelect: (Int) -> Unit,
@@ -412,6 +545,7 @@ private fun LiquidSelectionBar(
     swell: Dp,
     modifier: Modifier,
     itemModifier: (index: Int) -> Modifier,
+    fold: () -> Float = { 0f },
     item: @Composable (index: Int, ink: Color) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -419,13 +553,37 @@ private fun LiquidSelectionBar(
     // Back, a test, any change not made here: it flows without the press. Unchanged (first composition), it stays put.
     LaunchedEffect(selection, selected) { selection.select(selected, pressed = false) }
     val settled by rememberUpdatedState<(Int) -> Unit> { if (it != selected) onSelect(it) }
+    val haptics = LocalHapticFeedback.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val scheme = MaterialTheme.colorScheme
+    val fill = contentFill()
+    val track = if (backdrop != null) {
+        Modifier.liquidGlass(backdrop, CircleShape, layer = { swellBar(selection, swell) })
+    } else {
+        Modifier
+            .graphicsLayer {
+                swellBar(selection, swell)
+                shape = CircleShape
+                clip = true
+            }
+            .background(fill)
+    }
+    // iOS's thumb: white on the light track; in the dark, a step lighter than the track (text on it stays >= 6:1).
+    val thumb = when {
+        backdrop != null -> scheme.primaryContainer
+        scheme.surface.luminance() < 0.5f -> lerp(fill, scheme.onSurface, 0.22f)
+        else -> scheme.surface
+    }
     Box(modifier) {
         Box(
             Modifier
                 .matchParentSize()
-                .liquidGlass(backdrop, CircleShape, layer = { swellBar(selection, swell) })
+                .layout { measurable, constraints ->
+                    val width = constraints.maxWidth + (constraints.maxHeight - constraints.maxWidth) * fold()
+                    val placeable = measurable.measure(Constraints.fixed(width.roundToInt().coerceAtLeast(0), constraints.maxHeight))
+                    layout(constraints.maxWidth, constraints.maxHeight) { placeable.placeRelative(0, 0) }
+                }
+                .then(track)
                 .drawWithCache {
                     val radius = min(size.minDimension, 48.dp.toPx()) * 1.5f
                     val glow = liquidGlow(radius)
@@ -442,11 +600,14 @@ private fun LiquidSelectionBar(
         Box(
             Modifier
                 .fillMaxWidth()
-                .graphicsLayer { swellBar(selection, swell) }
-                .pointerInput(selection, rtl) { dragCapsule(selection, inset.toPx(), rtl) { settled(it) } }
+                .graphicsLayer {
+                    swellBar(selection, swell)
+                    alpha = (1f - fold()).coerceIn(0f, 1f)
+                }
+                .pointerInput(selection, rtl) { dragCapsule(selection, inset.toPx(), rtl, haptics) { settled(it) } }
                 .padding(inset),
         ) {
-            LiquidCapsule(selection, Modifier.matchParentSize())
+            LiquidCapsule(selection, thumb, raised = backdrop == null, Modifier.matchParentSize())
             Row(Modifier.fillMaxWidth().selectableGroup()) {
                 repeat(count) { index ->
                     val isSelected = index == selected
@@ -460,6 +621,7 @@ private fun LiquidSelectionBar(
                                 indication = rememberLiquidPress(touch = false),
                                 role = Role.Tab,
                                 onClick = {
+                                    if (!isSelected) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                                     selection.select(index, pressed = true)
                                     onSelect(index)
                                 },
@@ -467,7 +629,7 @@ private fun LiquidSelectionBar(
                             .then(itemModifier(index)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        item(index, if (isSelected) scheme.onPrimaryContainer else scheme.onSurface)
+                        item(index, if (isSelected && backdrop != null) scheme.onPrimaryContainer else scheme.onSurface)
                     }
                 }
             }
@@ -483,9 +645,9 @@ private fun GraphicsLayerScope.swellBar(selection: LiquidSelection, swell: Dp) {
     translationX = selection.lean(size.width, 4.dp.toPx())
 }
 
-/** The orange capsule, placed at the selection's slot in the layout phase: it slides, never changing shape. */
+/** The capsule, placed at the selection's slot in the layout phase: it slides, never changing shape. [raised]: a soft shadow. */
 @Composable
-private fun LiquidCapsule(selection: LiquidSelection, modifier: Modifier) {
+private fun LiquidCapsule(selection: LiquidSelection, color: Color, raised: Boolean, modifier: Modifier) {
     Box(
         modifier
             .layout { measurable, constraints ->
@@ -495,47 +657,63 @@ private fun LiquidCapsule(selection: LiquidSelection, modifier: Modifier) {
                     capsule.placeRelative((selection.position.value * slot).roundToInt(), 0)
                 }
             }
-            .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+            .then(if (raised) Modifier.shadow(2.dp, CircleShape) else Modifier)
+            .background(color, CircleShape),
     )
 }
 
 /**
- * A finger landing on the capsule presses it; dragged, the capsule follows (as in Kyant's catalog) and on release
- * settles in the nearest slot, which [onSettle] gets. A touch elsewhere is the tabs' own. Taps aren't consumed, so
- * the tab under the finger still gets its click; a drag is, which cancels that click.
+ * A finger landing on the capsule presses it; dragged, the capsule follows (as in Kyant's catalog), ticking as it
+ * passes into each slot like iOS's segmented control, and on release settles in the nearest slot, which [onSettle]
+ * gets. A touch elsewhere is the tabs' own. Taps aren't consumed, so the tab under the finger still gets its click; a
+ * drag is, which cancels that click.
  */
-private suspend fun PointerInputScope.dragCapsule(selection: LiquidSelection, inset: Float, rtl: Boolean, onSettle: (Int) -> Unit) {
+private suspend fun PointerInputScope.dragCapsule(
+    selection: LiquidSelection,
+    inset: Float,
+    rtl: Boolean,
+    haptics: HapticFeedback,
+    onSettle: (Int) -> Unit,
+) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         val width = size.width.toFloat()
         if (slotAt(down.position.x, width, inset, selection.count, rtl) != selection.target) return@awaitEachGesture
         val slot = (width - 2 * inset) / selection.count
         val along = if (rtl) -1f else 1f
+        var nearest = selection.target
+        fun drag(px: Float) {
+            val now = selection.drag(px * along / slot, px)
+            if (now != nearest) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+            nearest = now
+        }
         selection.touch()
         val start = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
             change.consume()
-            selection.drag(over * along / slot, over)
+            drag(over)
         }
         if (start == null) return@awaitEachGesture selection.lift()
         horizontalDrag(start.id) { change ->
-            val dx = change.positionChange().x
             change.consume()
-            selection.drag(dx * along / slot, dx)
+            drag(change.positionChange().x)
         }
         onSettle(selection.settle())
     }
 }
 
-/** Search field on a glass capsule. The placeholder is the field's name, so it is the label TalkBack and tests find. */
+/**
+ * Search field on a filled capsule ([contentFill]), as iOS's in-page search bar; it lights and swells under a finger
+ * like the glass controls. Pinned over a list, give its container [scrollEdge]. The placeholder is the field's name,
+ * so it is the label TalkBack and tests find.
+ */
 @Composable
 internal fun GlassSearchField(
-    backdrop: Backdrop,
     query: String,
     onQueryChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
 ) {
-    val ink = MaterialTheme.colorScheme.onSurface
+    val ink = MaterialTheme.colorScheme.onSurfaceVariant
     val presses = remember { MutableInteractionSource() }
     val press = rememberLiquidPress()
     TextField(
@@ -557,16 +735,15 @@ internal fun GlassSearchField(
             unfocusedContainerColor = Color.Transparent,
             focusedIndicatorColor = Color.Transparent,
             unfocusedIndicatorColor = Color.Transparent,
-            // onSurface, not onSurfaceVariant: grey would need a near-opaque surface to keep 4.5:1 over what scrolls by.
-            focusedPlaceholderColor = ink.copy(alpha = 0.75f),
-            unfocusedPlaceholderColor = ink.copy(alpha = 0.75f),
+            focusedPlaceholderColor = ink,
+            unfocusedPlaceholderColor = ink,
             focusedLeadingIconColor = ink,
             unfocusedLeadingIconColor = ink,
             focusedTrailingIconColor = ink,
             unfocusedTrailingIconColor = ink,
         ),
         interactionSource = presses,
-        modifier = modifier.fillMaxWidth().liquidGlass(backdrop, CircleShape, press = press).indication(presses, press),
+        modifier = modifier.fillMaxWidth().liquidPress(press, CircleShape).background(contentFill()).indication(presses, press),
     )
 }
 
@@ -638,6 +815,7 @@ internal fun GlassButton(
 /**
  * Round glass button for top bars (close, back, more), like Liquid Glass toolbar buttons: a 40dp lens with a rim
  * and soft shadow in a 48dp target, swelling under a finger. No backdrop to bend up there, so it samples nothing.
+ * [inContent]: it sits in the page (beside a search field, say), so it's a [contentFill] circle instead of glass.
  */
 @Composable
 internal fun GlassIconButton(
@@ -646,13 +824,17 @@ internal fun GlassIconButton(
     contentDescription: String?,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    inContent: Boolean = false,
 ) {
     val press = rememberLiquidPress()
     Box(modifier.size(48.dp), contentAlignment = Alignment.Center) {
         Box(
             Modifier
                 .size(40.dp)
-                .liquidGlass(emptyBackdrop(), CircleShape, press = press)
+                .then(
+                    if (inContent) Modifier.liquidPress(press, CircleShape).background(contentFill())
+                    else Modifier.liquidGlass(emptyBackdrop(), CircleShape, press = press),
+                )
                 .clip(CircleShape)
                 .clickable(enabled = enabled, interactionSource = null, indication = press, role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center,
@@ -668,9 +850,10 @@ internal fun GlassIconButton(
 }
 
 /**
- * A screen action as a 48dp glass capsule with an [icon] and [label], for a row of them on the page (group detail's
- * People / Settle up / Balances). Like [GlassIconButton] it sits in the content, so it samples no backdrop.
- * [description] replaces the label for TalkBack when the label alone doesn't name the object.
+ * A screen action as a 48dp capsule with an [icon] and [label], for a row of them on the page (group detail's
+ * People / Settle up / Balances): iOS's gray bordered button, a [contentFill] capsule (it's in the page, so no glass)
+ * that lights and swells under a finger. [description] replaces the label for TalkBack when the label alone doesn't
+ * name the object.
  */
 @Composable
 internal fun GlassCapsule(
@@ -684,8 +867,8 @@ internal fun GlassCapsule(
     Row(
         modifier
             .heightIn(min = 48.dp)
-            .liquidGlass(emptyBackdrop(), CircleShape, press = press)
-            .clip(CircleShape)
+            .liquidPress(press, CircleShape)
+            .background(contentFill())
             .clickable(interactionSource = null, indication = press, role = Role.Button, onClick = onClick)
             .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
             .padding(start = 14.dp, end = 18.dp),
@@ -698,13 +881,9 @@ internal fun GlassCapsule(
 }
 
 /**
- * Top app bar floating over its screen's content. At rest ([scrolled] false) it is flat on the page; once content
- * scrolls beneath it, it fades to frosted glass with a 1dp hairline. The screen's scroll container is the
- * [hazeState] source and applies the Scaffold padding inside its scroll, so the first item starts below the bar.
- * Pass the scroll state's `canScrollBackward` as [scrolled].
- *
- * Tint 0.88, above the pill's ~0.8: the bar can carry secondary text (onSurfaceVariant), which must keep 4.5:1 over
- * the worst content beneath (ink panel in light theme: 4.56; white in dark theme: 5.07).
+ * Top app bar floating over its screen's content, with iOS 26's scroll edge effect ([scrollEdgeEffect]) in place of a
+ * bar of its own. The screen's scroll container is the [hazeState] source and applies the Scaffold padding inside its
+ * scroll, so the first item starts below the bar. Pass the scroll state's `canScrollBackward` as [scrolled].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -716,23 +895,78 @@ internal fun GlassTopAppBar(
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    val glass by animateFloatAsState(if (scrolled) 1f else 0f, label = "topBarGlass")
-    val hairline = MaterialTheme.colorScheme.outlineVariant
-    val glassModifier = if (glass > 0f) {
-        Modifier
-            .hazeEffect(state = hazeState, style = glassStyle(tintAlpha = 0.88f)) { alpha = glass }
-            .drawBehind {
-                val h = 1.dp.toPx()
-                drawRect(hairline.copy(alpha = glass), topLeft = Offset(0f, size.height - h), size = Size(size.width, h))
-            }
-    } else {
-        Modifier
-    }
     TopAppBar(
         title = title,
         navigationIcon = navigationIcon,
         actions = actions,
         colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent),
-        modifier = modifier.then(glassModifier),
+        modifier = modifier.scrollEdgeEffect(hazeState, scrolled),
     )
+}
+
+/**
+ * [GlassTopAppBar] with iOS's large title: the [title] shows large under the bar, and scrolling slides it up under the
+ * bar, which then shows it inline, centred. [collapse] is an exitUntilCollapsed behaviour whose connection is on the
+ * content. Both titles are headings; the one out of sight is transparent, so TalkBack reads the one shown.
+ */
+@ExperimentalMaterial3Api
+@Composable
+internal fun GlassLargeTopAppBar(
+    title: @Composable () -> Unit,
+    hazeState: HazeState,
+    scrolled: Boolean,
+    collapse: TopAppBarScrollBehavior,
+    modifier: Modifier = Modifier,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    val state = collapse.state
+    Column(modifier.scrollEdgeEffect(hazeState, scrolled)) {
+        CenterAlignedTopAppBar(
+            // Comes in as the large title finishes sliding under the bar.
+            title = { Box(Modifier.graphicsLayer { alpha = ((state.collapsedFraction - 0.6f) / 0.4f).coerceIn(0f, 1f) }) { title() } },
+            actions = actions,
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent),
+        )
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clipToBounds()
+                .layout { measurable, constraints ->
+                    // The behaviour collapses it by its own height; it slides up as it goes.
+                    val placeable = measurable.measure(constraints)
+                    val limit = -placeable.height.toFloat()
+                    if (state.heightOffsetLimit != limit) state.heightOffsetLimit = limit
+                    val shown = (placeable.height + state.heightOffset).roundToInt().coerceAtLeast(0)
+                    layout(placeable.width, shown) { placeable.place(0, shown - placeable.height) }
+                }
+                .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+        ) {
+            ProvideTextStyle(MaterialTheme.typography.headlineLarge, title)
+        }
+    }
+}
+
+/**
+ * iOS 26's scroll edge effect for a top bar: no bar of its own. At rest ([scrolled] false) it is flat on the page;
+ * once content scrolls beneath, what passes under blurs and fades into the page colour, fully under the bar's controls
+ * and softening to nothing over its last 16dp, so there's no hard edge or hairline. One masked blur, no more than the
+ * frosted bar it replaces.
+ *
+ * Tint 0.88 under the controls, above the pill's ~0.8: the bar can carry secondary text (onSurfaceVariant), which
+ * must keep 4.5:1 over the worst content beneath (ink panel in light theme: 4.56; white in dark theme: 5.07).
+ */
+@Composable
+private fun Modifier.scrollEdgeEffect(hazeState: HazeState, scrolled: Boolean): Modifier {
+    val glass by animateFloatAsState(if (scrolled) 1f else 0f, label = "topBarGlass")
+    var height by remember { mutableIntStateOf(0) }
+    val fade = with(LocalDensity.current) { 16.dp.toPx() }
+    val sized = onSizeChanged { height = it.height }
+    if (glass <= 0f) return sized
+    val mask = remember(height, fade) {
+        Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = height - fade, endY = height.toFloat())
+    }
+    return sized.hazeEffect(state = hazeState, style = glassStyle(tintAlpha = 0.88f)) {
+        alpha = glass
+        this.mask = mask
+    }
 }

@@ -152,7 +152,7 @@ internal fun AddPeopleScreen(
 
     FullScreenDialog(title = stringResource(R.string.add_people), onDismiss = { if (!busy) onDismiss() }) {
         val list = addPeopleItems(query, { query = it }, people, myEmail, takenEmails, takenGuestNames, picks, ::toggle, contactsState)
-        // The search field and the Add button float on Liquid Glass; the list scrolls under both.
+        // The list scrolls under the search field and the Add button, which floats on Liquid Glass.
         val backdrop = rememberGlassBackdrop()
         val density = LocalDensity.current
         var headerHeight by remember { mutableStateOf(0.dp) }
@@ -183,11 +183,11 @@ internal fun AddPeopleScreen(
                 list()
             }
             GlassSearchField(
-                backdrop,
                 query,
                 { query = it },
                 stringResource(R.string.add_people_search),
                 Modifier
+                    .scrollEdge()
                     .onSizeChanged { headerHeight = with(density) { it.height.toDp() } }
                     .padding(horizontal = 16.dp, vertical = 8.dp),
             )

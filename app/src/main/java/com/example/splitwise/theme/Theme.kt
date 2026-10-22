@@ -2,7 +2,6 @@ package com.example.splitwise.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
@@ -77,13 +76,16 @@ private val LightColorScheme = lightColorScheme(
     onErrorContainer = OnErrorContainerLight,
 )
 
-/** Signage corners: badges 10dp, panels 16dp; nothing pill-soft except Material's own buttons and FAB. */
+/**
+ * Signage corners: badges 10dp, panels 16dp, ink panels and cards 24dp; nothing pill-soft except Material's own buttons
+ * and FAB. All iOS's continuous corners ([ContinuousShape]), so every Material component and card gets them too.
+ */
 val MetroShapes = Shapes(
-    extraSmall = RoundedCornerShape(16.dp), // text fields, menus, snackbars: matched to the glass and the panels
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp),
-    extraLarge = RoundedCornerShape(24.dp),
+    extraSmall = ContinuousShape(16.dp), // text fields, menus, snackbars: matched to the glass and the panels
+    small = ContinuousShape(10.dp),
+    medium = ContinuousShape(12.dp),
+    large = ContinuousShape(16.dp),
+    extraLarge = ContinuousShape(24.dp),
 )
 
 @Composable

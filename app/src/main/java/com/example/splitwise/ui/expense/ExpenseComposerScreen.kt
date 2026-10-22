@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -367,7 +366,7 @@ private fun AllocationPill(allocation: Allocation, locale: Locale, backdrop: Bac
     // Denser glass than the bars (0.9): the status can be error red, which needs 4.5:1 over whatever scrolls by.
     Column(
         Modifier
-            .liquidGlass(backdrop, RoundedCornerShape(24.dp), surfaceAlpha = 0.9f)
+            .liquidGlass(backdrop, MaterialTheme.shapes.extraLarge, surfaceAlpha = 0.9f)
             .padding(horizontal = 20.dp, vertical = 10.dp)
             .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         horizontalAlignment = Alignment.CenterHorizontally,

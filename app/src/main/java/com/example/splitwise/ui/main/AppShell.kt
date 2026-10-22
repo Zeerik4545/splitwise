@@ -7,6 +7,7 @@ import com.example.splitwise.ExpenseDetail
 import com.example.splitwise.ExpenseComposer
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -14,26 +15,45 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.statusBars
@@ -50,11 +70,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.async
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalDensity
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.example.splitwise.Account
@@ -141,6 +163,10 @@ fun AppShell(
 
     // Liquid Glass chrome: content is the backdrop; the tab pill and FAB float over it, and menus over all of it.
     val backdrop = rememberGlassBackdrop()
+    // The tab bar folds away as the content scrolls on, after 24dp of it; a new screen or tab brings it back.
+    val density = LocalDensity.current
+    val tabBar = remember(density) { TabBarMinimize(with(density) { 24.dp.toPx() }) }
+    LaunchedEffect(nav.selectedTab, nav.currentStack.lastOrNull()) { tabBar.minimized = false }
     // Every screen scrolls under the pill: each adds this to its scroll's bottom padding (screens with a
     // FAB use FabClearance, which includes it) so its last item can scroll clear of the glass.
     val bottomGlassPadding = if (inComposer) 0.dp else GlassBarReserve
@@ -168,6 +194,7 @@ fun AppShell(
             Column(
                 Modifier
                     .fillMaxSize()
+                    .minimizeOnScroll(tabBar)
                     .layerBackdrop(backdrop),
             ) {
                 // When the banner shows it takes the status bar inset, so the screen below must not add it again.
@@ -213,6 +240,8 @@ fun AppShell(
                     backdrop = backdrop,
                     selected = nav.selectedTab,
                     onSelect = { nav.selectTab(it) },
+                    minimized = tabBar.minimized,
+                    onExpand = { tabBar.minimized = false },
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
                 )
             }
@@ -547,21 +576,55 @@ private fun ShellNavDisplay(
         }
     }
 
+    // Every screen on the page colour, so the black behind them shows only through the one underneath as it dims.
+    val ground = MaterialTheme.colorScheme.background
+    val opaque = remember(ground) { NavEntryDecorator<NavKey> { Box(Modifier.fillMaxSize().background(ground)) { it.Content() } } }
     // Decorate each tab's stack separately so its saved UI state outlives being off screen.
     val entriesByTab: Map<TopLevelTab, List<NavEntry<NavKey>>> = TopLevelTab.entries.associateWith { tab ->
         rememberDecoratedNavEntries(
             backStack = nav.stacks[tab.ordinal],
-            entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
+            entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), opaque),
             entryProvider = provider,
         )
     }
 
+    // A tab change swaps screens in place, as iOS's tab bar does; only pushes and pops within a tab slide.
+    val tab = nav.selectedTab
+    val shownTab = remember { arrayOf(tab) }
+    val tabSwitch = tab != shownTab[0]
+    SideEffect { shownTab[0] = tab }
     NavDisplay(
         entries = nav.visibleTabs.flatMap { entriesByTab.getValue(it) },
         onBack = nav::goBack,
-        modifier = modifier,
+        modifier = modifier.background(Color.Black),
+        transitionSpec = { if (tabSwitch) Swap else push() },
+        popTransitionSpec = { if (tabSwitch) Swap else pop(NavSlide, NavFade) },
+        // The finger drives it: linear, so the screen stays under the finger, and it finishes from where it's let go.
+        predictivePopTransitionSpec = { pop(tween(NavFollowMillis, easing = LinearEasing), tween(NavFollowMillis, easing = LinearEasing)) },
     )
 }
+
+/**
+ * iOS's push: the new screen slides in from the trailing edge while the one it covers drifts 30% the other way and
+ * dims 10% (fading over the black behind NavDisplay). Start/End slides mirror in RTL. With animations off (Android's
+ * "Remove animations") Compose runs none of it: the screens just swap.
+ */
+private fun AnimatedContentTransitionScope<*>.push(): ContentTransform =
+    slideIntoContainer(SlideDirection.Start, NavSlide) togetherWith
+        (slideOutOfContainer(SlideDirection.Start, NavSlide) { it * 3 / 10 } + fadeOut(NavFade, targetAlpha = UnderAlpha))
+
+/** iOS's pop, [push] reversed: the top screen slides off to the trailing edge, uncovering the one beneath as it brightens. */
+private fun AnimatedContentTransitionScope<*>.pop(slide: FiniteAnimationSpec<IntOffset>, fade: FiniteAnimationSpec<Float>): ContentTransform =
+    (slideIntoContainer(SlideDirection.End, slide) { it * 3 / 10 } + fadeIn(fade, initialAlpha = UnderAlpha)) togetherWith
+        slideOutOfContainer(SlideDirection.End, slide)
+
+private val Swap = ContentTransform(EnterTransition.None, ExitTransition.None)
+private const val UnderAlpha = 0.9f
+private const val NavFollowMillis = 350
+
+// Critically damped, as UIKit's navigation springs: no bounce, settled in about 0.4s.
+private val NavSlide = spring(dampingRatio = 1f, stiffness = 400f, visibilityThreshold = IntOffset.VisibilityThreshold)
+private val NavFade = spring<Float>(dampingRatio = 1f, stiffness = 400f)
 
 /** Group detail and the screens it opens, for [groupId]: what leaving the group pops. */
 private fun NavKey.belongsToGroup(groupId: String): Boolean = when (this) {
@@ -572,10 +635,12 @@ private fun NavKey.belongsToGroup(groupId: String): Boolean = when (this) {
 }
 
 /**
- * Top bar for a bottom-bar destination; detail screens bring their own bar with a back button.
+ * Top bar for a bottom-bar destination, with iOS's large title that collapses into the bar as the content scrolls;
+ * detail screens bring their own bar with a back button.
  * With a [scrollState] the content fills the area under the glass bar and gets the bar's height as `top`
  * to pad inside its scroll; without one (screens with a fixed search header) it sits below the bar and `top` is 0.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TopLevelScaffold(
     @StringRes title: Int,
@@ -584,17 +649,20 @@ private fun TopLevelScaffold(
     content: @Composable (top: Dp) -> Unit,
 ) {
     val topBarHaze = remember { HazeState() }
+    // Content that can't scroll leaves the large title be, as on iOS.
+    val largeTitle = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
+        canScroll = { scrollState == null || scrollState.canScrollForward || scrollState.canScrollBackward },
+    )
     Scaffold(
         topBar = {
-            GlassTopAppBar(
+            GlassLargeTopAppBar(
                 title = { Text(stringResource(title), Modifier.semantics { heading() }) },
                 hazeState = topBarHaze,
                 scrolled = scrollState?.canScrollBackward == true,
+                collapse = largeTitle,
                 actions = { // M7: global search entry
                     if (onSearch != null) {
-                        IconButton(onClick = onSearch) {
-                            Icon(Icons.Default.Search, contentDescription = stringResource(R.string.search_action))
-                        }
+                        GlassIconButton(onClick = onSearch, icon = Icons.Default.Search, contentDescription = stringResource(R.string.search_action))
                     }
                 },
             )
@@ -602,6 +670,7 @@ private fun TopLevelScaffold(
     ) { padding ->
         Box(
             Modifier
+                .nestedScroll(largeTitle.nestedScrollConnection)
                 .then(if (scrollState != null) Modifier.hazeSource(topBarHaze) else Modifier.padding(padding))
                 .consumeWindowInsets(padding),
         ) { content(if (scrollState != null) padding.calculateTopPadding() else 0.dp) }

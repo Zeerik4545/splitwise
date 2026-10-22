@@ -8,7 +8,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.LocalContentColor
@@ -25,7 +24,6 @@ import com.example.splitwise.ui.expense.PanelMuted
 import com.example.splitwise.ui.main.GlassSegmentedRow
 import com.example.splitwise.ui.main.liquidPress
 import com.example.splitwise.ui.main.rememberLiquidPress
-import com.kyant.backdrop.backdrops.emptyBackdrop
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -330,9 +328,7 @@ private fun SplitSection(
         SplitMethodKind.PERCENTAGE to R.string.ecomp_method_percent,
         SplitMethodKind.SHARES to R.string.ecomp_method_shares,
     )
-    // The app's glass segmented control; nothing floats behind it here, so it's glass without a backdrop.
     GlassSegmentedRow(
-        backdrop = emptyBackdrop(),
         options = methods.map { stringResource(it.second) },
         selected = methods.indexOfFirst { it.first == form.method }.coerceAtLeast(0),
         onSelect = { onMethod(methods[it].first) },
@@ -342,7 +338,7 @@ private fun SplitSection(
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(MaterialTheme.shapes.extraLarge)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .padding(horizontal = 12.dp, vertical = 4.dp),
     ) {
@@ -495,7 +491,7 @@ private fun HeroPanel(
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(MaterialTheme.shapes.extraLarge)
             .background(if (dark) InkSoft else Ink)
             .padding(horizontal = 8.dp, vertical = 16.dp),
     ) {
@@ -583,7 +579,7 @@ private fun ContextCapsule(
     actionDescription: String? = null,
 ) {
     // 24dp corners: a capsule at one line, still a pill when a long name or a large font wraps it.
-    val shape = RoundedCornerShape(24.dp)
+    val shape = MaterialTheme.shapes.extraLarge
     val press = rememberLiquidPress()
     Row(
         modifier
