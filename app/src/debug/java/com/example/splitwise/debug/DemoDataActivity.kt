@@ -5,10 +5,12 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,8 +42,11 @@ class DemoDataActivity : ComponentActivity() {
                     .getOrElse { "Seeding failed: ${it.message}" }
                 Log.i("DemoData", text)
             }
-            Column(Modifier.padding(24.dp).verticalScroll(rememberScrollState())) {
-                Text(text, style = MaterialTheme.typography.bodyLarge)
+            // A Surface, so the text has a background and colour to sit on (the window behind it is dark).
+            Surface(Modifier.fillMaxSize()) {
+                Column(Modifier.padding(24.dp).verticalScroll(rememberScrollState())) {
+                    Text(text, style = MaterialTheme.typography.bodyLarge)
+                }
             }
         }
     }

@@ -1,5 +1,6 @@
 package com.example.splitwise.debug
 
+import com.example.splitwise.data.AddFriendResult
 import com.example.splitwise.data.SplitwiseRepository
 import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.ExpenseCategory
@@ -31,10 +32,18 @@ object DemoData {
     private const val DAY = 86_400_000L
 
     /**
+     * Registered test accounts (created in the Auth emulator, password demo1234) that become the user's friends:
+     * Sara Malik, Ali Khan (phone +923001112233) and Zara Ahmed, in that order.
+     */
+    val FRIEND_EMAILS = listOf("sara@test.dev", "ali@test.dev", "zara@test.dev")
+
+    /**
      * People: Flatmates = you, Amina, Ben. Book Club = you, Dara, Eli, Farah. Beach Trip (EUR) = you, Gus, Hana, Ivan.
      * Flatmates is built so you owe Amina exactly USD 31.12 (3 expenses) and Ben USD 30.00 (task 5).
+     * With all three [friends] (uids, in [FRIEND_EMAILS] order): Weekend Trip (PKR) with them, plus direct expenses with
+     * Ali and Zara, so the People tab has balances and Ali has two places to settle (the trip and direct).
      */
-    fun build(userId: String, now: Long = System.currentTimeMillis()): DemoPlan {
+    fun build(userId: String, now: Long = System.currentTimeMillis(), friends: List<String> = emptyList()): DemoPlan {
         val p = "demo_${userId.take(8)}_"
         val flat = p + "flatmates"; val club = p + "bookclub"; val beach = p + "beach"
         fun guest(n: String) = Guest("guest_${n.lowercase()}", n)
@@ -42,7 +51,7 @@ object DemoData {
         val dara = guest("Dara").id; val eli = guest("Eli").id; val farah = guest("Farah").id
         val gus = guest("Gus").id; val hana = guest("Hana").id; val ivan = guest("Ivan").id
 
-        val groups = listOf(
+        val groups = mutableListOf(
             Group(flat, "Flatmates", GroupCategory.HOME, Currencies.USD, listOf(userId), userId, listOf(guest("Amina"), guest("Ben"))),
             Group(beach, "Beach Trip", GroupCategory.TRIP, Currencies.EUR, listOf(userId), userId, listOf(guest("Gus"), guest("Hana"), guest("Ivan"))),
             Group(club, "Book Club", GroupCategory.OTHER, Currencies.USD, listOf(userId), userId, listOf(guest("Dara"), guest("Eli"), guest("Farah"))),
@@ -50,7 +59,7 @@ object DemoData {
 
         var n = 0
         fun expense(
-            key: String, group: String, cur: CurrencyCode, title: String, minor: Long, payer: String, method: SplitMethod,
+            key: String, group: String?, cur: CurrencyCode, title: String, minor: Long, payer: String, method: SplitMethod,
             cat: ExpenseCategory, daysAgo: Int,
         ): Expense {
             val total = Money(minor, cur)
@@ -73,7 +82,7 @@ object DemoData {
         val food = ExpenseCategory.FOOD_AND_DRINKS; val groc = ExpenseCategory.GROCERIES
         val bills = ExpenseCategory.RENT_AND_UTILITIES; val fun_ = ExpenseCategory.ENTERTAINMENT
 
-        val expenses = listOf(
+        val expenses = mutableListOf(
             // Flatmates: you -> Amina 52.00/2 + 22.24/2 - 12.00/2 = 31.12; you -> Ben 60.00 * 50% = 30.00.
             expense("groceries", flat, usd, "Groceries", 5200, amina, SplitMethod.Equal(listOf(u, amina)), groc, 12),
             expense("cleaning", flat, usd, "Cleaning supplies", 2224, amina, SplitMethod.Equal(listOf(u, amina)), bills, 9),
@@ -93,6 +102,18 @@ object DemoData {
             expense("sunscreen", beach, eur, "Sunscreen", 2400, u, SplitMethod.Equal(listOf(u, gus, hana, ivan)), ExpenseCategory.SHOPPING, 33),
             expense("icecream", beach, eur, "Ice cream", 1440, hana, SplitMethod.Equal(listOf(u, gus, hana, ivan)), food, 32),
         )
+        if (friends.size == FRIEND_EMAILS.size) {
+            val (sara, ali, zara) = friends
+            val weekend = p + "weekend"; val pkr = Currencies.PKR; val all = listOf(u, sara, ali, zara)
+            groups += Group(weekend, "Weekend Trip", GroupCategory.TRIP, pkr, all, userId, emptyList())
+            expenses += listOf(
+                expense("hotel", weekend, pkr, "Hotel", 3_000_000, u, SplitMethod.Equal(all), bills, 4),
+                expense("dinner", weekend, pkr, "Dinner", 800_000, ali, SplitMethod.Equal(all), food, 3),
+                expense("trip_fuel", weekend, pkr, "Fuel", 600_000, zara, SplitMethod.Equal(listOf(u, zara)), ExpenseCategory.TRANSPORT, 3),
+                expense("movie", null, pkr, "Movie tickets", 240_000, u, SplitMethod.Equal(listOf(u, ali)), fun_, 2),
+                expense("lunch", null, pkr, "Lunch", 180_000, zara, SplitMethod.Equal(listOf(u, zara)), food, 1),
+            )
+        }
         val payments = listOf(
             Settlement(p + "pay_gus", beach, gus, u, Money(5000, eur), now - 20 * DAY, note = "Cash at the airport"),
             Settlement(p + "pay_hana", beach, hana, u, Money(3000, eur), now - 19 * DAY, note = "Bank transfer"),
@@ -104,11 +125,20 @@ object DemoData {
 /** Runs [DemoData] through the repository's normal APIs. Safe to run again: creates are idempotent by id. */
 object DemoSeeder {
     suspend fun seed(repo: SplitwiseRepository, userId: String, log: (String) -> Unit = {}): String {
-        val plan = DemoData.build(userId)
         val errors = mutableListOf<String>()
         fun <T> Result<T>.note(what: String) {
             exceptionOrNull()?.let { errors += "$what: ${it.message}"; log("FAILED $what: ${it.message}") }
         }
+        // Friends first: only accounts that exist (never an invitation), linked both ways like Add friend does.
+        withTimeoutOrNull(10_000) { while (repo.members.value.size < 2) delay(200) }
+        val friends = DemoData.FRIEND_EMAILS.mapNotNull { email ->
+            val member = repo.members.value.find { it.email == email } ?: return@mapNotNull null.also { log("No account for $email") }
+            when (val r = repo.addFriendByEmail(email)) {
+                is AddFriendResult.Success, is AddFriendResult.AlreadyFriends -> member.id
+                else -> null.also { errors += "friend $email: $r" }
+            }
+        }
+        val plan = DemoData.build(userId, friends = friends)
 
         plan.groups.forEach { repo.createGroup(it, emptyList()).note("group ${it.name}") }
         plan.expenses.forEach { repo.addExpense(it).note("expense ${it.title}") }
@@ -130,6 +160,7 @@ object DemoSeeder {
             appendLine("- ${g.name} (${g.currency}): ${plan.expenses.count { it.groupId == g.id }} expenses, guests ${g.guests.joinToString { it.name }}")
         }
         appendLine("Task starts: you owe Amina USD 31.12 and Ben USD 30.00 (Flatmates); \"Pizza night\" 84.37 in Book Club.")
+        if (plan.groups.any { it.name == "Weekend Trip" }) appendLine("Friends: Sara Malik, Ali Khan (+923001112233), Zara Ahmed; Weekend Trip + direct expenses with Ali and Zara.")
         append(if (errors.isEmpty()) "Done, no errors." else "Errors:\n" + errors.joinToString("\n"))
     }
 }
