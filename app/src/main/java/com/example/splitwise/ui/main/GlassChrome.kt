@@ -66,6 +66,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
@@ -423,6 +424,38 @@ internal fun GlassIconButton(
                 modifier = Modifier.size(22.dp),
             )
         }
+    }
+}
+
+/**
+ * A screen action as a 48dp glass capsule with an [icon] and [label], for a row of them on the page (group detail's
+ * People / Settle up / Balances). Like [GlassIconButton] it sits in the content, so it samples no backdrop.
+ * [description] replaces the label for TalkBack when the label alone doesn't name the object.
+ */
+@Composable
+internal fun GlassCapsule(
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    description: String? = null,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.94f else 1f, label = "glassCapsulePress")
+    Row(
+        modifier
+            .heightIn(min = 48.dp)
+            .liquidGlass(emptyBackdrop(), CircleShape, pressScale = { scale })
+            .clip(CircleShape)
+            .clickable(interactionSource = interaction, indication = ripple(), role = Role.Button, onClick = onClick)
+            .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
+            .padding(start = 14.dp, end = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 

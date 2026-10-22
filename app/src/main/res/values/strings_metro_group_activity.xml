@@ -2,7 +2,6 @@
 <resources>
     <!-- Group activity log rows (Activity, Overview, Search, group detail). %1$s is who did it ("You" for the user). -->
     <string name="activity_filter_members">Members</string>
-    <string name="group_activity_title">Group activity</string>
     <!-- %2$s group name -->
     <string name="group_activity_created">%1$s created %2$s</string>
     <string name="group_activity_joined">%1$s joined %2$s</string>

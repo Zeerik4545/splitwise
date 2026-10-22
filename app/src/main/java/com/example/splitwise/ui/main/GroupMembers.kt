@@ -14,15 +14,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PersonRemove
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Email
-import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -95,32 +91,7 @@ sealed interface MemberDialog {
     data object ResetLink : MemberDialog
 }
 
-/** Group detail's top-bar overflow menu: Add people (which also shares the join link), rename, and (owner) resetting the link. */
-@Composable
-fun GroupActionsMenu(group: Group, isOwner: Boolean, openDialog: (MemberDialog) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        GlassIconButton(onClick = { open = true }, icon = Icons.Default.MoreVert, contentDescription = stringResource(R.string.group_more_options, group.name))
-        GlassMenu(expanded = open, onDismissRequest = { open = false }) {
-            listOfNotNull(
-                Triple(R.string.add_people, Icons.Outlined.PersonAdd, MemberDialog.AddPeople),
-                Triple(R.string.group_edit, Icons.Outlined.Edit, MemberDialog.Edit),
-                if (isOwner) Triple(R.string.join_reset_link, Icons.Outlined.LinkOff, MemberDialog.ResetLink) else null,
-            ).forEach { (label, icon, dialog) ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(label)) },
-                    leadingIcon = { Icon(icon, contentDescription = null) },
-                    onClick = {
-                        open = false
-                        openDialog(dialog)
-                    },
-                )
-            }
-        }
-    }
-}
-
-/** Members (owner badge, "You"), guests (guest badge), pending invites, and the membership actions. */
+/** Members (owner badge, "You"), guests (guest badge) and pending invites: Add people in the header, remove / cancel on the rows. */
 @OptIn(ExperimentalLayoutApi::class)
 fun LazyListScope.groupMemberItems(
     group: Group,
@@ -132,7 +103,6 @@ fun LazyListScope.groupMemberItems(
     openDialog: (MemberDialog) -> Unit,
 ) {
     val isOwner = group.createdBy == currentUserId
-    // Add people is also in the top bar's overflow menu (GroupActionsMenu), with rename.
     item(key = "members_header") {
         SectionHeader(stringResource(R.string.group_members_title)) {
             TextButton(onClick = { openDialog(MemberDialog.AddPeople) }) {
@@ -166,13 +136,30 @@ fun LazyListScope.groupMemberItems(
             )
         }
     }
-    if (!isOwner) {
-        item(key = "leave") {
-            OutlinedButton(
-                onClick = { openDialog(actions.leaveBlockedReason()?.let { MemberDialog.LeaveBlocked(it) } ?: MemberDialog.Leave) },
-                modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
-                shape = MaterialTheme.shapes.small,
-            ) { Text(stringResource(R.string.group_leave)) }
+}
+
+/** Leave group, for members but the owner: the confirm dialog, or why they can't leave yet (owner, open balance). */
+@Composable
+internal fun LeaveGroupButton(actions: GroupMemberActions, openDialog: (MemberDialog) -> Unit, modifier: Modifier = Modifier) {
+    OutlinedButton(
+        onClick = { openDialog(actions.leaveBlockedReason()?.let { MemberDialog.LeaveBlocked(it) } ?: MemberDialog.Leave) },
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.small,
+    ) { Text(stringResource(R.string.group_leave)) }
+}
+
+/** Fetches (or creates) the group's join link, then opens the share sheet; a failure goes to the snackbar. */
+@Composable
+internal fun rememberShareJoinLink(groupName: String, actions: GroupMemberActions): () -> Unit {
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    return {
+        scope.launch {
+            actions.joinLink().fold(
+                onSuccess = { shareText(context, joinShareText(context, groupName, it)) },
+                onFailure = { actions.showMessage(it.message ?: resources.getString(R.string.error_unknown)) },
+            )
         }
     }
 }
@@ -278,9 +265,9 @@ fun GroupMemberDialogs(
 ) {
     val group = groupUi.group
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
     val resources = LocalResources.current
     val failed = { e: Throwable -> e.message ?: resources.getString(R.string.error_unknown) }
+    val shareLink = rememberShareJoinLink(group.name, actions)
     var letThemKnow by remember { mutableStateOf<LetThemKnow?>(null) }
     letThemKnow?.let {
         SendGroupLinkDialog(groupName = group.name, to = it.to, emails = it.emails, phones = it.phones, joinLink = actions.joinLink, onDismiss = { letThemKnow = null })
@@ -324,15 +311,8 @@ fun GroupMemberDialogs(
                 onDismiss()
             },
             onDismiss = onDismiss,
-            // Fetches (or creates) the join link, then opens the share sheet over this screen.
-            onShareLink = {
-                scope.launch {
-                    actions.joinLink().fold(
-                        onSuccess = { shareText(context, joinShareText(context, group.name, it)) },
-                        onFailure = { actions.showMessage(failed(it)) },
-                    )
-                }
-            },
+            // The share sheet opens over this screen.
+            onShareLink = shareLink,
         )
         MemberDialog.Edit -> EditGroupDialog(group = group, onDismiss = onDismiss, onSave = actions.update)
         is MemberDialog.Remove -> ConfirmDialog(

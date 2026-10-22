@@ -70,7 +70,9 @@ import com.example.splitwise.ui.account.PrivacyScreen
 import com.example.splitwise.ui.account.ProfileScreen
 import com.example.splitwise.ui.account.SecurityScreen
 import com.example.splitwise.Activity
+import com.example.splitwise.GroupBalances
 import com.example.splitwise.GroupDetail
+import com.example.splitwise.GroupSettings
 import com.example.splitwise.GroupsAndPeople
 import com.example.splitwise.NewGroup
 import com.example.splitwise.Overview
@@ -81,6 +83,7 @@ import com.example.splitwise.ui.search.SearchScreen
 import com.example.splitwise.R
 import com.example.splitwise.data.SyncState
 import com.example.splitwise.data.model.Member
+import com.example.splitwise.ui.GroupUiModel
 import com.example.splitwise.ui.SplitwiseUiState
 import com.example.splitwise.ui.SplitwiseViewModel
 import com.example.splitwise.ui.common.LoadingState
@@ -250,10 +253,29 @@ private fun ShellNavDisplay(
     val settleDebt: (com.example.splitwise.data.model.Debt) -> Unit = { nav.push(recordPaymentFor(it)) }
     val openSettlement: (com.example.splitwise.data.model.Settlement) -> Unit = { nav.push(SettlementDetail(it.id)) }
     // The group vanishes from local data as soon as the leave is written; show progress (not
-    // "no access") on its detail screen until the leave returns and we navigate back.
+    // "no access") on its screens until the leave returns and we navigate back.
     var leavingGroupId by rememberSaveable { mutableStateOf<String?>(null) }
-    // Outlives the group detail screen, which leaves composition as soon as the leave is applied locally.
+    // Outlives the group settings screen, which leaves composition as soon as the leave is applied locally.
     val shellScope = rememberCoroutineScope()
+
+    /** A group's screens: [content] with the group, progress while it's being left, else "no access" (deleted, or removed). */
+    @Composable
+    fun WithGroup(groupId: String, content: @Composable (GroupUiModel) -> Unit) {
+        SyncStateContainer(
+            syncState = syncState,
+            isEmpty = false,
+            onRetry = retry,
+            onPermissionLost = nav::goBack,
+            empty = {},
+        ) {
+            val groupUi = uiState.groups.find { it.group.id == groupId }
+            when {
+                groupUi != null -> content(groupUi)
+                groupId == leavingGroupId -> LoadingState()
+                else -> PermissionLostState(onBack = nav::goBack)
+            }
+        }
+    }
     val resources = LocalResources.current
     // Payments someone else recorded as paying the user: Overview asks "Looks right" / "Not received".
     val context = LocalContext.current
@@ -363,63 +385,75 @@ private fun ShellNavDisplay(
         entry<AccountSecurity> { SecurityScreen(viewModel, nav::goBack, viewModel::signOut, showMessage) }
         entry<AccountPrivacy> { PrivacyScreen(nav::goBack) }
         entry<GroupDetail> { key ->
-            SyncStateContainer(
-                syncState = syncState,
-                isEmpty = false,
-                onRetry = retry,
-                onPermissionLost = nav::goBack,
-                empty = {},
-            ) {
-                val groupUi = uiState.groups.find { it.group.id == key.groupId }
-                if (groupUi == null && key.groupId == leavingGroupId) {
-                    LoadingState()
-                } else if (groupUi == null) {
-                    // Deleted, or the user was removed from it.
-                    PermissionLostState(onBack = nav::goBack)
-                } else {
-                    GroupDetailScreen(
-                        groupUi = groupUi,
-                        expenses = uiState.allExpenses.filter { it.groupId == key.groupId },
-                        settlements = uiState.allSettlements.filter { it.groupId == key.groupId },
-                        onSettlementClick = openSettlement,
-                        debts = viewModel.getGroupDebts(key.groupId),
-                        memberBalances = viewModel.getGroupBalances(key.groupId),
-                        currentUserId = currentUser.id,
-                        onBack = nav::goBack,
-                        onAddExpense = { nav.push(ExpenseComposer(groupId = key.groupId)) },
-                        onSettleUp = { nav.push(it?.let(::recordPaymentFor) ?: RecordPayment(groupId = key.groupId)) },
-                        onExpenseClick = openExpense,
-                        memberActions = GroupMemberActions(
-                            people = uiState.members,
-                            myEmail = currentUser.email,
-                            addMember = { viewModel.addToGroup(key.groupId, it) },
-                            addGuest = { viewModel.addGuest(key.groupId, it) },
-                            invite = { viewModel.inviteToGroup(key.groupId, it) },
-                            update = { name, category -> viewModel.updateGroup(key.groupId, name, category) },
-                            remove = { viewModel.removeFromGroup(key.groupId, it) },
-                            leave = {
-                                leavingGroupId = key.groupId
-                                val groupName = groupUi.group.name
-                                shellScope.async {
-                                    viewModel.leaveGroup(key.groupId).also { result ->
-                                        if (result.isSuccess) {
-                                            nav.goBack()
-                                            showMessage(resources.getString(R.string.group_left, groupName))
-                                        }
-                                        leavingGroupId = null
+            WithGroup(key.groupId) { groupUi ->
+                GroupDetailScreen(
+                    groupUi = groupUi,
+                    expenses = uiState.allExpenses.filter { it.groupId == key.groupId },
+                    settlements = uiState.allSettlements.filter { it.groupId == key.groupId },
+                    debts = viewModel.getGroupDebts(key.groupId),
+                    currentUserId = currentUser.id,
+                    onBack = nav::goBack,
+                    onAddExpense = { nav.push(ExpenseComposer(groupId = key.groupId)) },
+                    onSettleUp = { nav.push(it?.let(::recordPaymentFor) ?: RecordPayment(groupId = key.groupId)) },
+                    onExpenseClick = openExpense,
+                    onSettlementClick = openSettlement,
+                    onOpenSettings = { atMembers -> nav.push(GroupSettings(key.groupId, atMembers)) },
+                    onOpenBalances = { nav.push(GroupBalances(key.groupId)) },
+                )
+            }
+        }
+        entry<GroupBalances> { key ->
+            WithGroup(key.groupId) { groupUi ->
+                GroupBalancesScreen(
+                    groupUi = groupUi,
+                    expenses = uiState.allExpenses.filter { it.groupId == key.groupId },
+                    settlements = uiState.allSettlements.filter { it.groupId == key.groupId },
+                    debts = viewModel.getGroupDebts(key.groupId),
+                    currentUserId = currentUser.id,
+                    onBack = nav::goBack,
+                    onSettle = settleDebt,
+                )
+            }
+        }
+        entry<GroupSettings> { key ->
+            WithGroup(key.groupId) { groupUi ->
+                GroupSettingsScreen(
+                    groupUi = groupUi,
+                    memberBalances = viewModel.getGroupBalances(key.groupId),
+                    currentUserId = currentUser.id,
+                    onBack = nav::goBack,
+                    atMembers = key.atMembers,
+                    actions = GroupMemberActions(
+                        people = uiState.members,
+                        myEmail = currentUser.email,
+                        addMember = { viewModel.addToGroup(key.groupId, it) },
+                        addGuest = { viewModel.addGuest(key.groupId, it) },
+                        invite = { viewModel.inviteToGroup(key.groupId, it) },
+                        update = { name, category -> viewModel.updateGroup(key.groupId, name, category) },
+                        remove = { viewModel.removeFromGroup(key.groupId, it) },
+                        leave = {
+                            leavingGroupId = key.groupId
+                            val groupName = groupUi.group.name
+                            shellScope.async {
+                                viewModel.leaveGroup(key.groupId).also { result ->
+                                    if (result.isSuccess) {
+                                        // Out of the group's screens (these settings, its detail) to where it was opened from.
+                                        while (nav.currentStack.size > 1 && nav.currentStack.last().belongsToGroup(key.groupId)) nav.goBack()
+                                        showMessage(resources.getString(R.string.group_left, groupName))
                                     }
-                                }.await()
-                            },
-                            cancelInvite = { viewModel.cancelInvitation(it) },
-                            joinLink = { viewModel.joinLink(key.groupId) },
-                            resetJoinLink = { viewModel.resetJoinLink(key.groupId) },
-                            hasOpenBalance = { viewModel.hasOpenBalance(key.groupId, it) },
-                            leaveBlockedReason = { viewModel.leaveBlockedReason(key.groupId) },
-                            onLeft = {}, // navigation + message happen in the shell-scoped leave above
-                            showMessage = showMessage,
-                        ),
-                    )
-                }
+                                    leavingGroupId = null
+                                }
+                            }.await()
+                        },
+                        cancelInvite = { viewModel.cancelInvitation(it) },
+                        joinLink = { viewModel.joinLink(key.groupId) },
+                        resetJoinLink = { viewModel.resetJoinLink(key.groupId) },
+                        hasOpenBalance = { viewModel.hasOpenBalance(key.groupId, it) },
+                        leaveBlockedReason = { viewModel.leaveBlockedReason(key.groupId) },
+                        onLeft = {}, // navigation + message happen in the shell-scoped leave above
+                        showMessage = showMessage,
+                    ),
+                )
             }
         }
         entry<ExpenseComposer> { key ->
@@ -506,6 +540,14 @@ private fun ShellNavDisplay(
         onBack = nav::goBack,
         modifier = modifier,
     )
+}
+
+/** Group detail and the screens it opens, for [groupId]: what leaving the group pops. */
+private fun NavKey.belongsToGroup(groupId: String): Boolean = when (this) {
+    is GroupDetail -> this.groupId == groupId
+    is GroupSettings -> this.groupId == groupId
+    is GroupBalances -> this.groupId == groupId
+    else -> false
 }
 
 /**

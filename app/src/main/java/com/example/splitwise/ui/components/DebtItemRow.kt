@@ -36,6 +36,7 @@ import com.example.splitwise.theme.OwesOrange
 import com.example.splitwise.theme.TabularFigures
 import com.example.splitwise.ui.format.Formatters
 
+/** One simplified debt; [onSettle] null shows it without a Settle button (when it's offered elsewhere on screen). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DebtItemRow(
@@ -43,7 +44,7 @@ fun DebtItemRow(
     fromMember: Member?,
     toMember: Member?,
     currentUserId: String,
-    onSettle: () -> Unit,
+    onSettle: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     val isFromMe = debt.fromMemberId == currentUserId
@@ -89,9 +90,9 @@ fun DebtItemRow(
                     else -> MaterialTheme.colorScheme.onSurface
                 },
             )
-            if (stacked) SettleButton(onSettle, settleLabel, Modifier.padding(top = 8.dp))
+            if (stacked && onSettle != null) SettleButton(onSettle, settleLabel, Modifier.padding(top = 8.dp))
         }
-        if (!stacked) SettleButton(onSettle, settleLabel)
+        if (!stacked && onSettle != null) SettleButton(onSettle, settleLabel)
     }
 }
 

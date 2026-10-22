@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -31,7 +32,6 @@ import org.junit.Rule
 import kotlinx.coroutines.runBlocking
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performSemanticsAction
 import org.junit.Test
@@ -68,6 +68,13 @@ class GroupsAndPeopleM4Test {
   }
 
   private fun group(id: String) = repository.groups.value.first { it.id == id }
+
+  /** Opens [name]'s detail, then its settings (members, invite link, leave) from the top bar's gear. */
+  private fun openGroupSettings(name: String) {
+    click(name)
+    composeTestRule.onNodeWithContentDescription("Group settings").performClick()
+    composeTestRule.waitForIdle()
+  }
 
   /** On the Add people screen: types [query] in its search and taps the row it offers ([offer]). */
   private fun addTyped(query: String, offer: String) {
@@ -108,15 +115,20 @@ class GroupsAndPeopleM4Test {
     composeTestRule.onNodeWithText("Email").assertExists()
     click("Not now")
 
-    // The composer was replaced by the new group's detail screen.
-    composeTestRule.waitUntil(5_000) { composeTestRule.onAllNodes(hasText("Group Members")).fetchSemanticsNodes().isNotEmpty() }
+    // The composer was replaced by the new group's detail screen; "3 people" opens its members in the settings.
+    composeTestRule.waitUntil(5_000) { composeTestRule.onAllNodes(hasText("3 people")).fetchSemanticsNodes().isNotEmpty() }
     composeTestRule.onNodeWithContentDescription("Cancel new group").assertDoesNotExist()
+    click("3 people")
+    composeTestRule.onNodeWithText("Group Members").assertExists()
     scrollTo(hasText("Sam"))
     composeTestRule.onNodeWithText("Guest").assertExists()
     scrollTo(hasText("zoe@example.com"))
     composeTestRule.onNodeWithContentDescription("Cancel invite for zoe@example.com").assertExists()
 
-    // Back skips the composer and returns to the hub.
+    // Back to the group, then back skips the composer and returns to the hub.
+    composeTestRule.onNodeWithContentDescription("Back").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithText("Your balance in Beach Trip").assertExists()
     composeTestRule.onNodeWithContentDescription("Back").performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithText("Search groups and people").assertExists()
@@ -273,7 +285,7 @@ class GroupsAndPeopleM4Test {
     runBlocking { repository.acceptInvitation(skiInvite.id).getOrThrow() }
     setShell()
     openGroupsAndPeople()
-    click(skiInvite.groupName)
+    openGroupSettings(skiInvite.groupName)
     scrollTo(hasText("Leave group"))
 
     click("Leave group")
@@ -283,13 +295,15 @@ class GroupsAndPeopleM4Test {
     composeTestRule.onNodeWithText("No access").assertDoesNotExist()
     composeTestRule.waitUntil(5_000) { "user_me" !in group(skiInvite.groupId!!).memberIds }
     composeTestRule.onNodeWithText("You left ${skiInvite.groupName}").assertExists()
+    // Out of both the settings and the group's detail, back on the hub.
+    composeTestRule.onNodeWithText("Search groups and people").assertExists()
   }
 
   @Test
   fun groupDetail_leaveBlockedWithPolicyMessage_whenBalanceOpen() {
     setShell()
     openGroupsAndPeople()
-    click("Apartment 4B 🏠")
+    openGroupSettings("Apartment 4B 🏠")
     scrollTo(hasText("Leave group"))
 
     click("Leave group")
@@ -304,7 +318,7 @@ class GroupsAndPeopleM4Test {
   fun groupDetail_ownerRemovesGuest_butNotMembersWithBalances() {
     setShell()
     openGroupsAndPeople()
-    click("Trip to Tokyo 🇯🇵")
+    openGroupSettings("Trip to Tokyo 🇯🇵")
     scrollTo(hasText("Owner"))
     scrollTo(hasContentDescription("Remove Sarah Chen from Trip to Tokyo 🇯🇵"))
     composeTestRule.onNodeWithContentDescription("Remove Sarah Chen from Trip to Tokyo 🇯🇵").assertIsNotEnabled()
@@ -322,10 +336,8 @@ class GroupsAndPeopleM4Test {
   fun groupDetail_addPeople_nonOwnerInvitesFriendAndAddsGuest() {
     setShell()
     openGroupsAndPeople()
-    click("Lahore Visit 🇵🇰") // David's group: Alex can't add members, only invite them
-    composeTestRule.onNodeWithContentDescription("More options for Lahore Visit 🇵🇰").performClick()
-    composeTestRule.onNode(hasText("Add people") and hasAnyAncestor(isPopup())).performClick()
-    composeTestRule.waitForIdle()
+    openGroupSettings("Lahore Visit 🇵🇰") // David's group: Alex can't add members, only invite them
+    click("Add people")
 
     composeTestRule.onNodeWithText("Share invite link").assertExists()
     composeTestRule.onNode(hasText("David Kim") and hasAnyAncestor(isDialog())).assertDoesNotExist() // already in
@@ -349,7 +361,7 @@ class GroupsAndPeopleM4Test {
   fun groupDetail_addPeople_ownerAddsFriendDirectly() {
     setShell()
     openGroupsAndPeople()
-    click("Trip to Tokyo 🇯🇵") // Alex's group
+    openGroupSettings("Trip to Tokyo 🇯🇵") // Alex's group
     scrollTo(hasText("Add people"))
     // Semantic click: the scrolled-to header can sit under the floating glass tab bar.
     composeTestRule.onNodeWithText("Add people").performSemanticsAction(SemanticsActions.OnClick)
@@ -370,4 +382,43 @@ class GroupsAndPeopleM4Test {
     composeTestRule.onNodeWithText("Let them know").assertDoesNotExist()
   }
 
+  @Test
+  fun groupDetail_oneListAndCapsules_membersSettleUpBalances() {
+    setShell()
+    openGroupsAndPeople()
+    click("Trip to Tokyo 🇯🇵")
+
+    // The panel names who the balance is with; the list says who paid and what it means for the user.
+    composeTestRule.onNodeWithText("David Kim owes you $10.00").assertExists()
+    scrollTo(hasText("Sushi Dinner at Shibuya"))
+    composeTestRule.onNode(hasText("You paid $120.00") and hasText("you lent") and hasText("$80.00")).assertExists()
+    scrollTo(hasText("Bullet Train to Kyoto"))
+    composeTestRule.onNode(hasText("Sarah Chen paid $210.00") and hasText("you borrowed") and hasText("$70.00")).assertExists()
+    composeTestRule.onNodeWithText("How your balance got here").assertDoesNotExist()
+
+    // "4 people" (three members and a guest) opens the settings at the members.
+    composeTestRule.onNode(hasScrollToNodeAction()).performScrollToIndex(0)
+    click("4 people")
+    composeTestRule.onNodeWithText("Group settings").assertExists()
+    composeTestRule.onNodeWithText("Group Members").assertExists()
+    composeTestRule.onNodeWithContentDescription("Back").performClick()
+    composeTestRule.waitForIdle()
+
+    // Balances: the user first, then who owes whom, then who spent how much.
+    click("Balances")
+    composeTestRule.onNodeWithContentDescription("Settle up: David Kim owes you $10.00").assertExists()
+    scrollTo(hasText("David Kim owes Sarah Chen"))
+    composeTestRule.onNodeWithContentDescription("Settle up: David Kim owes Sarah Chen $100.00").assertExists()
+    scrollTo(hasText("Total group spend: $330.00"))
+    scrollTo(hasText("Paid $210.00"))
+    composeTestRule.onNode(hasText("Paid $210.00") and hasText("is owed $100.00") and hasText("$110.00")).assertExists()
+    composeTestRule.onNodeWithContentDescription("Back").performClick()
+    composeTestRule.waitForIdle()
+
+    // Settle up: the user's one debt here opens Record payment for it.
+    composeTestRule.onNodeWithContentDescription("Settle up in Trip to Tokyo 🇯🇵").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNode(hasText("Record payment") and hasClickAction()).assertExists()
+    composeTestRule.onNodeWithText("David Kim owes you $10.00").assertExists()
+  }
 }

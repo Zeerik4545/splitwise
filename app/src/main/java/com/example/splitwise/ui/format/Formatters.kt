@@ -60,6 +60,17 @@ object Formatters {
         return format.format(date)
     }
 
+    /** A dated row's date column, short month over day: ("Oct", "20"). Standalone month forms ("LLL"), not "of October". */
+    fun monthAndDay(timestamp: Long, locale: Locale = Locale.getDefault()): Pair<String, String> =
+        Date(timestamp).let { SimpleDateFormat("LLL", locale).format(it) to SimpleDateFormat("d", locale).format(it) }
+
+    /**
+     * A month header in a dated list, e.g. "October 2026".
+     * ponytail: fixed month-then-year order; use a "yMMMM" skeleton once Formatters can take an Android dependency.
+     */
+    fun monthYear(timestamp: Long, locale: Locale = Locale.getDefault()): String =
+        SimpleDateFormat("LLLL y", locale).format(Date(timestamp))
+
     /** Full date + time for details, e.g. "Oct 20, 2026, 6:37 PM". */
     fun dateTime(timestamp: Long, locale: Locale = Locale.getDefault()): String =
         DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale).format(Date(timestamp))

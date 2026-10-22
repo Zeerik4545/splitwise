@@ -169,10 +169,12 @@ class ScreenshotSuiteTest {
         step("overview") { shot("overview") }
         step("groups_tab") { tab("Groups & People"); shot("groups"); click("People"); shot("people"); click("Groups") }
         step("group_detail") {
-            tab("Groups & People"); click("Trip to Tokyo 🇯🇵"); shot("group_detail_members")
-            scrollList(hasText("Kenji")); shot("group_detail_guests")
-            scrollList(hasText("mia@example.com")); shot("group_detail_invites")
-            back()
+            tab("Groups & People"); click("Trip to Tokyo 🇯🇵"); shot("group_detail")
+            click("Balances"); shot("group_balances"); back()
+            click("4 people"); shot("group_settings_members")
+            scrollList(hasText("Kenji")); shot("group_settings_guests")
+            scrollList(hasText("mia@example.com")); shot("group_settings_invites")
+            back(); back()
         }
         step("person_detail") { tab("Groups & People"); click("People"); click("Sarah Chen"); shot("person_detail"); back() }
         step("group_composer") {

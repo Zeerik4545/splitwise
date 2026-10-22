@@ -74,7 +74,7 @@ fun GroupUiModel.activityEvents(): List<ActivityEvent> = com.example.splitwise.d
 
 /** "Hamza created Team Office", "You joined Team Office with a link", "Hamza removed you", ... */
 @Composable
-private fun groupSentence(e: GroupEvent, info: EventInfo, currentUserId: String): String {
+internal fun groupSentence(e: GroupEvent, info: EventInfo, currentUserId: String): String {
     val actor = personName(e.actorId, info, currentUserId)
     val group = info.groupName.orEmpty()
     val subject = when (e.subjectId) {
@@ -107,7 +107,7 @@ private fun groupSentence(e: GroupEvent, info: EventInfo, currentUserId: String)
     }
 }
 
-private fun groupEventIcon(type: GroupEventType): ImageVector = when (type) {
+internal fun groupEventIcon(type: GroupEventType): ImageVector = when (type) {
     GroupEventType.GROUP_CREATED -> Icons.Outlined.GroupAdd
     GroupEventType.MEMBER_JOINED, GroupEventType.MEMBER_ADDED -> Icons.Outlined.PersonAdd
     GroupEventType.MEMBER_LEFT -> Icons.AutoMirrored.Outlined.Logout

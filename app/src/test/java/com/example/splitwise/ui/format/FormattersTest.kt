@@ -119,6 +119,13 @@ class FormattersTest {
     }
 
     @Test
+    fun monthAndDay_andMonthYear() {
+        val ts = timestamp(2026, Calendar.OCTOBER, 9)
+        assertEquals("Oct" to "9", Formatters.monthAndDay(ts, Locale.US))
+        assertEquals("October 2026", Formatters.monthYear(ts, Locale.US))
+    }
+
+    @Test
     fun dateTime_containsDateAndTime() {
         val s = Formatters.dateTime(timestamp(2026, Calendar.OCTOBER, 20, 18, 37), Locale.US).plainSpaces()
         assertTrue(s, s.contains("Oct 20, 2026"))

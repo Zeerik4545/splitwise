@@ -24,6 +24,12 @@ import kotlinx.serialization.Serializable
 
 @Serializable data class PersonDetail(val personId: String) : NavKey
 
+/** A group's name, members, invite link and leaving. [atMembers]: open scrolled to the members ("N people"). */
+@Serializable data class GroupSettings(val groupId: String, val atMembers: Boolean = false) : NavKey
+
+/** A group's full summary: the user's position, who owes whom, who spent how much. */
+@Serializable data class GroupBalances(val groupId: String) : NavKey
+
 // M4: full-screen group composer (create). Opened from Groups & People / Overview.
 @Serializable data object NewGroup : NavKey
 
