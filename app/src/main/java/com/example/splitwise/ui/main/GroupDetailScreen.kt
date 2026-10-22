@@ -249,9 +249,17 @@ private fun groupRecords(expenses: List<Expense>, settlements: List<Settlement>,
 /**
  * "Hana paid you €30.00" / "You paid Amina $31.12" with the date and a payment tile, and on the end what it did to the
  * user's balance (+ owed more or owes less, − the other way). A reversed payment is struck through; both halves say so.
+ * [place]: where it was paid ("Trip to Tokyo"), for lists that span groups (person detail).
  */
 @Composable
-private fun PaymentRow(settlement: Settlement, currentUserId: String, nameOf: (String) -> String, reversed: Boolean, onClick: () -> Unit) {
+internal fun PaymentRow(
+    settlement: Settlement,
+    currentUserId: String,
+    nameOf: (String) -> String,
+    reversed: Boolean,
+    onClick: () -> Unit,
+    place: String? = null,
+) {
     val you = stringResource(R.string.name_you)
     val title = stringResource(
         R.string.activity_settlement,
@@ -288,7 +296,9 @@ private fun PaymentRow(settlement: Settlement, currentUserId: String, nameOf: (S
                 color = if (reversed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                 textDecoration = if (reversed) TextDecoration.LineThrough else null,
             )
-            note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            listOfNotNull(place, note).joinToString(" • ").takeIf { it.isNotEmpty() }?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             PendingLabel(settlement.id) // M8
             if (stacked) BalanceMove(delta, reversed, Modifier.padding(top = 4.dp))
         }

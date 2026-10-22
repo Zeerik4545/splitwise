@@ -19,12 +19,15 @@ import com.example.splitwise.data.model.Invitation
 import com.example.splitwise.data.model.InvitationStatus
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.model.Settlement
+import com.example.splitwise.data.newId
 import com.example.splitwise.data.settings.preferredCurrency
 import com.example.splitwise.data.sync.QueuedWrite
 import com.example.splitwise.domain.ledger.ExpensePolicy
 import com.example.splitwise.domain.ledger.LedgerCalculator
 import com.example.splitwise.domain.ledger.MembershipPolicy
+import com.example.splitwise.domain.ledger.PersonBalance
 import com.example.splitwise.domain.ledger.SettlementPolicy
+import com.example.splitwise.domain.ledger.personBalance
 import com.example.splitwise.domain.money.CurrencyCode
 import com.example.splitwise.domain.money.Money
 import kotlinx.coroutines.flow.SharingStarted
@@ -53,11 +56,14 @@ data class GroupUiModel(
 /** A guest shown and split like a member; never a user account. */
 fun Guest.asMember(): Member = Member(id = id, name = name, avatarColorHex = 0xFF757575, isGuest = true)
 
-/** [balancesWithUser]: one non-zero amount per currency; positive = the friend owes the user. */
+/** [balances]: where the user stands with the friend across every group and direct, per currency ([personBalance]). */
 data class FriendUiModel(
     val member: Member,
-    val balancesWithUser: List<Money>
+    val balances: List<PersonBalance>
 )
+
+/** A settle-all save: what was recorded, and what wasn't with why, so a partial save is never silent. */
+data class SettleAllResult(val saved: List<Settlement>, val failed: List<Pair<Settlement, Throwable>>)
 
 /** The signed-in user's position in one currency. Currencies are never converted or summed together. */
 data class CurrencySummary(
@@ -188,15 +194,6 @@ class SplitwiseViewModel(
                 directFriendIdsFromExpenses
             ).filter { it != currentUserId }.distinct().toSet()
 
-            val friendUiModels = friendIdsSet.mapNotNull { friendId ->
-                memberMap[friendId]?.let { friend ->
-                    FriendUiModel(
-                        member = friend,
-                        balancesWithUser = ledgerCalculator.directBalance(currentUserId, friend.id, repo.expenses, repo.settlements)
-                    )
-                }
-            }
-
             // Multi-tenant: Only include expenses belonging to user groups or directly involving user
             val userExpenses = repo.expenses.filter { exp ->
                 (exp.groupId != null && userGroupIds.contains(exp.groupId)) || currentUserId in exp.participantIds
@@ -226,6 +223,11 @@ class SplitwiseViewModel(
                     )
                 }
                 .filter { it.fromMemberId == currentUserId || it.toMemberId == currentUserId }
+
+            // Every group and direct, so a friend who owes you in a group doesn't show as settled.
+            val friendUiModels = friendIdsSet.mapNotNull { friendId ->
+                memberMap[friendId]?.let { friend -> FriendUiModel(friend, personBalance(currentUserId, friend.id, simplifiedDebts)) }
+            }
 
             val summaries = ledgerCalculator.balances(userExpenses, userSettlements).mapNotNull { (currency, ledger) ->
                 val net = ledger[currentUserId] ?: return@mapNotNull null
@@ -390,13 +392,32 @@ class SplitwiseViewModel(
     fun outstanding(fromId: String, toId: String, currency: CurrencyCode, groupId: String?): Money =
         SettlementPolicy.outstanding(fromId, toId, currency, groupId, ledgerRepository.expenses.value, ledgerRepository.settlements.value)
 
-    /** The signed-in user's open debts (either direction) the composer can start from, optionally within one group or with one person. */
+    /**
+     * The signed-in user's open debts (either direction) the composer can start from, optionally within one group or
+     * with one person (in any group or direct).
+     */
     fun settleableDebts(groupId: String?, personId: String?): List<Debt> = uiState.value.overallDebts.filter { debt ->
         when {
             groupId != null -> debt.groupId == groupId
-            personId != null -> debt.groupId == null && personId in setOf(debt.fromMemberId, debt.toMemberId)
+            personId != null -> personId in setOf(debt.fromMemberId, debt.toMemberId)
             else -> true
         }
+    }
+
+    /**
+     * "Settle up with [personId]" everywhere: plans one payment per context from the debts as they are now
+     * ([SettlementPolicy.settleAllWith]) and records each through [settleUp], so each is checked against overpayment.
+     * Goes on past a failure, so the result says exactly which were and weren't recorded; a retry plans again from
+     * what's still owed, so the recorded ones aren't paid twice.
+     */
+    suspend fun settleAllWith(personId: String, timestamp: Long, note: String): SettleAllResult {
+        val userId = authenticationRepository.currentUser.value?.id ?: return SettleAllResult(emptyList(), emptyList())
+        val results = SettlementPolicy.settleAllWith(userId, personId, uiState.value.overallDebts, timestamp, ::newId, note)
+            .map { it to settleUp(it) }
+        return SettleAllResult(
+            saved = results.mapNotNull { (_, result) -> result.getOrNull() },
+            failed = results.mapNotNull { (settlement, result) -> result.exceptionOrNull()?.let { settlement to it } },
+        )
     }
 
     fun findSettlement(settlementId: String): Settlement? = ledgerRepository.settlements.value.find { it.id == settlementId }
@@ -434,16 +455,5 @@ class SplitwiseViewModel(
 
     fun getSharedSettlementsWithFriend(friendId: String): List<Settlement> {
         return ledgerRepository.getSharedSettlementsWithFriend(friendId)
-    }
-
-    /** Direct balance with [friendId], one non-zero amount per currency; positive = the friend owes the user. */
-    fun getFriendBalance(friendId: String): List<Money> {
-        val currentUserId = authenticationRepository.currentUser.value?.id ?: return emptyList()
-        return ledgerCalculator.directBalance(
-            currentUserId = currentUserId,
-            friendId = friendId,
-            expenses = ledgerRepository.expenses.value,
-            settlements = ledgerRepository.settlements.value
-        )
     }
 }

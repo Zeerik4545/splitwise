@@ -70,3 +70,6 @@ import kotlinx.serialization.Serializable
 ) : NavKey
 
 @Serializable data class SettlementDetail(val settlementId: String) : NavKey
+
+/** "Settle up with" a person everywhere: one payment per group and direct debt between you, recorded together. */
+@Serializable data class SettleUpWith(val personId: String) : NavKey

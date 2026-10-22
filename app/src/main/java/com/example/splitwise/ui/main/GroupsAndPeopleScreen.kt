@@ -53,6 +53,7 @@ import com.example.splitwise.data.JoinLinks
 import com.example.splitwise.data.SyncState
 import com.example.splitwise.data.model.Invitation
 import com.example.splitwise.data.model.InvitationStatus
+import com.example.splitwise.domain.money.Money
 import com.example.splitwise.theme.OwedGreen
 import com.example.splitwise.theme.OwesOrange
 import com.example.splitwise.theme.TabularFigures
@@ -372,7 +373,6 @@ private fun LazyListScope.friendRows(friends: List<FriendUiModel>, onPersonClick
     itemsIndexed(friends, key = { _, it -> it.member.id }) { index, friendUi ->
         if (index > 0) RowDivider()
         val friend = friendUi.member
-        val balances = friendUi.balancesWithUser
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -392,23 +392,34 @@ private fun LazyListScope.friendRows(friends: List<FriendUiModel>, onPersonClick
                     )
                 }
             }
-            if (balances.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.people_settled),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            // Across every group and direct, per currency.
+            BalanceLabels(friendUi.balances.map { it.net })
+        }
+    }
+}
+
+/**
+ * Where the user stands with someone, at the end of their row: "owes you" (green) / "you owe" (orange) under each
+ * non-zero amount, one per currency, never summed across currencies. Muted "settled up" when [nets] is empty, and
+ * "even overall" when what's open nets to zero (owed in one group, owing as much in another).
+ */
+@Composable
+internal fun BalanceLabels(nets: List<Money>) {
+    val open = nets.filterNot { it.isZero }
+    if (open.isEmpty()) {
+        Text(
+            text = stringResource(if (nets.isEmpty()) R.string.balance_settled_up else R.string.people_even_overall),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
+    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        open.forEach { net ->
+            if (net.isPositive) {
+                BalanceLabel(stringResource(R.string.people_owes_you), Formatters.money(net), OwedGreen)
             } else {
-                // One label per currency; never summed across currencies.
-                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    balances.forEach { bal ->
-                        if (bal.isPositive) {
-                            BalanceLabel(stringResource(R.string.people_owes_you), Formatters.money(bal), OwedGreen)
-                        } else {
-                            BalanceLabel(stringResource(R.string.people_you_owe), Formatters.money(-bal), OwesOrange)
-                        }
-                    }
-                }
+                BalanceLabel(stringResource(R.string.people_you_owe), Formatters.money(-net), OwesOrange)
             }
         }
     }

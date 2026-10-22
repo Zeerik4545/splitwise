@@ -372,7 +372,7 @@ private fun PaymentForm(
 fun recordPaymentFor(debt: Debt) = RecordPayment(debt.fromMemberId, debt.toMemberId, debt.amount.currency.code, debt.groupId)
 
 @Composable
-private fun Message(title: String, body: String?, onBack: () -> Unit, modifier: Modifier) {
+internal fun Message(title: String, body: String?, onBack: () -> Unit, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(title, style = MaterialTheme.typography.titleMedium)
         if (body != null) Text(body, style = MaterialTheme.typography.bodyMedium)

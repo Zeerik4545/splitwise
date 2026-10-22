@@ -70,6 +70,23 @@ object SettlementPolicy {
         require(settlement.amount <= max) { "A payment can't be more than the outstanding debt" }
     }
 
+    /**
+     * "Settle up with [personId]" everywhere: one payment per debt between [userId] and them in [debts] (each group's
+     * simplified debt and the direct one, per currency), in the debt's direction and for its full amount, dated [now].
+     * Recorded, they zero every context; the cash that changes hands is the per-currency net ([personBalance]).
+     * Opposite debts in two groups give opposite payments, which is right for the books: each ledger closes on its own.
+     */
+    fun settleAllWith(
+        userId: String,
+        personId: String,
+        debts: List<Debt>,
+        now: Long,
+        idFactory: () -> String,
+        note: String = "",
+    ): List<Settlement> =
+        debts.filter { setOf(it.fromMemberId, it.toMemberId) == setOf(userId, personId) && it.amount.isPositive }
+            .map { Settlement(idFactory(), it.groupId, it.fromMemberId, it.toMemberId, it.amount, timestamp = now, note = note.trim()) }
+
     /** How far back a payment someone else recorded still asks its recipient to confirm it. */
     const val CHECK_WINDOW_MS = 30L * 24 * 60 * 60 * 1000
 

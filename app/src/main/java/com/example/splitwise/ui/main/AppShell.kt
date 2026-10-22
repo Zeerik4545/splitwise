@@ -97,6 +97,9 @@ import com.example.splitwise.ui.sync.RejectedWritesBanner
 // M6
 import com.example.splitwise.RecordPayment
 import com.example.splitwise.SettlementDetail
+import com.example.splitwise.SettleUpWith
+import com.example.splitwise.domain.ledger.personBalance
+import com.example.splitwise.ui.settlement.SettleAllScreen
 import com.example.splitwise.ui.settlement.RecordPaymentScreen
 import com.example.splitwise.ui.settlement.SettlementDetailScreen
 import com.example.splitwise.ui.settlement.recordPaymentFor
@@ -127,7 +130,7 @@ fun AppShell(
     // details (Add expense there) float their own GlassFab, since only they know their segment or subject.
     val showFab = nav.isAtRoot && nav.selectedTab == TopLevelTab.OVERVIEW
     // The full-screen composer hides the bottom bar so tab switches can't strand a half-made draft.
-    val inComposer = nav.currentStack.lastOrNull().let { it is NewGroup || it is ExpenseComposer || it is RecordPayment }
+    val inComposer = nav.currentStack.lastOrNull().let { it is NewGroup || it is ExpenseComposer || it is RecordPayment || it is SettleUpWith }
     val scope = rememberCoroutineScope()
     val showMessage: (String) -> Unit = { message -> scope.launch { snackbarHostState.showSnackbar(message) } }
 
@@ -490,6 +493,14 @@ private fun ShellNavDisplay(
                 onCancel = nav::goBack,
             )
         }
+        entry<SettleUpWith> { key ->
+            SettleAllScreen(
+                personId = key.personId,
+                viewModel = viewModel,
+                onSaved = nav::goBack, // to the person, now settled up everywhere
+                onCancel = nav::goBack,
+            )
+        }
         entry<SettlementDetail> { key ->
             SettlementDetailScreen(
                 settlementId = key.settlementId,
@@ -512,7 +523,7 @@ private fun ShellNavDisplay(
                 } else {
                     FriendDetailScreen(
                         friend = person,
-                        balancesWithUser = viewModel.getFriendBalance(person.id),
+                        balances = personBalance(currentUser.id, person.id, uiState.overallDebts),
                         sharedExpenses = viewModel.getSharedExpensesWithFriend(person.id),
                         sharedSettlements = viewModel.getSharedSettlementsWithFriend(person.id),
                         currentUserId = currentUser.id,
@@ -520,7 +531,8 @@ private fun ShellNavDisplay(
                         allGroups = uiState.groups.map { it.group },
                         onBack = nav::goBack,
                         onAddExpenseWithFriend = { nav.push(ExpenseComposer(personId = person.id)) },
-                        onSettleUp = settleDebt,
+                        // One open debt: its Record payment, as anywhere else. More: all of them in one go.
+                        onSettleUp = { nav.push(viewModel.settleableDebts(null, person.id).singleOrNull()?.let(::recordPaymentFor) ?: SettleUpWith(person.id)) },
                         onExpenseClick = openExpense,
                         onSettlementClick = openSettlement,
                         onGroupClick = { nav.push(GroupDetail(it)) },

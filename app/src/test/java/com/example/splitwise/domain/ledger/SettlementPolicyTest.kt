@@ -134,6 +134,48 @@ class SettlementPolicyTest {
         assertNull(SettlementPolicy.directDebts("me", direct, emptyList()).firstOrNull { it.groupId != null })
     }
 
+    /** The user's debts per context, as SplitwiseViewModel builds them: each group's simplified debts plus the direct ones. */
+    private fun debtsOf(expenses: List<Expense>, settlements: List<Settlement>): List<Debt> =
+        listOf("g", "h").flatMap { g ->
+            ledger.simplifiedDebts(expenses.filter { it.groupId == g }, settlements.filter { it.groupId == g }, g)
+        } + SettlementPolicy.directDebts("me", expenses, settlements)
+
+    @Test
+    fun settleAllWith_onePaymentPerContext_andRecordingThemZeroesEveryContext() {
+        // On top of the fixture (Sarah owes me $30 in g and $7 direct; I owe her PKR 500 direct): I owe Sarah $20 in h.
+        val all = expenses + Expense("e4", "h", "Taxi", usd(4_000), "sarah", listOf(Split("me", usd(2_000)), Split("sarah", usd(2_000))))
+        val ids = generateSequence(1) { it + 1 }.map { "p$it" }.iterator()
+
+        val plan = SettlementPolicy.settleAllWith("me", "sarah", debtsOf(all, emptyList()), now = 42L, idFactory = { ids.next() }, note = " cash ")
+
+        // Each debt in its own direction and context, in full; opposite debts give opposite payments. Not David's.
+        assertEquals(
+            setOf(
+                Triple("g", "sarah" to "me", usd(3_000)),
+                Triple("h", "me" to "sarah", usd(2_000)),
+                Triple(null, "sarah" to "me", usd(700)),
+                Triple(null, "me" to "sarah", pkr(50_000)),
+            ),
+            plan.map { Triple(it.groupId, it.fromMemberId to it.toMemberId, it.amount) }.toSet(),
+        )
+        assertEquals(4, plan.size)
+        assertEquals(listOf("p1", "p2", "p3", "p4"), plan.map { it.id })
+        assertTrue(plan.all { it.timestamp == 42L && it.note == "cash" })
+
+        // Recorded one after another, each passes the overpayment check, and every context ends at zero.
+        val recorded = plan.fold(emptyList<Settlement>()) { done, payment ->
+            SettlementPolicy.requireWithinDebt(payment, all, done)
+            done + payment
+        }
+        assertTrue(personBalance("me", "sarah", debtsOf(all, recorded)).isEmpty())
+        assertEquals(listOf(Debt("david", "me", usd(3_000), "g")), debtsOf(all, recorded))
+    }
+
+    @Test
+    fun settleAllWith_nothingOpen_noPayments() {
+        assertTrue(SettlementPolicy.settleAllWith("me", "sarah", listOf(Debt("david", "me", usd(100), "g")), 0L, { "x" }).isEmpty())
+    }
+
     @Test
     fun validation_noteAndReversalFields() {
         val ok = pay("s1", "sarah", "me", usd(100)).copy(note = "x".repeat(500))
