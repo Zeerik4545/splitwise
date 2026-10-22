@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -51,6 +52,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -82,6 +84,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -95,6 +100,7 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
@@ -378,6 +384,10 @@ private fun DrawScope.drawLiquidLight(glow: Brush, radius: Float, at: Offset, pr
  * Floating icon-only tab bar on Liquid Glass. The selected tab sits in an orange capsule that flows between tabs
  * ([LiquidSelection]): the bar pops under the tap, and the capsule can be dragged. Each tab keeps its name in
  * semantics (TalkBack, tests) and is a 48dp+ target.
+ *
+ * [minimized] ([TabBarMinimize]) folds it, as iOS 26 does on scrolling down: the glass shrinks on a spring to a 64dp
+ * circle at the start holding the selected tab's icon, the other tabs fading as it goes; a tap there ([onExpand])
+ * springs it open. With animations off it just swaps.
  */
 @Composable
 internal fun GlassTabBar(
@@ -385,23 +395,104 @@ internal fun GlassTabBar(
     selected: TopLevelTab,
     onSelect: (TopLevelTab) -> Unit,
     modifier: Modifier = Modifier,
+    minimized: Boolean = false,
+    onExpand: () -> Unit = {},
 ) {
     val tabs = TopLevelTab.entries
     val labels = tabs.map { stringResource(it.label) }
-    LiquidSelectionBar(
-        backdrop = backdrop,
-        count = tabs.size,
-        selected = tabs.indexOf(selected),
-        onSelect = { onSelect(tabs[it]) },
-        inset = 6.dp,
-        swell = 16.dp,
-        modifier = modifier.padding(horizontal = 24.dp).fillMaxWidth().height(64.dp),
-        // Icon-only: the name stays in semantics, so TalkBack (and tests) still read "Activity" etc.
-        itemModifier = { Modifier.fillMaxHeight().semantics { text = AnnotatedString(labels[it]) } },
-    ) { index, ink ->
-        Icon(tabs[index].icon, contentDescription = null, tint = ink)
+    val fold = remember { Animatable(if (minimized) 1f else 0f, visibilityThreshold = 0.001f) }
+    LaunchedEffect(minimized) {
+        val to = if (minimized) 1f else 0f
+        if (reducedMotion(coroutineContext)) fold.snapTo(to) else fold.animateTo(to, FoldSpring)
+    }
+    // Read in composition only as they flip, not every frame of the fold.
+    val folded by remember { derivedStateOf { fold.value >= 1f } }
+    val open by remember { derivedStateOf { fold.value <= 0f } }
+    Box(modifier.padding(horizontal = 24.dp).fillMaxWidth().height(64.dp)) {
+        // Folded all the way, the bar goes: the circle below carries its own glass, and the content beside it takes touches.
+        if (!(minimized && folded)) {
+            LiquidSelectionBar(
+                backdrop = backdrop,
+                count = tabs.size,
+                selected = tabs.indexOf(selected),
+                onSelect = { onSelect(tabs[it]) },
+                inset = 6.dp,
+                swell = 16.dp,
+                modifier = Modifier.fillMaxSize().then(if (minimized) Modifier.clearAndSetSemantics {} else Modifier),
+                // Icon-only: the name stays in semantics, so TalkBack (and tests) still read "Activity" etc.
+                itemModifier = { Modifier.fillMaxHeight().semantics { text = AnnotatedString(labels[it]) } },
+                fold = { fold.value },
+            ) { index, ink ->
+                Icon(tabs[index].icon, contentDescription = null, tint = ink)
+            }
+        }
+        if (minimized || !open) {
+            val press = rememberLiquidPress()
+            val description = stringResource(R.string.nav_show_tabs, stringResource(selected.label))
+            Box(
+                Modifier
+                    .size(64.dp)
+                    .graphicsLayer { alpha = fold.value.coerceIn(0f, 1f) }
+                    .then(if (minimized && folded) Modifier.liquidGlass(backdrop, CircleShape, press = press) else Modifier)
+                    .clip(CircleShape)
+                    .then(
+                        if (minimized) {
+                            Modifier
+                                .clickable(interactionSource = null, indication = press, role = Role.Button, onClick = onExpand)
+                                .semantics { contentDescription = description }
+                        } else {
+                            Modifier.clearAndSetSemantics {}
+                        },
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(selected.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            }
+        }
     }
 }
+
+/** The tab bar folding and opening: a touch of overshoot, settled in about a third of a second. */
+private val FoldSpring = spring(dampingRatio = 0.8f, stiffness = 380f, visibilityThreshold = 0.001f)
+
+/**
+ * iOS 26's `tabBarMinimizeBehavior(.onScrollDown)` for [GlassTabBar]: give the content [minimizeOnScroll]. A finger
+ * scrolling the page on (down it) for [travel] px minimizes the bar; scrolling back as far restores it. Only scrolling
+ * under a finger counts, so TalkBack's and tests' scroll actions, and scrolling by code, leave the bar as it is.
+ */
+@Stable
+internal class TabBarMinimize(private val travel: Float) : NestedScrollConnection {
+    var minimized by mutableStateOf(false)
+    internal var touching = false
+
+    /** Scrolled so far in one direction: negative is on down the page. */
+    private var run = 0f
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        val dy = consumed.y
+        if (touching && dy != 0f) {
+            run = if ((dy < 0f) == (run < 0f)) run + dy else dy // a turn starts the count again
+            if (run <= -travel) minimized = true else if (run >= travel) minimized = false
+        }
+        return Offset.Zero
+    }
+}
+
+/** Watches the content's scrolling (and whether a finger is on it) for [state]; consumes nothing. */
+internal fun Modifier.minimizeOnScroll(state: TabBarMinimize): Modifier =
+    nestedScroll(state).pointerInput(state) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            state.touching = true
+            try {
+                do {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                } while (event.changes.any { it.pressed })
+            } finally {
+                state.touching = false
+            }
+        }
+    }
 
 /**
  * Two or more text segments, iOS's segmented control: a filled track (it sits in the page, so no glass) with a raised
@@ -435,7 +526,8 @@ internal fun GlassSegmentedRow(
  * Under a press the bar [swell]s that much, items and all, while the capsule only slides; [inset] is the gutter round
  * the slots. Layers, bottom to top: the track (with the light riding on the capsule), the capsule, the items in [ink].
  * On a [backdrop] the track is glass and the capsule orange (the tab bar); without one (a control in the page) the
- * track is [contentFill] and the capsule a raised thumb, as iOS's segmented control.
+ * track is [contentFill] and the capsule a raised thumb, as iOS's segmented control. [fold] (the tab bar's minimize, 0
+ * to 1) narrows the track to a circle at the start, the bar's height across, and fades the capsule and items.
  */
 @Composable
 private fun LiquidSelectionBar(
@@ -447,6 +539,7 @@ private fun LiquidSelectionBar(
     swell: Dp,
     modifier: Modifier,
     itemModifier: (index: Int) -> Modifier,
+    fold: () -> Float = { 0f },
     item: @Composable (index: Int, ink: Color) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -479,6 +572,11 @@ private fun LiquidSelectionBar(
         Box(
             Modifier
                 .matchParentSize()
+                .layout { measurable, constraints ->
+                    val width = constraints.maxWidth + (constraints.maxHeight - constraints.maxWidth) * fold()
+                    val placeable = measurable.measure(Constraints.fixed(width.roundToInt().coerceAtLeast(0), constraints.maxHeight))
+                    layout(constraints.maxWidth, constraints.maxHeight) { placeable.placeRelative(0, 0) }
+                }
                 .then(track)
                 .drawWithCache {
                     val radius = min(size.minDimension, 48.dp.toPx()) * 1.5f
@@ -496,7 +594,10 @@ private fun LiquidSelectionBar(
         Box(
             Modifier
                 .fillMaxWidth()
-                .graphicsLayer { swellBar(selection, swell) }
+                .graphicsLayer {
+                    swellBar(selection, swell)
+                    alpha = (1f - fold()).coerceIn(0f, 1f)
+                }
                 .pointerInput(selection, rtl) { dragCapsule(selection, inset.toPx(), rtl, haptics) { settled(it) } }
                 .padding(inset),
         ) {

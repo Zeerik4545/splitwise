@@ -28,6 +28,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +56,7 @@ import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.async
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalDensity
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.example.splitwise.Account
@@ -136,6 +138,10 @@ fun AppShell(
 
     // Liquid Glass chrome: content is the backdrop; the tab pill and FAB float over it, and menus over all of it.
     val backdrop = rememberGlassBackdrop()
+    // The tab bar folds away as the content scrolls on, after 24dp of it; a new screen or tab brings it back.
+    val density = LocalDensity.current
+    val tabBar = remember(density) { TabBarMinimize(with(density) { 24.dp.toPx() }) }
+    LaunchedEffect(nav.selectedTab, nav.currentStack.lastOrNull()) { tabBar.minimized = false }
     // Every screen scrolls under the pill: each adds this to its scroll's bottom padding (screens with a
     // FAB use FabClearance, which includes it) so its last item can scroll clear of the glass.
     val bottomGlassPadding = if (inComposer) 0.dp else GlassBarReserve
@@ -163,6 +169,7 @@ fun AppShell(
             Column(
                 Modifier
                     .fillMaxSize()
+                    .minimizeOnScroll(tabBar)
                     .layerBackdrop(backdrop),
             ) {
                 // When the banner shows it takes the status bar inset, so the screen below must not add it again.
@@ -208,6 +215,8 @@ fun AppShell(
                     backdrop = backdrop,
                     selected = nav.selectedTab,
                     onSelect = { nav.selectTab(it) },
+                    minimized = tabBar.minimized,
+                    onExpand = { tabBar.minimized = false },
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
                 )
             }

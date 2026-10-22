@@ -59,6 +59,8 @@
     <string name="nav_groups_people">Groups &amp; People</string>
     <string name="nav_activity">Activity</string>
     <string name="nav_account">Account</string>
+    <!-- The minimized tab bar's one button: the selected tab, then what a tap does -->
+    <string name="nav_show_tabs">%1$s. Show all tabs</string>
     <string name="shell_add_expense">Add expense</string>
 
     <!-- Overview -->
