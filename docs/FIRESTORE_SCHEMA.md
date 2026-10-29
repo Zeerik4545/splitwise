@@ -146,7 +146,7 @@ Access:
 
 ## users/{uid}: friend links
 
-`friendIds` stays the friend list. An authenticated user may update **another** user's doc only to add **their own UID** to that user's `friendIds`, with nothing else changed. This makes friendship mutual (both sides are updated in one batch). Accepting a friend invitation does exactly this, for both users.
+`friendIds` stays the friend list. An authenticated user may update **another** user's doc only to add or remove **their own UID** in that user's `friendIds`, with nothing else changed and no duplicate padding. This keeps friendship mutual: both sides are updated in one batch, when adding (accepting a friend invitation does exactly this) and when unfriending. The app blocks unfriending while a direct (non-group) balance between the two is open.
 
 ## Group ledger visibility
 

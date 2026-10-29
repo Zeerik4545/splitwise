@@ -91,7 +91,7 @@ internal class GroupLinksSource(private val firestore: FirebaseFirestore, privat
     /** Readable = member (the rules only let members read a group). */
     private suspend fun isMember(groupId: String): Boolean = runCatching { groups.find(groupId) }.isSuccess
 
-    private companion object {
+    internal companion object {
         const val COLLECTION = "groupLinks"
         const val GROUP_ID = "groupId"
         const val GROUP_NAME = "groupName"

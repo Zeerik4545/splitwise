@@ -6,11 +6,18 @@ plugins {
   alias(libs.plugins.baselineprofile)
 }
 
+// Release uploads use a local Play upload key when the dedicated build script supplies it.
+// The fallback keeps ordinary local release builds usable before signing material is configured.
+val playUploadKeystore = System.getenv("PLAY_UPLOAD_KEYSTORE")
+val playUploadStorePassword = System.getenv("PLAY_UPLOAD_KEYSTORE_PASSWORD")
+val playUploadKeyAlias = System.getenv("PLAY_UPLOAD_KEY_ALIAS")
+val playUploadKeyPassword = System.getenv("PLAY_UPLOAD_KEY_PASSWORD")
+
 android {
     namespace = "com.example.splitwise"
     compileSdk = 36
     defaultConfig {
-        applicationId = "com.example.splitwise"
+        applicationId = "app.oweorbit.android"
         minSdk = 24
         targetSdk = 36
         versionCode = 1
@@ -19,6 +26,15 @@ android {
         buildConfigField("boolean", "BENCHMARK", "false")
         // Push relay (relay/, docs/NOTIFICATIONS.md). "" = no relay: the app sends no events (benchmark variants too).
         buildConfigField("String", "RELAY_URL", "\"\"")
+    }
+
+    if (playUploadKeystore != null && playUploadStorePassword != null && playUploadKeyAlias != null && playUploadKeyPassword != null) {
+        signingConfigs.create("playUpload") {
+            storeFile = file(playUploadKeystore)
+            storePassword = playUploadStorePassword
+            keyAlias = playUploadKeyAlias
+            keyPassword = playUploadKeyPassword
+        }
     }
 
     buildTypes {
@@ -32,7 +48,7 @@ android {
             buildConfigField("String", "RELAY_URL", "\"https://splitwise-relay.tahirniacci009.workers.dev\"")
             // ponytail: signed with the debug key so testers' installs keep Google sign-in and App Links (both
             // registered for it); switch to a Play upload key + its SHAs in Firebase and assetlinks before publishing.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("playUpload") ?: signingConfigs.getByName("debug")
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }

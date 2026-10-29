@@ -396,6 +396,14 @@ private fun ChangePasswordForm(viewModel: SplitwiseViewModel, showMessage: (Stri
 
 @Composable
 fun PrivacyScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val privacyUrl = stringResource(R.string.acct_privacy_policy_url)
+    val deleteUrl = stringResource(R.string.acct_privacy_delete_url)
+
+    fun openUrl(url: String) {
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    }
+
     SubScreen(R.string.acct_privacy_title, onBack) {
         listOf(
             R.string.acct_privacy_profile_heading to R.string.acct_privacy_profile_body,
@@ -408,10 +416,22 @@ fun PrivacyScreen(onBack: () -> Unit) {
                 Body(stringResource(body), Modifier.padding(top = 4.dp))
             }
         }
-        // Public-beta items: shown as disabled rather than faked.
-        listOf(R.string.acct_privacy_export, R.string.acct_privacy_delete).forEach { label ->
-            OutlinedButton(onClick = {}, enabled = false, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()) {
-                Text("${stringResource(label)} (${stringResource(R.string.acct_coming_soon)})")
+        OutlinedButton(
+            onClick = { openUrl(privacyUrl) },
+            shape = MaterialTheme.shapes.small,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(R.string.acct_privacy_policy))
+        }
+        Block {
+            Text(stringResource(R.string.acct_privacy_delete), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+            Body(stringResource(R.string.acct_privacy_delete_body), Modifier.padding(top = 4.dp))
+            OutlinedButton(
+                onClick = { openUrl(deleteUrl) },
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            ) {
+                Text(stringResource(R.string.acct_privacy_delete_request))
             }
         }
     }

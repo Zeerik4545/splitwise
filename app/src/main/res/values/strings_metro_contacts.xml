@@ -20,7 +20,7 @@
     <!-- Email subject: %1$s group, %2$s app name -->
     <string name="invite_send_group_subject">Join %1$s on %2$s</string>
     <!-- Friend invites have no join link: %1$s the invitee's email -->
-    <string name="invite_send_friend">%1$s isn\'t on Splitwise yet. Send them an invite from your email, WhatsApp or texts.</string>
+    <string name="invite_send_friend">%1$s isn\'t on OweOrbit yet. Send them an invite from your email, WhatsApp or texts.</string>
     <!-- %1$s app name -->
     <string name="invite_send_friend_subject">Split expenses with me on %1$s</string>
     <!-- %1$s app name, %2$s the invitee's email, %3$s the app's web page -->
@@ -34,11 +34,11 @@
     </plurals>
     <string name="contacts_search">Search contacts</string>
     <string name="contacts_disclosure_title">Find people in your contacts</string>
-    <string name="contacts_disclosure_body">Splitwise reads the contacts on this phone only to help you find people to invite. Your contacts aren\'t uploaded or stored.</string>
+    <string name="contacts_disclosure_body">OweOrbit reads the contacts on this phone only to help you find people to invite. Your contacts aren\'t uploaded or stored.</string>
     <string name="contacts_continue">Continue</string>
     <string name="contacts_not_now">Not now</string>
     <string name="contacts_denied_title">Contacts access is off</string>
-    <string name="contacts_denied_body">To pick people from your contacts, allow Contacts for Splitwise in Settings. You can still add people by email.</string>
+    <string name="contacts_denied_body">To pick people from your contacts, allow Contacts for OweOrbit in Settings. You can still add people by email.</string>
     <string name="contacts_open_settings">Open settings</string>
     <string name="contacts_empty_email_title">No contacts with an email</string>
     <string name="contacts_empty_email_body">Only contacts with an email address can be invited here. You can still type an email.</string>

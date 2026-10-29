@@ -1,6 +1,7 @@
 package com.example.splitwise.ui.main
 
 import com.example.splitwise.data.DefaultSplitwiseRepository
+import com.example.splitwise.data.model.Group
 import com.example.splitwise.data.model.GroupCategory
 import com.example.splitwise.data.model.Guest
 import com.example.splitwise.domain.money.Currencies
@@ -89,6 +90,23 @@ class GroupsViewModelTest {
         assertTrue(viewModel.leaveBlockedReason("group_tokyo")!!.contains("owner"))
         assertTrue(viewModel.hasOpenBalance("group_tokyo", "user_sarah"))
         assertFalse(viewModel.hasOpenBalance("group_tokyo", "guest_kenji"))
+    }
+
+    @Test
+    fun deleteGroup_ownerOnly_onceSettled_goneWithTheOwnersInvites() = runTest {
+        val viewModel = SplitwiseViewModel(DefaultSplitwiseRepository())
+        viewModel.loaded()
+
+        assertTrue(viewModel.deleteBlockedReason("group_apt")!!.contains("owner"))
+        assertTrue(viewModel.deleteBlockedReason("group_tokyo")!!.contains("Settle all balances"))
+        assertTrue(viewModel.deleteGroup("group_tokyo").isFailure)
+
+        val dinner = viewModel.createGroup(Group(id = "group_dinner", name = "Dinner", memberIds = listOf("user_me")), listOf("zoe@example.com")).getOrThrow()
+        assertNull(viewModel.deleteBlockedReason(dinner.id))
+        viewModel.deleteGroup(dinner.id).getOrThrow()
+        val state = viewModel.uiState.first { s -> s.groups.none { it.group.id == dinner.id } }
+        assertTrue(state.outgoingInvitations.none { it.groupId == dinner.id })
+        assertTrue(state.groups.any { it.group.id == "group_tokyo" })
     }
 
     @Test

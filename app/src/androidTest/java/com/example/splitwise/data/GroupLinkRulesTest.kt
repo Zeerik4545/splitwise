@@ -86,6 +86,24 @@ class GroupLinkRulesTest {
         assertTrue(linkRef(second).get().awaitWithin().exists())
     }
 
+    /** The app's delete: the group and its link doc in one batch (the link rule reads the group as it was before). */
+    @Test
+    fun ownerDeletesGroupWithItsLink_oneBatch() = runBlocking<Unit> {
+        val owner = newUser()
+        val member = newUser()
+        val id = newGroup(owner, listOf(owner.uid, member.uid))
+        val token = writeLink(id, owner.uid)
+
+        signIn(member)
+        expectDenied("member deletes the group and its link") {
+            db.batch().delete(groupRef(id)).delete(linkRef(token)).commit().awaitWithin()
+        }
+
+        signIn(owner)
+        db.batch().delete(groupRef(id)).delete(linkRef(token)).commit().awaitWithin()
+        assertFalse(linkRef(token).get().awaitWithin().exists())
+    }
+
     @Test
     fun firstLink_validationMatrix() = runBlocking<Unit> {
         val owner = newUser()

@@ -13,7 +13,7 @@ tools/screenshots.sh my-label   # custom folder name
 Needs one running emulator/device and `adb`. The script takes the shared emulator lock
 (`/private/tmp/claude-501/splitwise-emulator.lock`), runs only the
 `com.example.splitwise.screenshots` test package (`ScreenshotSuiteTest`), pulls PNGs from the app's
-external files dir (`/sdcard/Android/data/com.example.splitwise/files/screenshots`), releases the
+external files dir (`/sdcard/Android/data/app.oweorbit.android/files/screenshots`), releases the
 lock, and writes `index.html`. A run takes several minutes (five variants, ~35 captures each).
 Steps that could not be captured are listed in `failures.txt` next to the images and shown as
 "missing" in the gallery. Open `index.html` directly in a browser; it has no external assets.

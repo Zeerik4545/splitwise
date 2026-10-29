@@ -183,16 +183,10 @@ class SplitwiseViewModel(
                 )
             }
 
-            // Multi-tenant: Friends are users in friendIds, or who added current user, or direct 1-on-1 expense partners
-            val directFriendIdsFromExpenses = repo.expenses
+            // Direct (non-group) expense partners: their names resolve on those expenses even after unfriending.
+            val directPartnerIds = repo.expenses
                 .filter { it.groupId == null && currentUserId in it.participantIds }
                 .flatMap { it.participantIds }
-
-            val friendIdsSet = (
-                currentUser.friendIds +
-                repo.members.filter { it.friendIds.contains(currentUserId) }.map { it.id } +
-                directFriendIdsFromExpenses
-            ).filter { it != currentUserId }.distinct().toSet()
 
             // Multi-tenant: Only include expenses belonging to user groups or directly involving user
             val userExpenses = repo.expenses.filter { exp ->
@@ -205,10 +199,6 @@ class SplitwiseViewModel(
                 s.fromMemberId == currentUserId ||
                 s.toMemberId == currentUserId
             }
-
-            // Multi-tenant: Allowed members for UI dropdowns/dialogs (user + friends + co-members in groups)
-            val allowedMemberIds = (friendIdsSet + userGroups.flatMap { it.memberIds } + currentUserId).distinct()
-            val visibleMembers = allowedMemberIds.mapNotNull { memberMap[it] }
 
             // Simplified per context (each group, plus direct expenses) so every debt carries the
             // groupId a settlement of it must be recorded under.
@@ -223,6 +213,18 @@ class SplitwiseViewModel(
                     )
                 }
                 .filter { it.fromMemberId == currentUserId || it.toMemberId == currentUserId }
+
+            // Friends: either side's friendIds (the link is mutual), plus anyone a direct balance is open with.
+            // Unfriending is blocked while one is open, so a removed friend leaves the list.
+            val friendIdsSet = (
+                currentUser.friendIds +
+                repo.members.filter { it.friendIds.contains(currentUserId) }.map { it.id } +
+                simplifiedDebts.filter { it.groupId == null }.flatMap { listOf(it.fromMemberId, it.toMemberId) }
+            ).filter { it != currentUserId }.toSet()
+
+            // Multi-tenant: Allowed members for UI dropdowns/dialogs (user + friends + co-members in groups)
+            val allowedMemberIds = (friendIdsSet + directPartnerIds + userGroups.flatMap { it.memberIds } + currentUserId).distinct()
+            val visibleMembers = allowedMemberIds.mapNotNull { memberMap[it] }
 
             // Every group and direct, so a friend who owes you in a group doesn't show as settled.
             val friendUiModels = friendIdsSet.mapNotNull { friendId ->
@@ -320,6 +322,8 @@ class SplitwiseViewModel(
 
     suspend fun leaveGroup(groupId: String): Result<Unit> = ledgerRepository.leaveGroup(groupId)
 
+    suspend fun deleteGroup(groupId: String): Result<Unit> = ledgerRepository.deleteGroup(groupId)
+
     suspend fun acceptInvitation(invitationId: String): Result<Unit> = ledgerRepository.acceptInvitation(invitationId)
 
     suspend fun declineInvitation(invitationId: String): Result<Unit> = ledgerRepository.declineInvitation(invitationId)
@@ -351,12 +355,16 @@ class SplitwiseViewModel(
     }
 
     /** Why the signed-in user can't leave [groupId] right now (owner, or open balance), or null if they can. */
-    fun leaveBlockedReason(groupId: String): String? {
+    fun leaveBlockedReason(groupId: String): String? = blockedReason(groupId, MembershipPolicy::requireCanLeave)
+
+    /** Why the signed-in user can't delete [groupId] right now (not the owner, or open balance), or null if they can. */
+    fun deleteBlockedReason(groupId: String): String? = blockedReason(groupId, MembershipPolicy::requireCanDelete)
+
+    private fun blockedReason(groupId: String, check: (String, Group, List<Expense>, List<Settlement>) -> Unit): String? {
         val group = ledgerRepository.groups.value.firstOrNull { it.id == groupId } ?: return null
         val userId = authenticationRepository.currentUser.value?.id ?: return null
-        return runCatching {
-            MembershipPolicy.requireCanLeave(userId, group, ledgerRepository.expenses.value, ledgerRepository.settlements.value)
-        }.exceptionOrNull()?.message
+        return runCatching { check(userId, group, ledgerRepository.expenses.value, ledgerRepository.settlements.value) }
+            .exceptionOrNull()?.message
     }
 
     suspend fun addExpense(expense: Expense): Result<Expense> = ledgerRepository.addExpense(expense)
@@ -433,6 +441,8 @@ class SplitwiseViewModel(
     suspend fun addFriendByEmail(email: String, nameIfNew: String = ""): com.example.splitwise.data.AddFriendResult {
         return ledgerRepository.addFriendByEmail(email, nameIfNew)
     }
+
+    suspend fun removeFriend(friendId: String): Result<Unit> = ledgerRepository.removeFriend(friendId)
 
     /** Net balance per member of [groupId], in the group's currency. */
     fun getGroupBalances(groupId: String): Map<String, Money> {

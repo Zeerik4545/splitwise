@@ -555,12 +555,22 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         }
     }
 
+    override suspend fun removeFriend(friendId: String): Result<Unit> = online(OnlineOnly.FRIEND) {
+        val user = me()
+        val friend = requireNotNull(getMember(friendId)) { "Person not found" }
+        MembershipPolicy.requireCanUnfriend(user.id, friend, _expenses.value, _settlements.value)
+        setFriends(user.id, friendId, linked = false)
+    }
+
     /** Mutual friendship: each user's [Member.friendIds] gains the other. */
-    private fun linkFriends(aId: String, bId: String) {
+    private fun linkFriends(aId: String, bId: String) = setFriends(aId, bId, linked = true)
+
+    /** Both sides at once: each user's [Member.friendIds] gains ([linked]) or loses the other. */
+    private fun setFriends(aId: String, bId: String, linked: Boolean) {
         _members.value = _members.value.map { m ->
             when (m.id) {
-                aId -> m.copy(friendIds = (m.friendIds + bId).distinct())
-                bId -> m.copy(friendIds = (m.friendIds + aId).distinct())
+                aId -> m.copy(friendIds = if (linked) (m.friendIds + bId).distinct() else m.friendIds - bId)
+                bId -> m.copy(friendIds = if (linked) (m.friendIds + aId).distinct() else m.friendIds - aId)
                 else -> m
             }
         }
@@ -824,6 +834,15 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         MembershipPolicy.requireCanLeave(user.id, group, _expenses.value, _settlements.value)
         saveGroup(group.copy(memberIds = group.memberIds - user.id))
         log(groupId, GroupEventType.MEMBER_LEFT)
+    }
+
+    override suspend fun deleteGroup(groupId: String): Result<Unit> = online(OnlineOnly.GROUP) {
+        val user = me()
+        MembershipPolicy.requireCanDelete(user.id, requireMemberOf(groupId, user), _expenses.value, _settlements.value)
+        _groups.value = _groups.value.filterNot { it.id == groupId }
+        allInvitations.value = allInvitations.value.filterNot { it.groupId == groupId && it.invitedBy == user.id }
+        _invitations.value = visibleInvitations(user)
+        joinLinks.values.removeAll { it == groupId }
     }
 
     override suspend fun acceptInvitation(invitationId: String): Result<Unit> = online(OnlineOnly.INVITATION) {

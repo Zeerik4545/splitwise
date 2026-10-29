@@ -28,7 +28,7 @@ rules_version = '2';
 //     in the same batch (getAfter).
 //   - invitations/{groupId}__{email} and invitations/friend__{inviterUid}__{email}.
 //   - users.friendIds: any signed-in user may add their own UID to another
-//     user's friendIds (mutual friendship, both sides in one batch).
+//     user's friendIds (mutual friendship, both sides in one batch), or remove it (unfriending).
 //   - group members can read every expense/settlement of their group.
 //
 // M5 (still schemaVersion 2; see "M5 additions" in docs/FIRESTORE_SCHEMA.md):
@@ -602,7 +602,8 @@ service cloud.firestore {
         isValidUser(request.resource.data, userId);
 
       // Owner (or placeholder creator): any valid edit. Anyone else: only add their own UID to
-      // this user's friendIds (mutual friendship), nothing else, no duplicate padding.
+      // this user's friendIds (mutual friendship) or remove it (unfriending), nothing else, no
+      // duplicate padding.
       allow update: if isAuthenticated() &&
         isValidUser(request.resource.data, userId) &&
         (
@@ -610,10 +611,14 @@ service cloud.firestore {
             areImmutableFieldsUnchanged(['id', 'createdAt', 'creatorId'])) ||
           (request.auth.uid != userId &&
             changedKeys().hasOnly(['friendIds']) &&
-            request.resource.data.friendIds.toSet() ==
-              resource.data.friendIds.toSet().union([request.auth.uid].toSet()) &&
-            request.resource.data.friendIds.size() <=
-              resource.data.friendIds.size() + (request.auth.uid in resource.data.friendIds ? 0 : 1))
+            ((request.resource.data.friendIds.toSet() ==
+                resource.data.friendIds.toSet().union([request.auth.uid].toSet()) &&
+              request.resource.data.friendIds.size() <=
+                resource.data.friendIds.size() + (request.auth.uid in resource.data.friendIds ? 0 : 1)) ||
+             (request.resource.data.friendIds.toSet() ==
+                resource.data.friendIds.toSet().difference([request.auth.uid].toSet()) &&
+              request.resource.data.friendIds.size() <=
+                resource.data.friendIds.size() - (request.auth.uid in resource.data.friendIds ? 1 : 0))))
         );
 
       allow delete: if isAuthenticated() &&

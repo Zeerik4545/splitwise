@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 DATE="${1:-$(date +%F)}"
 OUT="docs/screenshots/$DATE"
 LOCK=/private/tmp/claude-501/splitwise-emulator.lock
-PKG=com.example.splitwise
+PKG=app.oweorbit.android
 REMOTE="/sdcard/Android/data/$PKG/files/screenshots"
 VARIANTS=(light dark rtl font200 w320)
 

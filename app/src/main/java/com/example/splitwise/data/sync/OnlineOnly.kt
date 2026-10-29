@@ -10,6 +10,7 @@ class OfflineException(message: String) : Exception(message)
 object OnlineOnly {
     const val EDIT = "You're offline. Editing needs a connection."
     const val GROUP = "You're offline. Changing a group needs a connection."
+    const val FRIEND = "You're offline. Removing a friend needs a connection."
     const val INVITATION = "You're offline. Answering an invitation needs a connection."
     const val PHONE = "You're offline. Saving your phone number needs a connection."
     const val LOOKUP = "You're offline. Finding people by phone needs a connection."

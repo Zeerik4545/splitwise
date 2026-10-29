@@ -1,5 +1,6 @@
 package com.example.splitwise.ui.main
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -71,6 +73,8 @@ class GroupMemberActions(
     val update: suspend (name: String, category: GroupCategory) -> Result<*>,
     val remove: suspend (memberOrGuestId: String) -> Result<*>,
     val leave: suspend () -> Result<*>,
+    /** Owner only: gone for everyone. */
+    val delete: suspend () -> Result<*>,
     /** Swipe an invite the user sent away (a pending one is gone for the invitee too). */
     val deleteInvite: suspend (invitationId: String) -> Result<*>,
     /** The group's join URL (created on first use). */
@@ -80,6 +84,9 @@ class GroupMemberActions(
     val hasOpenBalance: (memberOrGuestId: String) -> Boolean,
     /** Policy message when the user can't leave (owner / open balance), else null. */
     val leaveBlockedReason: () -> String?,
+    /** Policy message when the owner can't delete it yet (open balance), else null. */
+    val deleteBlockedReason: () -> String?,
+    /** After leaving or deleting. */
     val onLeft: () -> Unit,
     val showMessage: (String) -> Unit,
 )
@@ -89,7 +96,9 @@ sealed interface MemberDialog {
     data object Edit : MemberDialog
     data class Remove(val member: Member) : MemberDialog
     data object Leave : MemberDialog
-    data class LeaveBlocked(val reason: String) : MemberDialog
+    data object Delete : MemberDialog
+    /** Why leaving or deleting can't happen yet; [title] says which. */
+    data class Blocked(@StringRes val title: Int, val reason: String) : MemberDialog
     data object ResetLink : MemberDialog
 }
 
@@ -142,14 +151,20 @@ fun LazyListScope.groupMemberItems(
     }
 }
 
-/** Leave group, for members but the owner: the confirm dialog, or why they can't leave yet (owner, open balance). */
+/** Leave group for members, Delete group for the owner: the confirm dialog, or why it can't happen yet (open balance). */
 @Composable
-internal fun LeaveGroupButton(actions: GroupMemberActions, openDialog: (MemberDialog) -> Unit, modifier: Modifier = Modifier) {
+internal fun ExitGroupButton(isOwner: Boolean, actions: GroupMemberActions, openDialog: (MemberDialog) -> Unit, modifier: Modifier = Modifier) {
     OutlinedButton(
-        onClick = { openDialog(actions.leaveBlockedReason()?.let { MemberDialog.LeaveBlocked(it) } ?: MemberDialog.Leave) },
+        onClick = {
+            openDialog(
+                if (isOwner) actions.deleteBlockedReason()?.let { MemberDialog.Blocked(R.string.group_delete_blocked_title, it) } ?: MemberDialog.Delete
+                else actions.leaveBlockedReason()?.let { MemberDialog.Blocked(R.string.group_leave_blocked_title, it) } ?: MemberDialog.Leave
+            )
+        },
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.small,
-    ) { Text(stringResource(R.string.group_leave)) }
+        colors = if (isOwner) ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error) else ButtonDefaults.outlinedButtonColors(),
+    ) { Text(stringResource(if (isOwner) R.string.group_delete else R.string.group_leave)) }
 }
 
 /** Fetches (or creates) the group's join link, then opens the share sheet; a failure goes to the snackbar. */
@@ -339,9 +354,17 @@ fun GroupMemberDialogs(
             // Success message comes from the leave action itself (it must outlive this screen); failures are reported here.
             onConfirm = { runAndReport(actions.leave, success = null, actions.onLeft) },
         )
-        is MemberDialog.LeaveBlocked -> AlertDialog(
+        MemberDialog.Delete -> ConfirmDialog(
+            title = stringResource(R.string.group_delete_title, group.name),
+            body = stringResource(R.string.group_delete_body),
+            confirmLabel = stringResource(R.string.group_delete),
+            onDismiss = onDismiss,
+            // Like leave: the success message comes from the shell, which outlives this screen.
+            onConfirm = { runAndReport(actions.delete, success = null, actions.onLeft) },
+        )
+        is MemberDialog.Blocked -> AlertDialog(
             onDismissRequest = onDismiss,
-            title = { Text(stringResource(R.string.group_leave_blocked_title)) },
+            title = { Text(stringResource(dialog.title)) },
             text = { Text(dialog.reason) },
             confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_ok)) } },
         )

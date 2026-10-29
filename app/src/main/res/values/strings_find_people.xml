@@ -3,13 +3,13 @@
     <!-- Finding registered people by phone number (Add friend, Add people, Profile). -->
     <string name="add_friend_error_invalid_phone">Enter a valid phone number. Add the country code (like +44) for a number from another country.</string>
     <!-- Add friend: a phone number matched an account; the user checks it's the right person -->
-    <string name="add_friend_found_body">This number belongs to this Splitwise account. Check it\'s the right person before you add them.</string>
+    <string name="add_friend_found_body">This number belongs to this OweOrbit account. Check it\'s the right person before you add them.</string>
     <string name="add_friend_back">Back</string>
     <!-- %1$s the phone number that has no account -->
-    <string name="invite_send_friend_phone">%1$s isn\'t on Splitwise yet. Send them an invite on WhatsApp or by text.</string>
+    <string name="invite_send_friend_phone">%1$s isn\'t on OweOrbit yet. Send them an invite on WhatsApp or by text.</string>
     <!-- %1$s app name, %2$s the app's web page -->
     <string name="invite_send_friend_phone_text">I\'m inviting you to split expenses on %1$s. Get the app: %2$s</string>
 
     <string name="acct_profile_phone_label">Phone number</string>
-    <string name="acct_profile_phone_body">Friends who have your number can find you on Splitwise. It isn\'t shown to anyone.</string>
+    <string name="acct_profile_phone_body">Friends who have your number can find you on OweOrbit. It isn\'t shown to anyone.</string>
 </resources>

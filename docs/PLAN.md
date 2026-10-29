@@ -45,7 +45,8 @@ Four promises drive every decision:
 | Deletion | Soft delete, 30-second undo, audit event retained. |
 | Guests | Group-scoped participants, never fake user accounts. Claiming one needs a verified email plus explicit consent. |
 | Member removal | Blocked while the member's group balance is non-zero. |
-| Group deletion | Archive first; permanent delete is owner-only and needs zero balances. |
+| Group deletion | Owner-only, needs zero balances, gone for everyone (with its join link and the owner's invitations); its expenses and payments stay in each participant's history. Archive is still later. |
+| Unfriending | Either friend, both sides at once; blocked while a direct balance between them is open. Shared groups and history stay. |
 | Settlement correction | A linked reversal event; history is never rewritten. |
 | Auth providers | **Email/password and Google.** |
 | Analytics | Outcome classes only: no names, emails, titles, notes, amounts or tokens. |
@@ -171,7 +172,7 @@ Status (2026-10-20, on `main`): **done.**
 - Fixed during integration: group ledger listeners were permanently dropped right after creating or joining a group; leaving briefly showed "No access" and could lose its result.
 - Tests: 136 unit tests and 98 device tests pass.
 - M4 rules deployed to production 2026-10-20.
-- Deferred: claiming a guest when that person joins (UC-11); roles beyond owner/member; archive/delete group.
+- Deferred: claiming a guest when that person joins (UC-11); roles beyond owner/member; archive group. (Delete group and unfriend shipped 2026-10-23; the unfriend `friendIds` rule deployed to production the same day. Full device suite: 240 run, 5 skipped, 5 `ExpenseComposerTest` failures that fail the same way without this change.)
 
 - Group composer: name, currency, category, members, guests and email invitations, committed atomically. Cancel leaves nothing behind.
 - Invitations are separate from accounts. An unknown email becomes an invitation, not a user document.

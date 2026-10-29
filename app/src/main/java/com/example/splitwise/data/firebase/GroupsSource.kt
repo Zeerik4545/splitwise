@@ -180,6 +180,19 @@ internal class GroupsSource(private val firestore: FirebaseFirestore, private va
             .commit().await()
     }
 
+    /** See [com.example.splitwise.data.LedgerRepository.deleteGroup]. [invitationIds]: the owner's invitations to it. */
+    suspend fun delete(
+        groupId: String, userId: String?, expenses: List<Expense>, settlements: List<Settlement>, invitationIds: List<String>
+    ): Result<Unit> = runCatching {
+        requireNotNull(userId) { "No user logged in" }
+        val group = find(groupId)
+        MembershipPolicy.requireCanDelete(userId, group, expenses, settlements)
+        val batch = firestore.batch().delete(ref(groupId))
+        group.joinToken?.let { batch.delete(firestore.collection(GroupLinksSource.COLLECTION).document(it)) }
+        invitationIds.forEach { batch.delete(firestore.collection(InvitationDto.COLLECTION).document(it)) }
+        batch.commit().await()
+    }
+
     private fun requireValidGuests(guests: List<Guest>) {
         require(guests.size <= MembershipPolicy.MAX_GUESTS) { "A group can have at most ${MembershipPolicy.MAX_GUESTS} guests" }
         require(guests.map { it.id }.toSet().size == guests.size) { "Each guest can appear only once" }

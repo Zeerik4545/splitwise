@@ -225,6 +225,9 @@ class FirestoreSplitwiseRepository(
     override suspend fun addFriendByEmail(email: String, nameIfNew: String): AddFriendResult =
         usersSource.addFriendByEmail(email)
 
+    override suspend fun removeFriend(friendId: String): Result<Unit> =
+        online(OnlineOnly.FRIEND) { usersSource.removeFriend(friendId, expenses.value, settlements.value) }
+
     override suspend fun addExpense(expense: Expense): Result<Expense> =
         expensesSource.add(expense, currentUserId(), groupsSource::find)
 
@@ -285,6 +288,12 @@ class FirestoreSplitwiseRepository(
 
     override suspend fun leaveGroup(groupId: String): Result<Unit> = online(OnlineOnly.GROUP) {
         groupsSource.leave(groupId, currentUserId(), myName(), expenses.value, settlements.value)
+    }
+
+    override suspend fun deleteGroup(groupId: String): Result<Unit> = online(OnlineOnly.GROUP) {
+        val userId = currentUserId()
+        val myInvites = invitations.value.filter { it.groupId == groupId && it.invitedBy == userId }.map { it.id }
+        groupsSource.delete(groupId, userId, expenses.value, settlements.value, myInvites)
     }
 
     override suspend fun acceptInvitation(invitationId: String): Result<Unit> =

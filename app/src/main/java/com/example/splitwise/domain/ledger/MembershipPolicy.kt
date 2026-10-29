@@ -3,10 +3,12 @@ package com.example.splitwise.domain.ledger
 import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.Group
 import com.example.splitwise.data.model.Guest
+import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.model.Settlement
 
 /**
- * Group membership rules shared by every repository (docs/PLAN.md §1 "Member removal", schema "M4 additions").
+ * Group membership and friendship rules shared by every repository (docs/PLAN.md §1 "Member removal", "Group deletion",
+ * schema "M4 additions").
  * Checks throw [IllegalArgumentException] with a message that can be shown to the user.
  */
 object MembershipPolicy {
@@ -33,6 +35,22 @@ object MembershipPolicy {
         require(memberId != group.createdBy) { "The group owner can't leave ${group.name}" }
         require(!hasOpenBalance(memberId, group, expenses, settlements)) {
             "Settle all balances in ${group.name} before leaving or removing this person"
+        }
+    }
+
+    /** Deleting is the owner's call, once nobody (member, guest or former member) owes or is owed anything in [group]. */
+    fun requireCanDelete(userId: String, group: Group, expenses: List<Expense>, settlements: List<Settlement>) {
+        require(userId == group.createdBy) { "Only the owner of ${group.name} can delete it" }
+        val open = LedgerCalculator()
+            .balances(expenses.filter { it.groupId == group.id }, settlements.filter { it.groupId == group.id })
+            .values.any { perMember -> perMember.values.any { !it.isZero } }
+        require(!open) { "Settle all balances in ${group.name} before deleting it" }
+    }
+
+    /** Unfriending is blocked while anything is open between you outside groups; group balances stay with their group. */
+    fun requireCanUnfriend(userId: String, friend: Member, expenses: List<Expense>, settlements: List<Settlement>) {
+        require(SettlementPolicy.directDebts(userId, expenses, settlements).none { friend.id == it.fromMemberId || friend.id == it.toMemberId }) {
+            "Settle up with ${friend.name} before removing them"
         }
     }
 }

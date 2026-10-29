@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex">
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#101820">
-  <title>Join a group on Splitwise</title>
+  <title>Join a group on OweOrbit</title>
   <style>
     :root { --ink: #101820; --muted: #A9B4C0; --orange: #C8480F; }
     * { box-sizing: border-box; }
@@ -40,12 +40,12 @@
       <circle cx="160" cy="48" r="12" fill="#fff"/>
     </svg>
 
-    <h1>You're invited to a group on Splitwise</h1>
+    <h1>You're invited to a group on OweOrbit</h1>
     <p id="body">Open the link in the app to join the group and split expenses together.</p>
 
-    <a id="open" class="button primary" href="#">Open in Splitwise</a>
+    <a id="open" class="button primary" href="#">Open in OweOrbit</a>
     <a id="get" class="button secondary" href="https://splitwise-app.tahirniacci009.workers.dev/splitwise.apk">Download for Android</a>
-    <p id="hint" class="hint">New here? Download and install it, then come back to this link and tap Open in Splitwise.</p>
+    <p id="hint" class="hint">New here? Download and install OweOrbit, then come back to this link and tap Open in OweOrbit.</p>
   </main>
   <script>
     (function () {
@@ -65,7 +65,7 @@
       // and falls back to downloading the app when it isn't installed.
       open.href = /Android/i.test(navigator.userAgent)
         ? "intent://splitwise-9d8c08.web.app" + path +
-          "#Intent;scheme=https;package=com.example.splitwise;S.browser_fallback_url=" + encodeURIComponent(GET) + ";end"
+          "#Intent;scheme=https;package=app.oweorbit.android;S.browser_fallback_url=" + encodeURIComponent(GET) + ";end"
         : "https://splitwise-9d8c08.web.app" + path;
     })();
   </script>

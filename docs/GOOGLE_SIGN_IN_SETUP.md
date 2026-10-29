@@ -5,7 +5,7 @@ The code side (Credential Manager → Firebase `GoogleAuthProvider`) ships in M1
 | | |
 |---|---|
 | Firebase project | `splitwise-9d8c08` |
-| Android package | `com.example.splitwise` |
+| Android package | `app.oweorbit.android` |
 | Debug SHA-1 (this Mac's `~/.android/debug.keystore`) | `EB:5D:61:86:58:59:77:F9:1B:F2:10:66:A6:96:CF:F7:85:DC:C8:BE` |
 | Debug SHA-256 | `95:66:F8:03:7E:06:2C:C7:C7:5D:B7:F6:01:66:7F:81:62:1C:92:BD:C2:71:D9:C6:7E:3E:79:D7:D9:AB:95:4A` |
 
@@ -14,7 +14,7 @@ Each developer machine has its own debug keystore. Run `./gradlew signingReport`
 ## Steps
 
 1. **Enable the provider.** Firebase Console → Authentication → Sign-in method → **Google** → Enable. Set a project support email, then Save. PPublic facing name project-53410438047
-2. **Register fingerprints.** Firebase Console → Project settings → Your apps → Android `com.example.splitwise` → **Add fingerprint**. Add the SHA-1 and SHA-256 above. Do the same later for the release / Play App Signing keys.
+2. **Register fingerprints.** Firebase Console → Project settings → Your apps → Android `app.oweorbit.android` → **Add fingerprint**. Add the SHA-1 and SHA-256 above. Do the same later for the release / Play App Signing keys.
 3. **OAuth consent screen.** Google Cloud Console (same project) → Google Auth Platform → Branding / Audience. Set the app name and support email. **Done (2026-10-20): External, In production.** Sign-In with Google only requests the non-sensitive `openid`/`email`/`profile` scopes, so any Google account can sign in. No test-user list or verification review is needed, and the 100-user cap doesn't apply. (In *Testing* mode, only listed test users could sign in.)
 4. **Download the config again.** Project settings → download `google-services.json` → replace `app/google-services.json`.
    - Check: the file's `oauth_client` list must now contain an entry with `"client_type": 3` (the web client). The app reads it as `R.string.default_web_client_id`.

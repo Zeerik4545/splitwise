@@ -42,6 +42,21 @@ class PeopleViewModelTest {
     }
 
     @Test
+    fun removeFriend_blockedWhileADirectBalanceIsOpen_thenGoneFromFriends() = runTest {
+        val viewModel = SplitwiseViewModel(DefaultSplitwiseRepository())
+        viewModel.loaded()
+
+        // Sarah: the direct coffee is still open.
+        assertTrue(viewModel.removeFriend("user_sarah").exceptionOrNull()!!.message!!.contains("Settle up with Sarah"))
+        // David: his balances are all in groups, so he can go; he stays a co-member, so his name still resolves.
+        viewModel.removeFriend("user_david").getOrThrow()
+        val state = viewModel.uiState.first { s -> s.friends.none { it.member.id == "user_david" } }
+        assertTrue(state.members.any { it.id == "user_david" })
+        assertTrue(state.friends.any { it.member.id == "user_sarah" })
+        assertTrue("user_david" !in state.currentUser!!.friendIds)
+    }
+
+    @Test
     fun settleableDebts_listOnlyTheUsersOwn() = runTest {
         val viewModel = SplitwiseViewModel(DefaultSplitwiseRepository())
         viewModel.loaded()

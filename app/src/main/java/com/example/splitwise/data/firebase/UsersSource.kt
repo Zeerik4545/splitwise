@@ -7,10 +7,13 @@ import com.example.splitwise.data.PhoneTakenException
 import com.example.splitwise.data.firebase.dto.UserDto
 import com.example.splitwise.data.isPlausibleEmail
 import com.example.splitwise.data.model.Invitation
+import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.InvitationStatus
 import com.example.splitwise.data.model.Member
+import com.example.splitwise.data.model.Settlement
 import com.example.splitwise.data.sync.PendingWrites
 import com.example.splitwise.data.sync.QueuedWrite
+import com.example.splitwise.domain.ledger.MembershipPolicy
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
@@ -84,6 +87,21 @@ internal class UsersSource(
             Log.e(LOG_TAG, "Failed to add friend by email", e)
             AddFriendResult.Error(e.localizedMessage ?: "Failed to add friend")
         }
+    }
+
+    /** Removes each user from the other's `friendIds` in one batch ([MembershipPolicy.requireCanUnfriend] first). */
+    suspend fun removeFriend(friendId: String, expenses: List<Expense>, settlements: List<Settlement>): Result<Unit> = runCatching {
+        val current = requireNotNull(identity.currentUser.value) { "No user logged in" }
+        val friend = requireNotNull(_members.value.find { it.id == friendId }) { "Person not found" }
+        MembershipPolicy.requireCanUnfriend(current.id, friend, expenses, settlements)
+        val users = firestore.collection(UserDto.COLLECTION)
+        firestore.batch()
+            .update(users.document(current.id), UserDto.FRIEND_IDS, FieldValue.arrayRemove(friendId))
+            .update(users.document(friendId), UserDto.FRIEND_IDS, FieldValue.arrayRemove(current.id))
+            .commit().await()
+        val updated = current.copy(friendIds = current.friendIds - friendId)
+        identity.setCurrentUser(updated)
+        _members.value = _members.value.map { if (it.id == current.id) updated else it }
     }
 
     // ---- Phone lookup (docs/FIRESTORE_SCHEMA.md "Phone lookup"). Never log the number. ----

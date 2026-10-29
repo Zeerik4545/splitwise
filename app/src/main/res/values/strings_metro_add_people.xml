@@ -3,7 +3,7 @@
     <!-- Add people: one screen for friends, contacts, emails and guests (group detail and the new-group composer). -->
     <string name="add_people">Add people</string>
     <string name="add_people_search">Name, email or phone</string>
-    <string name="add_people_on_splitwise">On Splitwise</string>
+    <string name="add_people_on_splitwise">On OweOrbit</string>
     <string name="add_people_contacts">Contacts</string>
     <string name="add_people_share_detail">Anyone with the link can join</string>
     <!-- %1$s the typed email -->

@@ -7,7 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** users/{uid}.friendIds mutual-add rule (docs/FIRESTORE_SCHEMA.md, "M4 additions"). */
+/** users/{uid}.friendIds mutual add / remove rule (docs/FIRESTORE_SCHEMA.md, "M4 additions"). */
 @RunWith(AndroidJUnit4::class)
 class FriendRulesTest {
 
@@ -49,6 +49,36 @@ class FriendRulesTest {
 
         // Removing a friend from your own doc is still the owner's call.
         user(a.uid).update("friendIds", FieldValue.arrayRemove(b.uid)).awaitWithin()
+    }
+
+    @Test
+    fun anotherUser_mayOnlyRemoveTheirOwnUidFromFriendIds() = runBlocking<Unit> {
+        val b = newUser()
+        val c = TestUser("c@test.com", uniqueId("c"))
+        user(b.uid).set(userDoc(b, friendIds = listOf(c.uid))).awaitWithin()
+        val a = newUser()
+        user(a.uid).set(userDoc(a)).awaitWithin()
+        db.batch()
+            .update(user(a.uid), "friendIds", FieldValue.arrayUnion(b.uid))
+            .update(user(b.uid), "friendIds", FieldValue.arrayUnion(a.uid))
+            .commit().awaitWithin()
+
+        assertAllDenied("unfriend writes to another user's doc", mapOf(
+            "remove someone else's uid" to { user(b.uid).update("friendIds", FieldValue.arrayRemove(c.uid)).awaitWithin() },
+            "remove self, pad with a duplicate" to { user(b.uid).update("friendIds", listOf(c.uid, c.uid)).awaitWithin() },
+            "remove self and rename" to {
+                user(b.uid).update(mapOf("friendIds" to FieldValue.arrayRemove(a.uid), "name" to "Hacked")).awaitWithin()
+            },
+        ))
+
+        // Unfriend: both sides in one batch.
+        db.batch()
+            .update(user(a.uid), "friendIds", FieldValue.arrayRemove(b.uid))
+            .update(user(b.uid), "friendIds", FieldValue.arrayRemove(a.uid))
+            .commit().awaitWithin()
+        assertEquals(listOf(c.uid), user(b.uid).get().awaitWithin().get("friendIds"))
+        // Already removed: a no-op, allowed (a retried unfriend).
+        user(b.uid).update("friendIds", FieldValue.arrayRemove(a.uid)).awaitWithin()
     }
 
     @Test

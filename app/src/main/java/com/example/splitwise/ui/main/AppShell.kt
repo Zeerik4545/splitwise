@@ -293,8 +293,8 @@ private fun ShellNavDisplay(
     // M6: settle from a debt row (full-screen composer); open a payment's detail.
     val settleDebt: (com.example.splitwise.data.model.Debt) -> Unit = { nav.push(recordPaymentFor(it)) }
     val openSettlement: (com.example.splitwise.data.model.Settlement) -> Unit = { nav.push(SettlementDetail(it.id)) }
-    // The group vanishes from local data as soon as the leave is written; show progress (not
-    // "no access") on its screens until the leave returns and we navigate back.
+    // The group vanishes from local data as soon as the leave (or delete) is written; show progress
+    // (not "no access") on its screens until it returns and we navigate back.
     var leavingGroupId by rememberSaveable { mutableStateOf<String?>(null) }
     // Outlives the group settings screen, which leaves composition as soon as the leave is applied locally.
     val shellScope = rememberCoroutineScope()
@@ -318,6 +318,21 @@ private fun ShellNavDisplay(
         }
     }
     val resources = LocalResources.current
+
+    /** Leaves or deletes [groupId] ([action]); on success, backs out of its screens and says [done] about [groupName]. */
+    suspend fun exitGroup(groupId: String, groupName: String, @StringRes done: Int, action: suspend () -> Result<Unit>): Result<Unit> {
+        leavingGroupId = groupId
+        return shellScope.async {
+            action().also { result ->
+                if (result.isSuccess) {
+                    // Out of the group's screens (these settings, its detail) to where it was opened from.
+                    while (nav.currentStack.size > 1 && nav.currentStack.last().belongsToGroup(groupId)) nav.goBack()
+                    showMessage(resources.getString(done, groupName))
+                }
+                leavingGroupId = null
+            }
+        }.await()
+    }
     // Payments someone else recorded as paying the user: Overview asks "Looks right" / "Not received".
     val context = LocalContext.current
     val confirmedPayments = remember { ConfirmedPayments(context.getSharedPreferences("settings", Context.MODE_PRIVATE)) }
@@ -472,26 +487,15 @@ private fun ShellNavDisplay(
                         invite = { viewModel.inviteToGroup(key.groupId, it) },
                         update = { name, category -> viewModel.updateGroup(key.groupId, name, category) },
                         remove = { viewModel.removeFromGroup(key.groupId, it) },
-                        leave = {
-                            leavingGroupId = key.groupId
-                            val groupName = groupUi.group.name
-                            shellScope.async {
-                                viewModel.leaveGroup(key.groupId).also { result ->
-                                    if (result.isSuccess) {
-                                        // Out of the group's screens (these settings, its detail) to where it was opened from.
-                                        while (nav.currentStack.size > 1 && nav.currentStack.last().belongsToGroup(key.groupId)) nav.goBack()
-                                        showMessage(resources.getString(R.string.group_left, groupName))
-                                    }
-                                    leavingGroupId = null
-                                }
-                            }.await()
-                        },
+                        leave = { exitGroup(key.groupId, groupUi.group.name, R.string.group_left) { viewModel.leaveGroup(key.groupId) } },
+                        delete = { exitGroup(key.groupId, groupUi.group.name, R.string.group_deleted) { viewModel.deleteGroup(key.groupId) } },
                         deleteInvite = { viewModel.deleteInvitation(it) },
                         joinLink = { viewModel.joinLink(key.groupId) },
                         resetJoinLink = { viewModel.resetJoinLink(key.groupId) },
                         hasOpenBalance = { viewModel.hasOpenBalance(key.groupId, it) },
                         leaveBlockedReason = { viewModel.leaveBlockedReason(key.groupId) },
-                        onLeft = {}, // navigation + message happen in the shell-scoped leave above
+                        deleteBlockedReason = { viewModel.deleteBlockedReason(key.groupId) },
+                        onLeft = {}, // navigation + message happen in the shell-scoped exitGroup above
                         showMessage = showMessage,
                     ),
                 )
@@ -570,6 +574,19 @@ private fun ShellNavDisplay(
                         onExpenseClick = openExpense,
                         onSettlementClick = openSettlement,
                         onGroupClick = { nav.push(GroupDetail(it)) },
+                        onRemoveFriend = if (uiState.friends.none { it.member.id == person.id }) null else {
+                            {
+                                shellScope.launch {
+                                    viewModel.removeFriend(person.id).fold(
+                                        onSuccess = {
+                                            if (nav.currentStack.lastOrNull() == key) nav.goBack()
+                                            showMessage(resources.getString(R.string.friend_removed, person.name))
+                                        },
+                                        onFailure = { showMessage(it.message ?: resources.getString(R.string.error_unknown)) },
+                                    )
+                                }
+                            }
+                        },
                     )
                 }
             }

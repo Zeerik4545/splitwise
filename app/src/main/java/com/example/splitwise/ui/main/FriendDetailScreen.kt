@@ -20,12 +20,17 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Handshake
+import androidx.compose.material.icons.outlined.PersonRemove
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
@@ -56,6 +61,7 @@ import dev.chrisbanes.haze.hazeSource
  * context), Settle up (everywhere), the groups you share with what's open in each, then everything you two share
  * (expenses in any group or direct, payments between you) as one list, newest first, by month, as on group detail.
  * Add expense with them is the floating "+". [onGroupClick] opens a shared group; its rows are plain when it's null.
+ * [onRemoveFriend] (after a confirm) unfriends them; no Remove action when it's null (not a friend).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -75,7 +81,21 @@ fun FriendDetailScreen(
     modifier: Modifier = Modifier,
     onSettlementClick: (Settlement) -> Unit = {},
     onGroupClick: ((String) -> Unit)? = null,
+    onRemoveFriend: (() -> Unit)? = null,
 ) {
+    var confirmRemove by rememberSaveable { mutableStateOf(false) }
+    if (confirmRemove && onRemoveFriend != null) {
+        ConfirmDialog(
+            title = stringResource(R.string.friend_remove_title, friend.name),
+            body = stringResource(R.string.friend_remove_body, friend.name),
+            confirmLabel = stringResource(R.string.friend_remove),
+            onDismiss = { confirmRemove = false },
+            onConfirm = {
+                confirmRemove = false
+                onRemoveFriend()
+            },
+        )
+    }
     val memberMap = allMembers.associateBy { it.id }
     val groupMap = allGroups.associateBy { it.id }
     val sharedGroups = allGroups.filter { friend.id in it.memberIds }
@@ -121,6 +141,11 @@ fun FriendDetailScreen(
                 },
                 navigationIcon = {
                     GlassIconButton(onClick = onBack, icon = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
+                },
+                actions = {
+                    if (onRemoveFriend != null) {
+                        GlassIconButton(onClick = { confirmRemove = true }, icon = Icons.Outlined.PersonRemove, contentDescription = stringResource(R.string.friend_remove))
+                    }
                 },
             )
         }

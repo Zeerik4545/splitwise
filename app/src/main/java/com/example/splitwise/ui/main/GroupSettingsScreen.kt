@@ -52,7 +52,8 @@ import dev.chrisbanes.haze.hazeSource
 
 /**
  * A group's settings, from group detail's gear: its name and category, its members (Add people, remove, pending
- * invites), the invite link (share; reset for the owner) and leaving. Every action goes through [GroupMemberDialogs].
+ * invites), the invite link (share; reset for the owner) and leaving (deleting, for the owner). Every action goes
+ * through [GroupMemberDialogs].
  * [atMembers] opens it scrolled to the members (group detail's "N people").
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -146,9 +147,7 @@ fun GroupSettingsScreen(
                 }
             }
 
-            if (!isOwner) {
-                item(key = "leave") { LeaveGroupButton(actions, openDialog = { memberDialog = it }, Modifier.padding(top = 24.dp)) }
-            }
+            item(key = "exit") { ExitGroupButton(isOwner, actions, openDialog = { memberDialog = it }, Modifier.padding(top = 24.dp)) }
         }
     }
 }

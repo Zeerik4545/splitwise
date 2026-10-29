@@ -122,6 +122,8 @@ interface LedgerRepository {
     @Deprecated("M4: placeholder people are replaced by guests (addGuest) and invitations; remove once unused")
     suspend fun addMember(name: String, email: String = ""): Result<Member>
     suspend fun addFriendByEmail(email: String, nameIfNew: String = ""): AddFriendResult
+    /** Ends the friendship on both sides. Fails while anything is open between you outside groups. Needs a connection. */
+    suspend fun removeFriend(friendId: String): Result<Unit>
     /** The registered user who saved [raw] (normalised to E.164) as their phone number, or null. Needs a connection. */
     suspend fun findUserByPhone(raw: String): Result<Member?>
     /** [Expense.timestamp] is the user-selected date. The signed-in user must be the payer or in the split. */
@@ -166,6 +168,11 @@ interface LedgerRepository {
     suspend fun removeFromGroup(groupId: String, memberOrGuestId: String): Result<Unit>
     /** Fails while the user has a non-zero balance in the group; the owner can't leave. */
     suspend fun leaveGroup(groupId: String): Result<Unit>
+    /**
+     * Owner only, once every balance in the group is settled: gone for everyone, with its join link and the owner's
+     * invitations to it. Its expenses and payments stay in each participant's history.
+     */
+    suspend fun deleteGroup(groupId: String): Result<Unit>
     /** Group invite: joins the group. Friend invite: links both users as friends. */
     suspend fun acceptInvitation(invitationId: String): Result<Unit>
     suspend fun declineInvitation(invitationId: String): Result<Unit>
