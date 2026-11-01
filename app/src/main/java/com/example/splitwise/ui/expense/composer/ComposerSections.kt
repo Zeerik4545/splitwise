@@ -52,7 +52,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -430,18 +429,11 @@ private fun SplitInput(form: ExpenseForm, id: String, people: ComposerPeople, al
     )
 }
 
-/** Material 3 date picker; future dates can't be picked. Keeps the draft's time of day. */
+/** Material 3 date picker. Keeps the draft's time of day. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ExpenseDatePicker(selected: Long, onPick: (Long) -> Unit, onDismiss: () -> Unit) {
-    val today = localDateAsUtc(System.currentTimeMillis())
-    val state = rememberDatePickerState(
-        initialSelectedDateMillis = localDateAsUtc(selected),
-        selectableDates = object : SelectableDates {
-            override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= today
-            override fun isSelectableYear(year: Int) = year <= Calendar.getInstance().get(Calendar.YEAR)
-        },
-    )
+    val state = rememberDatePickerState(initialSelectedDateMillis = localDateAsUtc(selected))
     DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
@@ -463,14 +455,13 @@ internal fun localDateAsUtc(millis: Long): Long {
     }.timeInMillis
 }
 
-/** A DatePicker UTC date at [keepTimeOf]'s local time of day, never later than now. */
+/** A DatePicker UTC date at [keepTimeOf]'s local time of day. */
 internal fun utcDateAsLocal(utcMillis: Long, keepTimeOf: Long): Long {
     val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = utcMillis }
-    val result = Calendar.getInstance().apply {
+    return Calendar.getInstance().apply {
         timeInMillis = keepTimeOf
         set(utc.get(Calendar.YEAR), utc.get(Calendar.MONTH), utc.get(Calendar.DAY_OF_MONTH))
     }.timeInMillis
-    return minOf(result, System.currentTimeMillis())
 }
 
 /**
