@@ -20,8 +20,8 @@ android {
         applicationId = "app.oweorbit.android"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.0.1"
         // M10: true only in the baseline-profile plugin's benchmark variants (see androidComponents below).
         buildConfigField("boolean", "BENCHMARK", "false")
         // Push relay (relay/, docs/NOTIFICATIONS.md). "" = no relay: the app sends no events (benchmark variants too).
