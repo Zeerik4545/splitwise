@@ -697,8 +697,8 @@ private suspend fun PointerInputScope.dragCapsule(
         }
         if (start == null) return@awaitEachGesture if (onCapsule) selection.lift() else Unit
         horizontalDrag(start.id) { change ->
+            drag(change.positionChange().x) // before consume(): a consumed change reads as no movement
             change.consume()
-            drag(change.positionChange().x)
         }
         onSettle(selection.settle())
     }
