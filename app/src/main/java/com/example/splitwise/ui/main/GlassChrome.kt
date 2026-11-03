@@ -665,8 +665,9 @@ private fun LiquidCapsule(selection: LiquidSelection, color: Color, raised: Bool
 /**
  * A finger landing on the capsule presses it; dragged, the capsule follows (as in Kyant's catalog), ticking as it
  * passes into each slot like iOS's segmented control, and on release settles in the nearest slot, which [onSettle]
- * gets. A touch elsewhere is the tabs' own. Taps aren't consumed, so the tab under the finger still gets its click; a
- * drag is, which cancels that click.
+ * gets. A drag begun elsewhere on the bar pulls the capsule under the finger first, then carries it the same way.
+ * Taps aren't consumed, so the tab under the finger still gets its click (the capsule flows there); a drag is, which
+ * cancels that click.
  */
 private suspend fun PointerInputScope.dragCapsule(
     selection: LiquidSelection,
@@ -678,7 +679,7 @@ private suspend fun PointerInputScope.dragCapsule(
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         val width = size.width.toFloat()
-        if (slotAt(down.position.x, width, inset, selection.count, rtl) != selection.target) return@awaitEachGesture
+        val onCapsule = slotAt(down.position.x, width, inset, selection.count, rtl) == selection.target
         val slot = (width - 2 * inset) / selection.count
         val along = if (rtl) -1f else 1f
         var nearest = selection.target
@@ -687,12 +688,14 @@ private suspend fun PointerInputScope.dragCapsule(
             if (now != nearest) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
             nearest = now
         }
-        selection.touch()
+        // Off the capsule, wait for the slop before grabbing: a tap there is the tab's click, which flows on its own.
+        if (onCapsule) selection.touch()
         val start = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
             change.consume()
+            if (!onCapsule) selection.touch(slotsAt(change.position.x - over, width, inset, selection.count, rtl))
             drag(over)
         }
-        if (start == null) return@awaitEachGesture selection.lift()
+        if (start == null) return@awaitEachGesture if (onCapsule) selection.lift() else Unit
         horizontalDrag(start.id) { change ->
             change.consume()
             drag(change.positionChange().x)

@@ -28,6 +28,17 @@ class LiquidSelectionTest {
     }
 
     @Test
+    fun dragOffTheCapsule_grabsItCentredUnderTheFinger() {
+        // 400px bar, 10px gutters, 4 slots of 95px: slot 2's centre is at 10 + 2.5 * 95 = 247.5.
+        assertEquals(2f, slotsAt(247.5f, 400f, 10f, 4, rtl = false), 1e-4f)
+        assertEquals(1.5f, slotsAt(200f, 400f, 10f, 4, rtl = false), 1e-4f)
+        assertEquals(1f, slotsAt(247.5f, 400f, 10f, 4, rtl = true), 1e-4f)
+        // The gutters hold it at the ends.
+        assertEquals(0f, slotsAt(2f, 400f, 10f, 4, rtl = false), 1e-4f)
+        assertEquals(3f, slotsAt(398f, 400f, 10f, 4, rtl = false), 1e-4f)
+    }
+
+    @Test
     fun bar_leansAfterTheDrag_easingOutToItsMax() {
         assertEquals(0f, rubberBand(0f, 300f, 12f), 1e-4f)
         assertEquals(12f, rubberBand(300f, 300f, 12f), 1e-4f)

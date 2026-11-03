@@ -20,8 +20,8 @@ import kotlin.math.sign
  *
  * [position] is the capsule's slot as a float. As on iOS, only the bar reacts to the touch: a tap presses it ([pressure]
  * to 1: the bar swells under a light) while the capsule slides to the new slot, unchanged in shape, and lets go once
- * it's nearly there. A drag carries the capsule (the bar leans up to 4dp after the finger); on release it settles in
- * the nearest slot.
+ * it's nearly there. A drag carries the capsule (the bar leans up to 4dp after the finger); one that starts off the
+ * capsule first pulls it under the finger. On release it settles in the nearest slot.
  *
  * Everything here is read in the layout, layer and draw phases only: a move never recomposes. With animations off
  * (animator duration scale 0) it jumps: no press, no lean.
@@ -61,10 +61,10 @@ internal class LiquidSelection(initial: Int, val count: Int, private val scope: 
         }
     }
 
-    /** A finger lands on the capsule. */
-    fun touch() {
+    /** A finger lands on the capsule, or grabs it [at] a position in slots (a drag begun elsewhere on the bar). */
+    fun touch(at: Float = target.toFloat()) {
         held = true
-        aim = target.toFloat()
+        aim = at.coerceIn(0f, (count - 1).toFloat())
         scope.launch { if (!reducedMotion(coroutineContext)) press(1f) }
     }
 
@@ -132,6 +132,12 @@ internal fun nearestSlot(position: Float, count: Int): Int = position.roundToInt
 internal fun slotAt(x: Float, width: Float, inset: Float, count: Int, rtl: Boolean): Int {
     val along = if (rtl) width - x else x
     return ((along - inset) / ((width - 2 * inset) / count)).toInt().coerceIn(0, count - 1)
+}
+
+/** The capsule's position, in slots, that centres it under [x]: where a drag begun off the capsule grabs it. */
+internal fun slotsAt(x: Float, width: Float, inset: Float, count: Int, rtl: Boolean): Float {
+    val along = if (rtl) width - x else x
+    return ((along - inset) / ((width - 2 * inset) / count) - 0.5f).coerceIn(0f, (count - 1).toFloat())
 }
 
 /** Kyant's lean: [pull] px of drag moves the bar along, easing out to [max] px once the drag spans its [width]. */
