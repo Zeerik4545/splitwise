@@ -2,6 +2,8 @@ package com.example.splitwise.data
 
 import com.example.splitwise.data.model.Debt
 import com.example.splitwise.data.model.Expense
+import com.example.splitwise.data.model.Group
+import com.example.splitwise.data.model.Guest
 import com.example.splitwise.data.model.Settlement
 import com.example.splitwise.data.model.Split
 import com.example.splitwise.data.settings.PasswordChangeError
@@ -82,6 +84,23 @@ class AccountDeletionFakeTest {
         assertTrue(stone.friendIds.isEmpty())
         assertFalse(sara.id in repo.getMember("user_me")!!.friendIds)
         assertNull(repo.findUserByPhone("+923001234567").getOrThrow())
+    }
+
+    @Test
+    fun deletion_leavesEveryGroup_andHandsOwnedOnesToTheNextMember() = runTest {
+        val repo = DefaultSplitwiseRepository()
+        repo.createGroup(Group(id = "g_alex", name = "Alex's", memberIds = listOf("user_me", "user_sara")), emptyList()).getOrThrow()
+        repo.signIn("sara.malik@test.dev", "anything")
+        repo.createGroup(Group(id = "g_sara", name = "Sara's", memberIds = listOf("user_sara", "user_emma", "user_me")), emptyList()).getOrThrow()
+        repo.createGroup(Group(id = "g_solo", name = "Solo", memberIds = listOf("user_sara"), guests = listOf(Guest("guest_sam", "Sam"))), emptyList()).getOrThrow()
+
+        assertEquals(AccountDeletionResult.Done, repo.deleteAccount(Reauthentication.Password(DefaultSplitwiseRepository.INITIAL_PASSWORD)))
+        assertEquals(listOf("user_me"), repo.getGroup("g_alex")!!.memberIds)
+        val handedOver = repo.getGroup("g_sara")!!
+        assertEquals(listOf("user_emma", "user_me"), handedOver.memberIds)
+        assertEquals("user_emma", handedOver.createdBy)
+        // Nobody else is in it, so it stays as it was.
+        assertEquals(listOf("user_sara"), repo.getGroup("g_solo")!!.memberIds)
     }
 
     @Test

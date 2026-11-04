@@ -6,9 +6,9 @@
 
     <string name="delete_account_title">Delete account</string>
     <string name="delete_account_removed_heading">What is deleted</string>
-    <string name="delete_account_removed_body">Your email address, phone number and friend list, the invitations you sent, your devices\' notification registrations, and your sign-in. Your name is replaced by \"Deleted user\". This can\'t be undone.</string>
+    <string name="delete_account_removed_body">Your email address, phone number and friend list, the invitations you sent, your devices\' notification registrations, and your sign-in. You leave every group, and a group you created passes to another member. Your name is replaced by \"Deleted user\". This can\'t be undone.</string>
     <string name="delete_account_kept_heading">What stays for other people</string>
-    <string name="delete_account_kept_body">Expenses and payments you shared stay in the other people\'s history, so their balances still add up. They show you as \"Deleted user\", and so do the groups you were in.</string>
+    <string name="delete_account_kept_body">Expenses and payments you shared stay in the other people\'s history, so their balances still add up. They show you as \"Deleted user\".</string>
 
     <string name="delete_account_blocked_heading">Settle up first</string>
     <string name="delete_account_blocked_body">You can delete your account once every balance is settled. These are still open:</string>

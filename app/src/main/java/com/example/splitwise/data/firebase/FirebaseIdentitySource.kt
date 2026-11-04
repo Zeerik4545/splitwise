@@ -33,6 +33,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,8 +41,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 
 internal const val OFFLINE_MESSAGE = "You're offline. Check your connection and try again."
+internal const val DELETED_ACCOUNT_MESSAGE = "This account was deleted."
 
 /**
  * Firebase Auth session plus the signed-in user's profile (users/{uid}): sign-in/up/out, password
@@ -50,7 +53,9 @@ internal const val OFFLINE_MESSAGE = "You're offline. Check your connection and 
  */
 internal class FirebaseIdentitySource(
     private val auth: FirebaseAuth,
-    private val firestore: FirebaseFirestore
+    private val firestore: FirebaseFirestore,
+    /** Runs before a tombstoned account's session is ended (see [endDeletedAccount]); the facade unregisters push. */
+    private val onDeletedAccount: suspend (uid: String) -> Unit = {},
 ) : AuthenticationRepository {
 
     private val profileColors = listOf(0xFF009688, 0xFF4CAF50, 0xFF00BCD4, 0xFF673AB7, 0xFFE91E63, 0xFFFF5722, 0xFF155EEF)
@@ -85,7 +90,8 @@ internal class FirebaseIdentitySource(
         // here too would race signUp's write (and the rules reject the second write's new createdAt).
         profileJob = scope.launch {
             val member = loadOrCreateProfile(user, fallbackName = null, create = false)
-            if (auth.currentUser?.uid == user.uid) publishSignedIn(member, user)
+            if (auth.currentUser?.uid != user.uid) return@launch
+            if (member == null) endDeletedAccount(user) else publishSignedIn(member, user)
         }
     }
 
@@ -136,9 +142,10 @@ internal class FirebaseIdentitySource(
     /**
      * Reads users/{uid}. When it is missing and [create] is set, writes a new profile from
      * [fallbackName] / the auth profile. Any Firestore failure falls back to a Member built from
-     * FirebaseUser fields, so the session never gets stuck in Restoring.
+     * FirebaseUser fields, so the session never gets stuck in Restoring. Null: the profile is an account-deletion
+     * tombstone (the app stopped between the deletion batch and deleting the sign-in); see [endDeletedAccount].
      */
-    private suspend fun loadOrCreateProfile(user: FirebaseUser, fallbackName: String?, create: Boolean = true): Member {
+    private suspend fun loadOrCreateProfile(user: FirebaseUser, fallbackName: String?, create: Boolean = true): Member? {
         val fallback = Member(
             id = user.uid,
             name = (fallbackName?.trim()?.ifBlank { null }
@@ -152,7 +159,9 @@ internal class FirebaseIdentitySource(
         return try {
             val ref = firestore.collection(UserDto.COLLECTION).document(user.uid)
             val doc = ref.get().await()
-            if (doc.exists()) {
+            if (doc.getBoolean(UserDto.DELETED) == true) {
+                null
+            } else if (doc.exists()) {
                 UserDto.mergeProfile(fallback, doc.data.orEmpty())
             } else {
                 if (create) ref.set(UserDto.toMap(fallback, createdAt = System.currentTimeMillis())).await()
@@ -199,7 +208,7 @@ internal class FirebaseIdentitySource(
                 Log.w(LOG_TAG, "Could not send verification email", e)
             }
 
-            val member = loadOrCreateProfile(user, fallbackName = cleanName)
+            val member = loadOrCreateProfile(user, fallbackName = cleanName) ?: return endDeletedAccount(user)
             publishSignedIn(member, user)
             AuthResult.Success(member)
         } catch (e: FirebaseAuthWeakPasswordException) {
@@ -229,7 +238,7 @@ internal class FirebaseIdentitySource(
             val authResult = auth.signInWithEmailAndPassword(cleanEmail, password).await()
             val user = authResult.user ?: return AuthResult.Error("Authentication failed")
 
-            val member = loadOrCreateProfile(user, fallbackName = null)
+            val member = loadOrCreateProfile(user, fallbackName = null) ?: return endDeletedAccount(user)
             publishSignedIn(member, user)
             AuthResult.Success(member)
         } catch (e: FirebaseAuthInvalidCredentialsException) {
@@ -260,7 +269,7 @@ internal class FirebaseIdentitySource(
 
             // Same email as an existing email/password account → Firebase returns the same UID,
             // so this loads the existing profile instead of creating a duplicate.
-            val member = loadOrCreateProfile(user, fallbackName = null)
+            val member = loadOrCreateProfile(user, fallbackName = null) ?: return endDeletedAccount(user)
             publishSignedIn(member, user)
             AuthResult.Success(member)
         } catch (e: FirebaseAuthUserCollisionException) {
@@ -445,6 +454,20 @@ internal class FirebaseIdentitySource(
                 else -> AccountDeletionResult.Failed(error, dataRemoved = false)
             }
         }
+    }
+
+    /**
+     * The signed-in [user]'s profile is a tombstone: the app stopped after the deletion batch. Finishes the deletion
+     * (delete() works when the sign-in is recent, as after signing in again; otherwise the next sign-in finishes it)
+     * and never leaves that session signed in. Returns what a sign-in attempt shows.
+     */
+    private suspend fun endDeletedAccount(user: FirebaseUser): AuthResult {
+        withContext(NonCancellable) {
+            runCatching { onDeletedAccount(user.uid) }
+            runCatching { user.delete().await() }.onFailure { Log.w(LOG_TAG, "Deleting a tombstoned sign-in failed; the next sign-in retries", it) }
+            signOut()
+        }
+        return AuthResult.Error(DELETED_ACCOUNT_MESSAGE)
     }
 
     /** Last step: deletes the Firebase Auth user and ends the session. The profile tombstone is already written. */

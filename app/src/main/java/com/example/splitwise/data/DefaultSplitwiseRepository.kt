@@ -535,6 +535,16 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
                 m.copy(friendIds = m.friendIds - user.id)
             }
         }
+        // Leaves every group; an owned one passes to its first other member (alone in it: kept).
+        _groups.value = _groups.value.map { g ->
+            val heir = g.memberIds.firstOrNull { it != user.id }
+            when {
+                user.id !in g.memberIds -> g
+                g.createdBy != user.id -> g.copy(memberIds = g.memberIds - user.id)
+                heir != null -> g.copy(memberIds = g.memberIds - user.id, createdBy = heir)
+                else -> g
+            }
+        }
         phones.values.removeAll { it == user.id }
         allInvitations.value = allInvitations.value.filterNot { it.invitedBy == user.id }
         passwords -= user.id

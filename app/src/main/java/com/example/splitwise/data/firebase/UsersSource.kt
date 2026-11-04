@@ -4,9 +4,11 @@ import android.util.Log
 import com.example.splitwise.data.AddFriendResult
 import com.example.splitwise.data.PhoneNumbers
 import com.example.splitwise.data.PhoneTakenException
+import com.example.splitwise.data.firebase.dto.GroupDto
 import com.example.splitwise.data.firebase.dto.InvitationDto
 import com.example.splitwise.data.firebase.dto.UserDto
 import com.example.splitwise.data.isPlausibleEmail
+import com.example.splitwise.data.model.Group
 import com.example.splitwise.data.model.Invitation
 import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.InvitationStatus
@@ -149,7 +151,8 @@ internal class UsersSource(
 
     /**
      * Account deletion (docs/PLAN.md M9), one batch: see [eraseAccount]. Reads from the server what the listeners may not
-     * hold (the phone, this account's devices and every invitation it sent). Re-running it after a failure is safe.
+     * hold (the phone, this account's devices and groups, and every invitation it sent). Re-running it after a failure
+     * is safe: what is already gone is no longer found.
      */
     suspend fun eraseAccount(uid: String) {
         val me = firestore.collection(UserDto.COLLECTION).document(uid)
@@ -157,10 +160,12 @@ internal class UsersSource(
         val devices = me.collection(DEVICES).get(Source.SERVER).await().documents.map { it.id }
         val invitations = firestore.collection(InvitationDto.COLLECTION).whereEqualTo(InvitationDto.INVITED_BY, uid)
             .get(Source.SERVER).await().documents.map { it.id }
+        val groups = firestore.collection(GroupDto.COLLECTION).whereArrayContains(GroupDto.MEMBER_IDS, uid)
+            .get(Source.SERVER).await().documents.mapNotNull(GroupDto::fromSnapshot)
         // Only profiles that exist (an update of a missing doc fails the batch): both sides of each friendship.
         val myFriends = _members.value.find { it.id == uid }?.friendIds.orEmpty()
         val friends = _members.value.filter { it.id != uid && (it.id in myFriends || uid in it.friendIds) }.map { it.id }
-        firestore.batch().eraseAccount(firestore, uid, phone, devices, invitations, friends).commit().await()
+        firestore.batch().eraseAccount(firestore, uid, phone, devices, invitations, friends, groups).commit().await()
     }
 
     internal companion object {
@@ -184,12 +189,16 @@ internal fun WriteBatch.linkFriends(firestore: FirebaseFirestore, userId: String
 
 /**
  * The account-deletion batch for [uid]: the profile becomes a tombstone ([UserDto.tombstone]); the private phone doc and
- * its lookup, the push [deviceIds] and the sent [invitationIds] are deleted; [uid] leaves each of [friendIds]' lists.
+ * its lookup, the push [deviceIds] and the sent [invitationIds] are deleted; [uid] leaves each of [friendIds]' lists and
+ * each of [groups], handing a group it owns to the first other member, so nobody can split with or pay a deleted
+ * account. A group with no other member keeps it (nobody else sees that group). No MEMBER_LEFT activity: each event's
+ * rule reads its group twice, and a batch may read only 20 documents.
  * Top-level so the rules tests commit exactly this.
- * ponytail: one batch, so at most ~500 writes (friends are capped at 200); chunk it if someone ever hits that.
+ * ponytail: one batch, so at most 500 writes (friends are capped at 200); chunk it if someone ever hits that.
  */
 internal fun WriteBatch.eraseAccount(
     firestore: FirebaseFirestore, uid: String, phone: String?, deviceIds: List<String>, invitationIds: List<String>, friendIds: List<String>,
+    groups: List<Group> = emptyList(),
 ): WriteBatch {
     val users = firestore.collection(UserDto.COLLECTION)
     val me = users.document(uid)
@@ -201,5 +210,14 @@ internal fun WriteBatch.eraseAccount(
     deviceIds.forEach { delete(me.collection(UsersSource.DEVICES).document(it)) }
     invitationIds.forEach { delete(firestore.collection(InvitationDto.COLLECTION).document(it)) }
     friendIds.forEach { update(users.document(it), UserDto.FRIEND_IDS, FieldValue.arrayRemove(uid)) }
+    for (group in groups) {
+        val ref = firestore.collection(GroupDto.COLLECTION).document(group.id)
+        if (group.createdBy != uid) {
+            update(ref, GroupDto.MEMBER_IDS, FieldValue.arrayRemove(uid))
+        } else {
+            val heir = group.memberIds.firstOrNull { it != uid } ?: continue
+            update(ref, GroupDto.MEMBER_IDS, FieldValue.arrayRemove(uid), GroupDto.CREATED_BY, heir)
+        }
+    }
     return this
 }

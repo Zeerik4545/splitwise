@@ -1,6 +1,7 @@
 package com.example.splitwise.data
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.example.splitwise.data.firebase.dto.GroupDto
 import com.example.splitwise.data.firebase.eraseAccount
 import com.google.firebase.firestore.FieldValue
 import kotlinx.coroutines.runBlocking
@@ -14,8 +15,8 @@ import kotlin.random.Random
 
 /**
  * Account deletion (docs/PLAN.md M9 "Account deletion"): the owner's one batch ([eraseAccount], exactly what the app
- * commits) tombstones users/{uid} and deletes the phone + lookup, push devices and sent invitations, and unlinks
- * friends. Only the owner may do it, the tombstone carries nothing personal, it is final, and everyone signed in can
+ * commits) tombstones users/{uid} and deletes the phone + lookup, push devices and sent invitations, unlinks
+ * friends, and leaves every group, handing an owned one to another member. Only the owner may do it, the tombstone carries nothing personal, it is final, and everyone signed in can
  * still read it.
  */
 @RunWith(AndroidJUnit4::class)
@@ -122,5 +123,43 @@ class AccountDeletionRulesTest {
         signIn(other)
         assertEquals("Deleted user", user(owner.uid).get().awaitWithin().getString("name"))
         expectDenied("befriend a tombstone") { user(owner.uid).update("friendIds", FieldValue.arrayUnion(other.uid)).awaitWithin() }
+    }
+
+    @Test
+    fun erase_leavesEveryGroup_andHandsOwnedOnesOver() = runBlocking<Unit> {
+        val heir = newUser()
+        val stranger = newUser()
+        val owner = newUser()
+        user(owner.uid).set(userDoc(owner)).awaitWithin()
+        val owned = uniqueId("g")
+        val alone = uniqueId("g")
+        db.collection(GROUPS).document(owned).set(v2Group(owned, owner.uid, listOf(owner.uid, heir.uid))).awaitWithin()
+        db.collection(GROUPS).document(alone).set(v2Group(alone, owner.uid)).awaitWithin()
+        signIn(heir)
+        val joined = uniqueId("g")
+        db.collection(GROUPS).document(joined).set(v2Group(joined, heir.uid, listOf(heir.uid, owner.uid))).awaitWithin()
+        expectDenied("a member taking the group") {
+            db.collection(GROUPS).document(owned).update("memberIds", FieldValue.arrayRemove(owner.uid), "createdBy", heir.uid).awaitWithin()
+        }
+
+        signIn(owner)
+        val ownedRef = db.collection(GROUPS).document(owned)
+        assertAllDenied("a handover that isn't exactly leave + new owner", mapOf(
+            "and rename" to { ownedRef.update("memberIds", FieldValue.arrayRemove(owner.uid), "createdBy", heir.uid, "name", "Mine").awaitWithin() },
+            "to a non-member" to { ownedRef.update("memberIds", FieldValue.arrayRemove(owner.uid), "createdBy", stranger.uid).awaitWithin() },
+            "but stay" to { ownedRef.update("createdBy", heir.uid).awaitWithin() },
+        ))
+        val groups = db.collection(GROUPS).whereArrayContains("memberIds", owner.uid).get().awaitWithin()
+            .documents.mapNotNull(GroupDto::fromSnapshot)
+        assertEquals(setOf(owned, alone, joined), groups.map { it.id }.toSet())
+        db.batch().eraseAccount(db, owner.uid, null, emptyList(), emptyList(), emptyList(), groups).commit().awaitWithin()
+        // Alone in it: kept, and still theirs.
+        assertEquals(listOf(owner.uid), db.collection(GROUPS).document(alone).get().awaitWithin().get("memberIds"))
+
+        signIn(heir)
+        val handedOver = ownedRef.get().awaitWithin()
+        assertEquals(listOf(heir.uid), handedOver.get("memberIds"))
+        assertEquals(heir.uid, handedOver.getString("createdBy"))
+        assertEquals(listOf(heir.uid), db.collection(GROUPS).document(joined).get().awaitWithin().get("memberIds"))
     }
 }

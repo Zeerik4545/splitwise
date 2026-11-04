@@ -262,7 +262,7 @@ service cloud.firestore {
     }
 
     // Owner (createdBy): any change to the mutable fields (name, category, memberIds, guests).
-    // isValidGroupV2 keeps createdBy in memberIds, so the owner can't remove themselves.
+    // isValidGroupV2 keeps createdBy in memberIds, so the owner leaves only by handing over.
     function isGroupOwnerUpdate() {
       return resource.data.get('createdBy', null) == request.auth.uid;
     }
@@ -272,6 +272,16 @@ service cloud.firestore {
       return request.auth.uid in resource.data.memberIds &&
         changedKeys().hasOnly(['name', 'category', 'guests']) &&
         request.resource.data.get('guests', []).hasAll(resource.data.get('guests', []));
+    }
+
+    // Owner: leave = memberIds minus exactly their own UID, and createdBy becomes another member
+    // (isValidGroupV2 keeps createdBy in memberIds). Account deletion does this (docs/PLAN.md M9).
+    function isGroupOwnerHandover() {
+      return resource.data.get('createdBy', null) == request.auth.uid &&
+        areImmutableFieldsUnchanged(['id', 'createdAt', 'currency', 'schemaVersion']) &&
+        changedKeys().hasOnly(['memberIds', 'createdBy']) &&
+        request.resource.data.memberIds.toSet() ==
+          resource.data.memberIds.toSet().difference([request.auth.uid].toSet());
     }
 
     // Member: leave = memberIds minus exactly their own UID, nothing else changed.
@@ -703,18 +713,19 @@ service cloud.firestore {
         isValidGroupV2(request.resource.data, groupId) &&
         isCreatedByCaller(request.resource.data);
 
-      // Owner: anything mutable (incl. resetting joinToken). Member: rename/recategorize/add guests,
-      // leave, or create the first join link. Invitee: join with an accepted invitation.
-      // Anyone with the link: join. See the group helpers above.
+      // Owner: anything mutable (incl. resetting joinToken), or hand the group over and leave.
+      // Member: rename/recategorize/add guests, leave, or create the first join link. Invitee: join
+      // with an accepted invitation. Anyone with the link: join. See the group helpers above.
       allow update: if isAuthenticated() &&
         isValidGroupV2(request.resource.data, groupId) &&
-        v2ImmutablesUnchanged() &&
-        (isGroupOwnerUpdate() ||
-          isGroupMemberEdit() ||
-          isGroupMemberLeave() ||
-          isGroupMemberLinkCreate() ||
-          isGroupInviteeJoin(groupId) ||
-          isGroupLinkJoin(groupId));
+        ((v2ImmutablesUnchanged() &&
+          (isGroupOwnerUpdate() ||
+            isGroupMemberEdit() ||
+            isGroupMemberLeave() ||
+            isGroupMemberLinkCreate() ||
+            isGroupInviteeJoin(groupId) ||
+            isGroupLinkJoin(groupId))) ||
+          isGroupOwnerHandover());
 
       // Creator only. Legacy v1 groups have no createdBy, so nobody can delete them (data is reset).
       allow delete: if isAuthenticated() &&

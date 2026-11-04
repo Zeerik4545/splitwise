@@ -19,7 +19,7 @@ internal object UserDto {
     const val NAME_FIELD = "name"
     private const val CREATED_AT = "createdAt"
     private const val CREATOR_ID = "creatorId"
-    private const val DELETED = "deleted"
+    const val DELETED = "deleted"
     private const val DEFAULT_COLOR = 0xFF1CC29F
 
     fun fromSnapshot(doc: DocumentSnapshot): Member? = doc.mapOrSkip(COLLECTION, ::fromMap)
