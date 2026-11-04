@@ -1,6 +1,4 @@
 // The shared KMP module (docs/IOS_PORT.md): domain, data and UI code for the Android app and the iOS app (iosApp/).
-import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
-
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.android.kotlin.multiplatform.library)
@@ -42,11 +40,14 @@ kotlin {
             api(libs.kotlinx.coroutines.core)
             // Phase 2: SynchronizedObject/synchronized locks in data/sync and MailDomainChecker (plain library, no plugin)
             implementation(libs.atomicfu)
+            // The Compose compiler runs on every target, so the moved models (Expense, Group, Member, Money...) keep
+            // the stability the app's Compose code inferred when they lived in :app. On Android the app's Compose BOM
+            // picks the runtime version, so this adds nothing to its classpath.
+            implementation(libs.cmp.runtime)
         }
         iosMain.dependencies {
             implementation(libs.kotlinx.datetime)
             // The placeholder screen in MainViewController.kt
-            implementation(libs.cmp.runtime)
             implementation(libs.cmp.foundation)
             implementation(libs.cmp.ui)
             implementation(libs.cmp.material3)
@@ -57,9 +58,4 @@ kotlin {
             implementation(libs.kotlinx.coroutines.test)
         }
     }
-}
-
-// Compose code lives in iosMain only for now; Android's compilation has no Compose runtime to check against.
-composeCompiler {
-    targetKotlinPlatforms.set(setOf(KotlinPlatformType.native))
 }
