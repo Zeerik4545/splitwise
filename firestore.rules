@@ -670,7 +670,7 @@ service cloud.firestore {
         request.resource.data.keys().hasOnly(['token', 'platform', 'updatedAt']) &&
         request.resource.data.get('token', null) is string &&
         request.resource.data.token.size() >= 1 && request.resource.data.token.size() <= 4096 &&
-        request.resource.data.get('platform', null) == 'android' &&
+        request.resource.data.get('platform', null) in ['android', 'ios'] &&
         request.resource.data.get('updatedAt', null) == request.time;
     }
 

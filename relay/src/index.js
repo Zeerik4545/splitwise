@@ -2,7 +2,8 @@
 //
 // POST /notify, Authorization: Bearer <Firebase ID token>, body { type, ...ids }. The app says only what it just did;
 // the relay reads the documents with a service account, checks the caller really did it and that it is recent, picks
-// the recipients (everyone involved but the caller), builds the text, and sends data-only FCM messages to their devices.
+// the recipients (everyone involved but the caller), builds the text, and sends FCM messages to their devices: data-only
+// to Android (the app builds the notification), a visible APNs alert plus the same data to iOS.
 // Never log emails, phone numbers, tokens or document paths (invitation ids contain emails).
 
 import { createRemoteJWKSet, importPKCS8, jwtVerify, SignJWT, UnsecuredJWT } from 'jose'
@@ -463,15 +464,45 @@ async function deliver(db, { key, recipients, message }) {
   // request, so a group of ~20+ people with several devices each loses the tail; batch with a collection-group
   // query on a uid field (needs an index override) if groups get that big.
   const results = await Promise.allSettled(recipients.map(async (to) => {
-    const data = { ...message(to), recipient: to }
+    const data = strings({ ...message(to), recipient: to })
     const devices = await db.list(`users/${to}/devices`)
     await Promise.all(devices.filter((d) => typeof d.data.token === 'string').map(async (device) => {
-      const fcm = { token: device.data.token, data: strings(data), android: { priority: 'HIGH', ttl: '86400s' } }
+      // Docs without a platform (or an unknown one) are Android: that is what every pre-iOS doc holds.
+      const fcm = device.data.platform === 'ios'
+        ? { token: device.data.token, data, apns: apns(data) }
+        : { token: device.data.token, data, android: { priority: 'HIGH', ttl: '86400s' } }
       if (await db.send(fcm) === 'unregistered') await db.remove(device.name)
     }))
   }))
   const failed = results.filter((r) => r.status === 'rejected').length
   if (failed) console.error(JSON.stringify({ failedRecipients: failed, of: recipients.length }))
+}
+
+/**
+ * iOS shows the alert itself (even when the app is killed), so the relay sets what Android's Push.show decides on the
+ * device: the per-item tag (a later push about the item replaces the earlier one) and the per-group bundle. Both are
+ * ported from PushMessage.parse in app/.../notifications/PushModel.kt: tag lines 82-108, bundle line 116. The data
+ * keys ride along as custom payload for the tap's deep link and the wrong-account check.
+ */
+function apns(data) {
+  const { kind, groupId, expenseId, settlementId, personId } = data
+  const tag = kind.startsWith('expense_') ? `expense:${expenseId}`
+    : kind.startsWith('payment_') ? `payment:${settlementId}`
+    : kind === 'added_to_group' ? `group:${groupId}`
+    : kind === 'group_invite' ? `invite:${groupId}`
+    : `person:${personId}` // friend_added, friend_invite
+  // Group-channel kinds (added_to_group, group_invite, friend_*) bundle under 'people' when there is no group.
+  const bundle = groupId ?? (kind.startsWith('friend_') ? 'people' : 'direct')
+  return {
+    headers: {
+      'apns-priority': '10',
+      'apns-push-type': 'alert',
+      'apns-expiration': String(Math.floor(Date.now() / 1000) + 86400), // Android's ttl
+      // APNs refuses a collapse id over 64 bytes; better no collapsing than a truncated id that merges two items.
+      ...(new TextEncoder().encode(tag).length <= 64 && { 'apns-collapse-id': tag }),
+    },
+    payload: { aps: { alert: { title: data.title, body: data.body }, sound: 'default', 'thread-id': bundle } },
+  }
 }
 
 /** FCM data values must be strings; empty ones are dropped. */

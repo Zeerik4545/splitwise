@@ -10,7 +10,7 @@ import org.junit.runner.RunWith
 
 /**
  * Push devices (docs/FIRESTORE_SCHEMA.md "Push devices"): users/{uid}/devices/{installationId} =
- * { token, platform: "android", updatedAt: server time }, owner-only. The relay uses a service account (no rules).
+ * { token, platform: "android" | "ios", updatedAt: server time }, owner-only. The relay uses a service account (no rules).
  */
 @RunWith(AndroidJUnit4::class)
 class DeviceRulesTest {
@@ -28,6 +28,8 @@ class DeviceRulesTest {
         device(me.uid).set(doc()).awaitWithin()
         device(me.uid).set(doc(token = "rotated")).awaitWithin()
         assertEquals("rotated", device(me.uid).get().awaitWithin().getString("token"))
+        device(me.uid, "install-ios").set(doc(platform = "ios")).awaitWithin()
+        assertEquals("ios", device(me.uid, "install-ios").get().awaitWithin().getString("platform"))
         device(me.uid).delete().awaitWithin()
         assertFalse(device(me.uid).get().awaitWithin().exists())
     }
@@ -40,7 +42,8 @@ class DeviceRulesTest {
             "empty token" to { device(me.uid).set(doc(token = "")).awaitWithin() },
             "token not a string" to { device(me.uid).set(doc(token = 42L)).awaitWithin() },
             "huge token" to { device(me.uid).set(doc(token = "x".repeat(4097))).awaitWithin() },
-            "other platform" to { device(me.uid).set(doc(platform = "ios")).awaitWithin() },
+            "unknown platform" to { device(me.uid).set(doc(platform = "web")).awaitWithin() },
+            "no platform" to { device(me.uid).set(doc() - "platform").awaitWithin() },
             "client clock" to { device(me.uid).set(doc(updatedAt = com.google.firebase.Timestamp.now())).awaitWithin() },
             "extra field" to { device(me.uid).set(doc() + ("email" to "me@test.dev")).awaitWithin() },
             "id too long" to { device(me.uid, "d".repeat(129)).set(doc()).awaitWithin() },

@@ -195,6 +195,53 @@ test('an invitation reaches the account with that email; the owner adding a memb
   assert.equal(sent[0].data.kind, 'added_to_group')
 })
 
+test('an iOS device gets a visible APNs alert; Android devices of the same people get the unchanged data message', async () => {
+  db.set('users/bob/devices/bob-phone', { token: 'tok-bob-ios', platform: 'ios', updatedAt: new Date() })
+  db.set('users/carol/devices/carol-ipad', { token: 'tok-carol-ios', platform: 'ios', updatedAt: new Date() })
+  db.set('users/carol/devices/carol-old', { token: 'tok-carol-old', updatedAt: new Date() }) // no platform: Android
+  const expenseId = seedExpense()
+  assert.equal(await notify({ type: 'expense_added', expenseId }, await idToken('alice')), 200)
+  const to = (token) => sent.find((m) => m.token === token)
+  assert.deepEqual(sent.map((m) => m.token).sort(), ['tok-bob-ios', 'tok-carol', 'tok-carol-ios', 'tok-carol-old'])
+
+  const ios = to('tok-bob-ios')
+  assert.equal(ios.android, undefined)
+  assert.equal(ios.data.recipient, 'bob', 'data keys kept for the tap and the wrong-account check')
+  assert.equal(ios.data.expenseId, expenseId)
+  const { headers, payload } = ios.apns
+  assert.equal(headers['apns-priority'], '10')
+  assert.equal(headers['apns-push-type'], 'alert')
+  assert.equal(headers['apns-collapse-id'], `expense:${expenseId}`)
+  assert.ok(Math.abs(Number(headers['apns-expiration']) - (Date.now() / 1000 + 86400)) < 60)
+  assert.deepEqual(payload.aps, {
+    alert: { title: 'Weekend Trip', body: 'Alice added "Dinner" ($90.00). You owe $30.00.' }, sound: 'default', 'thread-id': 'trip',
+  })
+
+  for (const token of ['tok-carol', 'tok-carol-old']) {
+    const android = to(token)
+    assert.deepEqual(Object.keys(android), ['token', 'data', 'android'])
+    assert.deepEqual(android.android, { priority: 'HIGH', ttl: '86400s' })
+    assert.deepEqual(android.data, to('tok-carol-ios').data, 'same data on every device')
+  }
+})
+
+test('iOS threads: a direct payment is "direct", a friend is "people"; tags follow the item', async () => {
+  db.set('users/alice/devices/alice-phone', { token: 'tok-alice', platform: 'ios', updatedAt: new Date() })
+  const paymentId = uniq('payment')
+  db.set(`settlements/${paymentId}`, {
+    id: paymentId, groupId: '', currency: 'USD', amountMinor: 500, fromMemberId: 'bob', toMemberId: 'alice',
+    participantIds: ['bob', 'alice'], createdBy: 'bob', createdAt: new Date(), schemaVersion: 2,
+  })
+  assert.equal(await notify({ type: 'payment_added', settlementId: paymentId }, await idToken('bob')), 200)
+  db.get('users/alice').friendIds.push('carol')
+  db.get('users/carol').friendIds.push('alice')
+  assert.equal(await notify({ type: 'friend_added', friendId: 'alice' }, await idToken('carol')), 200)
+  assert.deepEqual(sent.map((m) => [m.apns.payload.aps['thread-id'], m.apns.headers['apns-collapse-id']]), [
+    ['direct', `payment:${paymentId}`],
+    ['people', 'person:carol'],
+  ])
+})
+
 test('emulator tokens work only in emulator mode on a local host', async () => {
   const expenseId = seedExpense()
   const unsigned = new UnsecuredJWT({}).setSubject('alice').setIssuer(ISSUER).setAudience(PROJECT).setIssuedAt().setExpirationTime('1h').encode()

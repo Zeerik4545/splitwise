@@ -15,12 +15,12 @@ Status: built 2026-10-22, waiting for the one-time setup below. Firebase stays o
                                        FCM says UNREGISTERED → delete that device doc       builds the notification
 ```
 
-1. **Registration.** While someone is signed in, each install keeps `users/{uid}/devices/{installationId}` = `{ token, platform: "android", updatedAt }` (written at sign-in and app start, and when FCM rotates the token). Sign-out first deletes that doc (waiting up to 2 s for the server when online), deletes the FCM token and clears the notification shade. Owner-only rules; see "Push devices" in `FIRESTORE_SCHEMA.md`.
+1. **Registration.** While someone is signed in, each install keeps `users/{uid}/devices/{installationId}` = `{ token, platform: "android" | "ios", updatedAt }` (written at sign-in and app start, and when FCM rotates the token). Sign-out first deletes that doc (waiting up to 2 s for the server when online), deletes the FCM token and clears the notification shade. Owner-only rules; see "Push devices" in `FIRESTORE_SCHEMA.md`.
 2. **Trigger.** Once the **server** has a write, the app calls the relay with its ID token and only *what happened* (a type and ids). It never sends recipients or text.
    - Creates (expense, payment or reversal, group, invitation, friend link) go through `PendingWrites`, which calls `onConfirmed` when the ack arrives: at once, after going back online, or, if the app was killed first, when `recheck` finds the document on the server at the next start.
    - Expense edit / delete / restore and "owner adds a member" are online-only and awaited, so their success is the ack.
    - If the app dies before the ack and only reopens after the relay's 10-minute recency window, the relay refuses the event as stale: no push, but the change itself is safe and shows in Activity (`ponytail:` in `FirestoreSplitwiseRepository`).
-3. **Relay.** `relay/src/index.js` verifies the token, rate-limits, reads the documents with a service account, checks the caller is the actor and the event is recent, picks recipients (everyone involved minus the caller), writes the text, and sends a **data-only, high-priority** FCM message to each of their devices.
+3. **Relay.** `relay/src/index.js` verifies the token, rate-limits, reads the documents with a service account, checks the caller is the actor and the event is recent, picks recipients (everyone involved minus the caller), writes the text, and sends a **data-only, high-priority** FCM message to each of their Android devices (iOS: see "iOS delivery").
 4. **Device.** `PushService` hands the data to `Push.show`. The app picks the channel, the bundle (one summary per group), the lock-screen version and the tap target, so all of that stays under the app's control.
 
 ### Events
@@ -54,6 +54,19 @@ Group items reach only the group's **current members**, whatever ids the documen
 - **Wrong account:** each push names its recipient. A phone that has since signed out or switched accounts drops it.
 - **Permission (Android 13+):** asked once, never at launch. The ask comes right after the user's circle grows past what the server first reported (they create or join a group, add a friend, or are added), with a short explanation first. The system dialog follows only "Turn on". After that, the Account row is the way back in.
 - **Deep links:** the notification's intent carries `DeepLinks.EXTRA`. `MainActivity` turns it into a `NavKey` and passes it down like a join link (`MainNavigation` → `AppShell`), and `ShellNavState.open` puts it on the right tab.
+
+### iOS delivery
+
+iOS can't run app code to build a notification when the app is killed, so for an iOS device the relay sends a visible alert instead of a data-only message. Android is unchanged.
+
+- **Device doc:** `platform: "ios"` (the rules accept `android` or `ios`). A doc with no or an unknown platform is treated as Android, which is what every older doc holds.
+- **Message:** the same `data` keys (FCM delivers them as custom APNs payload keys) plus an `apns` block:
+  - headers `apns-priority: 10`, `apns-push-type: alert`, `apns-expiration` = now + 24 h (Android's `ttl`), and `apns-collapse-id` = the item's tag (`expense:<id>`, `payment:<id>`, …), left out if it would pass APNs' 64-byte limit;
+  - `aps.alert {title, body}`, `sound: default`, and `thread-id` = the bundle (the group id, else `direct` or `people`).
+  The tag and bundle are ported from `PushMessage.parse` in `PushModel.kt` (`apns()` in the relay), so both platforms replace and group the same way.
+- **The iOS app must:** register for remote notifications (APNs), give the FCM registration token from `MessagingDelegate` to the shared registration code, which writes the doc with `platform: "ios"`; on tap (`didReceive`), pass `userInfo` (the data keys) to the shared code, which checks `recipient` and opens the deep link like Android; in the foreground (`willPresent`), show a banner.
+- **Known gap:** iOS shows the alert before the app can drop a push meant for an account that has since signed out. It is rare, because sign-out deletes the device doc and the token.
+- **One-time setup (you):** create an APNs auth key (.p8) in the Apple Developer account and upload it in Firebase console → Project settings → Cloud Messaging → Apple app configuration. Without it, FCM can't reach iOS devices.
 
 ### Security (relay)
 
