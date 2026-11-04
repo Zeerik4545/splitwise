@@ -12,7 +12,8 @@ coroutines = "1.10.2"
 serializationJson = "1.7.3"
 junit = "4.13.2"
 kotlin = "2.3.20"
-nav3Core = "1.0.1"
+# 1.1.1 = what CMP navigation3 1.1.1 (shared/) resolves to on Android (docs/IOS_PORT.md, Phase 4 log)
+nav3Core = "1.1.1"
 lifecycleViewmodelNav3 = "2.10.0"
 googleServices = "4.4.2"
 firebaseBom = "33.10.0"
@@ -94,6 +95,7 @@ cmp-material-icons-extended = { module = "org.jetbrains.compose.material:materia
 cmp-navigation3-ui = { module = "org.jetbrains.androidx.navigation3:navigation3-ui", version.ref = "cmpNavigation3" }
 cmp-lifecycle-viewmodel-compose = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "cmpLifecycle" }
 cmp-lifecycle-runtime-compose = { module = "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose", version.ref = "cmpLifecycle" }
+cmp-lifecycle-viewmodel-navigation3 = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-navigation3", version.ref = "cmpLifecycle" }
 gitlive-firebase-auth = { module = "dev.gitlive:firebase-auth", version.ref = "gitliveFirebase" }
 gitlive-firebase-firestore = { module = "dev.gitlive:firebase-firestore", version.ref = "gitliveFirebase" }
 kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "kotlinxDatetime" }

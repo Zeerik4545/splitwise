@@ -18,6 +18,8 @@ kotlin {
         minSdk = 24
         // commonTest + androidHostTest on the JVM: :shared:testAndroidHostTest
         withHostTest {}
+        // Packs composeResources into the AAR's assets, where Res reads them on Android
+        androidResources { enable = true }
     }
 
     // iosApp links this as a static framework through Xcode's embedAndSignAppleFrameworkForXcode run script.
@@ -44,13 +46,23 @@ kotlin {
             // the stability the app's Compose code inferred when they lived in :app. On Android the app's Compose BOM
             // picks the runtime version, so this adds nothing to its classpath.
             implementation(libs.cmp.runtime)
-        }
-        iosMain.dependencies {
-            implementation(libs.kotlinx.datetime)
-            // The placeholder screen in MainViewController.kt
+            // Phase 4: the Compose Multiplatform UI stack (docs/IOS_PORT.md version matrix). On Android each one
+            // resolves to the androidx artifact the app already has (its Compose BOM still wins), except
+            // navigation3, which moves the app from 1.0.1 to 1.1.1.
             implementation(libs.cmp.foundation)
             implementation(libs.cmp.ui)
             implementation(libs.cmp.material3)
+            implementation(libs.cmp.material.icons.extended)
+            implementation(libs.cmp.lifecycle.viewmodel.compose)
+            implementation(libs.cmp.lifecycle.runtime.compose)
+            implementation(libs.cmp.navigation3.ui)
+            implementation(libs.cmp.lifecycle.viewmodel.navigation3)
+            implementation(libs.haze)
+            // api: :app's UI code reads strings, drawables and fonts through Res and stringResource()
+            api(libs.cmp.components.resources)
+        }
+        iosMain.dependencies {
+            implementation(libs.kotlinx.datetime)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
@@ -58,4 +70,10 @@ kotlin {
             implementation(libs.kotlinx.coroutines.test)
         }
     }
+}
+
+// Strings, drawables and fonts for both apps (shared/src/commonMain/composeResources). Public, so :app can use Res.
+compose.resources {
+    publicResClass = true
+    packageOfResClass = "com.example.splitwise.resources"
 }
