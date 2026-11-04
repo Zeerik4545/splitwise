@@ -195,7 +195,7 @@ internal fun TimelineRow(
 
     val station = when {
         inactive -> colors.onSurfaceVariant.copy(alpha = 0.38f) // greyed, yet distinct from the track in both themes
-        info.groupId != null -> lineColorFor(info.groupId).fill
+        info.groupId != null -> lineColorFor(info.groupId!!).fill
         else -> colors.outline
     }
     val track = colors.outlineVariant

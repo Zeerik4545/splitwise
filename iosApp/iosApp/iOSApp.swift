@@ -3,10 +3,6 @@ import SwiftUI
 
 @main
 struct iOSApp: App {
-    init() {
-        SpikeFirebase.configure()
-    }
-
     var body: some Scene {
         WindowGroup {
             ComposeView().ignoresSafeArea()

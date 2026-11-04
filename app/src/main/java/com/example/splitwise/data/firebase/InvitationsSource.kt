@@ -90,11 +90,12 @@ internal class InvitationsSource(
         if (invitation.status == InvitationStatus.ACCEPTED) return@runCatching
         require(invitation.status == InvitationStatus.PENDING) { "This invitation is no longer pending" }
         val batch = firestore.batch().update(ref(invitation.id), InvitationDto.statusUpdate(InvitationStatus.ACCEPTED))
-        if (invitation.groupId != null) {
-            batch.update(firestore.collection(GroupDto.COLLECTION).document(invitation.groupId), GroupDto.MEMBER_IDS, FieldValue.arrayUnion(user.uid))
-            if (!isMember(invitation.groupId)) {
+        val groupId = invitation.groupId
+        if (groupId != null) {
+            batch.update(firestore.collection(GroupDto.COLLECTION).document(groupId), GroupDto.MEMBER_IDS, FieldValue.arrayUnion(user.uid))
+            if (!isMember(groupId)) {
                 val joined = groupEvent(
-                    invitation.groupId, GroupEventType.MEMBER_JOINED, user.uid, userName, subjectId = user.uid,
+                    groupId, GroupEventType.MEMBER_JOINED, user.uid, userName, subjectId = user.uid,
                     details = mapOf(GroupEvent.VIA to GroupEvent.VIA_INVITE)
                 )
                 batch.logGroupEvent(firestore, joined)

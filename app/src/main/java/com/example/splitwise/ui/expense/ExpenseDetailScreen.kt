@@ -216,7 +216,7 @@ private fun ExpenseDetailContent(
     val byId = remember(people, me) { (people + me).associateBy { it.id } }
     val nameOf: (String) -> String = { id -> byId[id]?.name ?: someone }
     val money: (Money) -> String = { Formatters.money(it) }
-    val line = if (expense.groupId != null) lineColorFor(expense.groupId).fill else MaterialTheme.colorScheme.primary
+    val line = expense.groupId?.let { lineColorFor(it).fill } ?: MaterialTheme.colorScheme.primary
 
     Column(
         modifier = modifier.padding(16.dp),
@@ -232,7 +232,7 @@ private fun ExpenseDetailContent(
         val payer = if (expense.paidById == me.id) stringResource(R.string.name_you) else nameOf(expense.paidById)
         SignagePanel {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (expense.groupId != null && groupName != null) LineBadge(expense.groupId, groupName, size = 24)
+                expense.groupId?.let { if (groupName != null) LineBadge(it, groupName, size = 24) }
                 Text(context, style = MaterialTheme.typography.labelLarge, color = PanelMuted)
             }
             Spacer(Modifier.height(12.dp))

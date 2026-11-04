@@ -7,16 +7,14 @@ The plan is `~/.claude/plans/twinkling-baking-mist.md`. This file records what t
 
 | Path | What it is | Keeps after the spike? |
 |---|---|---|
-| `shared/` | KMP library: `android` (AGP 9 `com.android.kotlin.multiplatform.library`), `iosArm64`, `iosSimulatorArm64`. Static framework `Shared`. `:app` does **not** depend on it yet. | yes |
-| `shared/src/iosMain/.../MainViewController.kt` | `ComposeUIViewController` the Swift app hosts | yes (Phase 5 swaps `SpikeApp()` for the real root) |
-| `shared/src/*/kotlin/com/example/splitwise/spike/` | Spike screen, Firebase checks, `fieldMap()` expect/actual | delete in Phase 4; move `fieldMap()` to `data/firebase/dto` in Phase 3 |
-| `shared/src/commonMain/composeResources/values/` | `strings_metro_contacts.xml` (copied verbatim) and `spike_escapes.xml` | replaced by the Phase 4 resource move |
+| `shared/` | KMP library: `android` (AGP 9 `com.android.kotlin.multiplatform.library`, with `withHostTest {}`), `iosArm64`, `iosSimulatorArm64`. Static framework `Shared`. `:app` depends on it since Phase 1. | yes |
+| `shared/src/iosMain/.../MainViewController.kt` | `ComposeUIViewController` the Swift app hosts. Phase 1: a placeholder that parses and splits a `Money` | yes (Phase 5 swaps in the real root) |
 | `iosApp/project.yml` | XcodeGen spec (the source of truth). The generated `iosApp.xcodeproj` is committed too, so it opens without XcodeGen. | yes |
 | `iosApp/iosApp/iOSApp.swift` | SwiftUI `@main`, hosts `MainViewControllerKt.MainViewController()` | yes |
-| `iosApp/iosApp/SpikeFirebase.swift` | Firebase configured from code, no plist, emulator only | delete in Phase 5 |
-| `iosApp/SpikeUITests/` | XCUITest: Nav3 push, edge swipe-back, button pop, haze screenshot | delete with the spike |
 | `iosApp/spike-emulator/` | Own emulator config: auth 9199, firestore 8180, no UI, permissive rules except `spike_denied/` | delete with the spike |
 | `iosApp/spike-screenshots/` | Evidence screenshots from the simulator | delete with the spike |
+
+Phase 1 deleted the spike's Kotlin (`spike/`, `fieldMap()` actuals, `composeResources`), `SpikeFirebase.swift` and `SpikeUITests/`. They are in git history at `ios-port` before Phase 1 (`git show 9c74eb4:shared/src/androidMain/kotlin/com/example/splitwise/spike/FieldMap.android.kt`); Phase 3 restores `fieldMap()` from there.
 
 ## Version matrix
 
@@ -158,3 +156,116 @@ Plan amendments:
 - **Phase 5:**
   - Delete `spike/`, `SpikeFirebase.swift`, `SpikeUITests/`, `spike-emulator/` and `spike-screenshots/`.
   - Decide the iOS deployment target (16.0 vs 17.2, gap 9).
+
+## Phase 1 log (2026-11-05): Gradle wiring, domain and data/model in common
+
+**What moved** (`git mv`, same packages): `domain/**` and `data/model/**` from `app/src/main/java` to `shared/src/commonMain/kotlin`, and `newId()` from `data/SplitwiseRepository.kt` to `shared/.../data/Ids.kt`. Their tests went from `app/src/test` to `shared/src/commonTest` (kotlin.test). Two tests stay in `:app` because they need app classes: `ActivityRepositoryTest` (the fake repository) and `ExpenseCategoryJsonTest` (`ExpenseDraft`).
+
+**Gradle:**
+- `:app` has `implementation(project(":shared"))`.
+- `shared` commonMain only has `kotlinx-serialization-core` (= `serializationJson`, 1.7.3) and `bignum` 0.3.10. Compose (runtime, foundation, ui, material3) and `kotlinx-datetime` are in **iosMain** only. GitLive, haze, nav3, icons and resources are dropped until Phases 3–4.
+- `composeCompiler.targetKotlinPlatforms = native`: there's no Compose code on the Android side of `shared` yet. Phase 4 removes that line.
+- `-Xexpect-actual-classes` silences the Beta warning for the expect classes below.
+- **Android release runtime classpath:** only `com.ionspin.kotlin:bignum(-jvm) 0.3.10` is added. `kotlin-stdlib-jdk7` and `-jdk8` move to 2.0.0; both are empty since Kotlin 1.8. The Firebase BoM (33.10.0), serialization (1.7.3), navigation3 (1.0.1) and Compose are unchanged, so the gap 7 bumps wait for Phase 3.
+- **Firebase is out of `iosApp` for now.** Nothing links GitLive, so the SPM package was removed from `project.yml`. Phase 3 puts back the `packages: Firebase` block and the FirebaseAuth/FirebaseFirestore dependencies; `Package.resolved` still pins 11.8.1.
+
+**JVM APIs replaced in common code:**
+
+| Was | Now | Android behavior |
+|---|---|---|
+| `UUID.randomUUID()` | `Uuid.random()` | same v4, lowercase 8-4-4-4-12 |
+| `System.currentTimeMillis()` (default params, `groupEvent`) | `kotlin.time.Clock.System.now().toEpochMilliseconds()` | The stdlib uses `currentTimeMillis` below API 26 and `java.time.Instant.now()` above it. Same value. |
+| `Math.addExact/subtractExact/negateExact` | private helpers in `Money.kt` | same checks; `ArithmeticException("long overflow")` |
+| `java.math.BigInteger` in `SplitEngine` | bignum | `SplitEngineParityTest` (androidHostTest) diffs it against the old BigInteger code over 20k random and extreme inputs |
+| `toSortedMap()` (JVM-only) | `entries.sortedBy { key }` | same order and contents |
+| `Character.digit/isDigit/getType` | `digitToIntOrNull`, `isDigit`, `category` | On the JVM these call the same `Character` methods. |
+| `Math.round` | `roundToLong` | is `Math.round` on the JVM |
+
+**expect/actual added (Android actual = the old code verbatim):**
+- `domain/money/PlatformLocale.kt`:
+  - `expect class PlatformLocale`: `typealias java.util.Locale` on Android, `NSLocale` on iOS. App callers still pass `java.util.Locale` unchanged.
+  - `numberSymbols(locale)`: `DecimalFormatSymbols` on Android; `NSNumberFormatter` on iOS, taking the last char of `minusSign` because of bidi marks.
+  - `currencySymbol(code, locale)`.
+  - `regionCurrencyCode(region)`: `Currency.getInstance(Locale.Builder().setRegion(..))` on Android; `NSLocale("en_XX").currencyCode` on iOS.
+- `domain/activity/ActivityQuery.kt`:
+  - `expect abstract class PlatformTimeZone`: `typealias java.util.TimeZone` on Android. On iOS it wraps a `kotlinx.datetime.TimeZone`. It is abstract because `java.util.TimeZone` is, and an `expect` can't be actualized by a class of different modality. `kotlinx.datetime.TimeZone` is `open`, hence the wrapper.
+  - `systemTimeZone()`, `localMidnight()`, `localDayStart()`: `Calendar` on Android; kotlinx-datetime `atStartOfDayIn` on iOS, the same first instant of the day after a DST gap.
+  - Why not kotlinx-datetime on Android too: its JVM side is `java.time`, which needs API 26 or desugaring, and the app's minSdk is 24.
+- `data/model/PlatformSerializable.kt`: `expect interface`. `typealias java.io.Serializable` on Android, so `rememberSaveable { mutableStateOf(group.category) }` (`GroupMembers.kt`) still saves to the Bundle. An empty interface on iOS.
+- Test only: `testLocale(tag)` and `testTimeZone(id)` in `commonTest/.../TestPlatform.kt`, with actuals in `androidHostTest` and `iosTest`.
+
+**Visibility and cross-module fixes:**
+- `Currencies.default` setter, `groupEvent()` and `PopularMailDomains` were `internal` and are now public, because `:app` uses them.
+- Smart casts don't cross modules. Five app call sites read a model's nullable property into a local (or use `?.let`) instead: `InvitationsSource`, `ActivityEventRow`, `ActivityScreen` and `ExpenseDetailScreen` ×2.
+
+**Gotchas:**
+- On the JVM, `kotlin.test.Test` is `org.junit.Test`, so `@Test(expected = …)` compiles for the host test and only fails on iOS. Use `assertFailsWith`.
+- JUnit takes the assert message first; kotlin.test takes it last. Every `assertEquals("msg", a, b)` was reordered. A string-only one would still compile wrongly, so check new ports by hand.
+- `kotlin.jvm.JvmInline` needs an explicit import in common code.
+- NSLocale category properties (`countryCode`, `currencyCode`, `currentLocale`) are extensions; import them from `platform.Foundation`.
+
+**Tests** (`@Test` methods): before, `app/src/test` had 322. After, `app/src/test` has 253, `shared/commonTest` 69 (run on JVM and on the iOS simulator) and `shared/androidHostTest` 1 (the new parity test), so 322 + 1. `app/src/androidTest` stays at 240.
+
+```bash
+./gradlew :shared:testAndroidHostTest        # commonTest + androidHostTest on the JVM
+./gradlew :shared:iosSimulatorArm64Test      # commonTest on the iOS simulator
+./gradlew :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:assembleDebug
+```
+
+**Release gates.** Before a Play release: `./gradlew :app:testDebugUnitTest :shared:testAndroidHostTest :app:bundleRelease`, plus the full device suite: `firebase emulators:start` (Auth 9099, Firestore 8080), then `./gradlew :app:connectedDebugAndroidTest` on the emulator, which runs all of `app/src/androidTest`, including the 13 `*RulesTest` classes (see `docs/GOOGLE_PLAY_LAUNCH.md`). Before an App Store release, run the same set and also `./gradlew :shared:iosSimulatorArm64Test`. The full device suite runs only at these release gates. It does not run after each rules or code change: then run only the affected test classes (and for a rules change, the affected `*RulesTest` classes before deploying the rules). Don't make `:app:testDebugUnitTest` depend on the shared tests: targeted `--tests <AppClass>` runs would then fail with "No tests found" in `:shared`.
+
+## Phase 2 log (2026-11-05): pure data layer and platform shims in common
+
+**What moved** (`git mv`, same packages, from `app/src/main/java` to `shared/src/commonMain/kotlin` unless noted):
+- `data/sync/`: `OnlineOnly`, `PendingWrites`, `QueuedWrite`, `SyncStore` (with `KeyValueStore` and `InMemoryStore`). `ConnectivityMonitor.kt` went to `androidMain` as the actual.
+- `data/firebase/SyncTracker.kt`, `MergedResults.kt`.
+- `data/SplitwiseRepository.kt` (all of it was pure), `DefaultSplitwiseRepository.kt` (the fake), `PeopleLookup.kt`.
+- `data/email/MailDomainChecker.kt`, `data/settings/AccountSettings.kt`.
+- `dialable()` left `data/contacts/DeviceContacts.kt` for `shared/.../data/contacts/Dialable.kt`, because `PeopleLookup` needs it. The contact reading and `filterContacts` (`java.text.Normalizer`/`Collator`) stay in `:app`.
+- Not moved: `ui/main/PaymentCheck.kt` `ConfirmedPayments`. It stores a `StringSet`, and `KeyValueStore` holds strings, so switching would change the stored format.
+
+**JVM APIs replaced in common code:**
+
+| Was | Now | Android behavior |
+|---|---|---|
+| `@Synchronized` / `synchronized(this)` (`PendingWrites`, `InMemoryStore`) | the class extends atomicfu `SynchronizedObject`, with `synchronized(this) { }` around the same bodies | On the JVM `SynchronizedObject` is `Any` and `synchronized` is `kotlin.synchronized`, so the bytecode does the same `monitorenter` on `this` |
+| `ConcurrentHashMap` (`MailDomainChecker` cache) | `HashMap` guarded by a `SynchronizedObject` | same answers; the cache is still per process |
+| `java.net.URI` (`JoinLinks.tokenFrom`) | private `parseUrl()`: scheme, host (no userinfo or port), path (no query or fragment). Like `URI`, it refuses whitespace, control characters and ``"<>\^`{|}`` | `JvmParityTest` (androidHostTest) diffs it against the old `URI` code over 41 links. Known difference: `URI.getPath` percent-decodes, `parseUrl` doesn't, so a `%41`-escaped token is now refused instead of decoded. |
+| `URLEncoder.encode(domain, "UTF-8")` | `formEncode()` in `MailDomainChecker.kt` | `JvmParityTest` diffs it against `URLEncoder` |
+| `System.currentTimeMillis()`, `UUID.randomUUID()` | `Clock.System.now().toEpochMilliseconds()`, `Uuid.random()` (as in Phase 1) | same |
+| `uppercase(Locale.ROOT)` | `uppercase()` | Kotlin's `uppercase()` is `Locale.ROOT` |
+| `@JvmName`, `@Volatile` | `kotlin.jvm.JvmName`, `kotlin.concurrent.Volatile` | the same annotations on the JVM |
+
+**expect/actual added (the Android actual is the old code verbatim):**
+- `data/sync/ConnectivityMonitor.kt`: `expect class ConnectivityMonitor { val isOnline: StateFlow<Boolean> }`. The expect declares no constructor, so Android keeps `ConnectivityMonitor(context)`. The iOS actual has no arguments and uses `nw_path_monitor` (`platform.Network`) on the main queue. It reports online until the first path update, which comes right after start.
+- `data/sync/`: `SharedPreferencesStore` (androidMain, moved out of `SyncStore.kt` unchanged). The iOS version is `UserDefaultsStore(suiteName)` (iosMain): use one suite per Android prefs file (`"settings"`, `"sync"`).
+- `data/PeopleLookup.kt`:
+  - `sha256Hex(text)`: `MessageDigest` + `"%02x"` on Android; `CC_SHA256` (`platform.CoreCrypto`) on iOS. Common test vectors: `+923001234567` and `""`.
+  - `defaultCountry()`: `Locale.getDefault().country`; `NSLocale.currentLocale.countryCode`.
+  - `nationalToE164(number, iso)`: the default of the still-injected `national` parameter. `PhoneNumberUtils.formatNumberToE164` on Android. **It returns null on iOS**, so national numbers ("0300 …") aren't read on iOS until Phase 5 passes PhoneNumberKit from Swift as `national` (numbers typed with `+` work).
+- `data/Http.kt`: `expect suspend fun httpGet(url): String`. It throws on any failure, an HTTP status of 400 or more included, and uses 3 s timeouts. Android: the old `HttpURLConnection` code, blocking (`MailDomainChecker` still calls it in `withContext(Dispatchers.IO)`). iOS: `NSURLSession` `dataTask`, cancelled with the coroutine. It returns a plain `String`, not an `HttpResult`; Phase 3 adds `httpPostJson` beside it for `Push.notify`.
+
+**Preferences through `KeyValueStore`** (no `SharedPreferences` in common code):
+- `AppPreferences(store: KeyValueStore = InMemoryStore())` replaces `AppPreferences(prefs: SharedPreferences? = null)`. `MainActivity` passes `SharedPreferencesStore(settings)`.
+- `PendingJoin(prefs: KeyValueStore)` (still in `ui/join`) gets the same store.
+- The file names (`settings`, `sync`), the keys (`theme_mode`, `pending_join_token`, `lastSyncedAt:<uid>`, `queuedWrites:<uid>`) and the JSON are unchanged, so existing installs keep their data. `SharedPreferencesStore.put` does what the old code did: `putString`, or `remove` for null, then `apply()`.
+
+**Visibility:** `PendingWrites`, `SyncStore`, `SyncTracker`, `MergedResults`, `onlineOnly`, `prepareGroup/Expense/Settlement/Reversal`, `sharedWith`, `isPlausibleEmail`, `dialable` and the fake's `set*ForTest`/`rejectPendingForTest` were `internal` and are now public, because `:app` (Firestore layer, androidTest) uses them. Phase 3 can make them `internal` again once their callers move.
+
+**Gradle:**
+- `shared` commonMain adds `kotlinx-serialization-json` (1.7.3, the app's), `api(kotlinx-coroutines-core)` (1.10.2, the app's) and `atomicfu` 0.33.0. commonTest adds `kotlinx-coroutines-test`.
+- **Android release runtime classpath:** only `org.jetbrains.kotlinx:atomicfu(-jvm):0.33.0` is new. Nothing in the compiled classes references it, since the locks compile to plain monitors. Everything else is unchanged (diffed `:app:dependencies --configuration releaseRuntimeClasspath`), and `:app:assembleRelease` (R8) is green.
+
+**Gotchas:**
+- `Dispatchers.IO` compiles in commonMain with `import kotlinx.coroutines.IO`, because android + iOS share coroutines' `concurrent` source set.
+- `actual class` may add constructors the `expect class` doesn't declare. That is how `ConnectivityMonitor(context)` stays Android-only.
+- On the JVM, `synchronized(lock) { … return }` inside an expression-bodied function doesn't compile. Use a block body.
+- The JUnit→kotlin.test port moved the assert messages from first to last with a small script (20 calls). Two `assertEquals(a, b,)` with a trailing comma looked like 3-argument calls and had to be excluded by hand.
+
+**Tests** (`@Test` methods):
+- Before: `app/src/test` had 253, `shared/commonTest` 69 and `shared/androidHostTest` 1.
+- After: `app/src/test` has 146, `shared/commonTest` 177 and `shared/androidHostTest` 3.
+- 107 moved, and 3 are new: `formEncode_isUrlEncoderUtf8` (common), and `JvmParityTest` × 2 (host).
+- `app/src/androidTest` stays at 240, and `app/src/testDebug` (`DemoDataTest`) at 1.
+- `ListenerHelpersTest` and `ContactSearchTest` stay in `:app`: half of each tests code that hasn't moved (`normalizeInviteEmails`/`groupInvitation`, `filterContacts`).
+- `AccountSettingsTest` stays too, since it checks `theme_mode` through a fake `SharedPreferences`.

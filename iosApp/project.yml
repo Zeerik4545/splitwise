@@ -6,12 +6,6 @@ options:
     iOS: "16.0"
   createIntermediateGroups: true
 
-packages:
-  Firebase:
-    url: https://github.com/firebase/firebase-ios-sdk
-    # GitLive 2.7.0 is compiled against the Firebase iOS 11.8 headers: stay on 11.8.x.
-    minorVersion: 11.8.0
-
 targets:
   iosApp:
     type: application
@@ -46,24 +40,6 @@ targets:
           fi
           cd "$SRCROOT/.."
           ./gradlew :shared:embedAndSignAppleFrameworkForXcode
-    dependencies:
-      - package: Firebase
-        product: FirebaseAuth
-      - package: Firebase
-        product: FirebaseFirestore
-
-  # Phase 0 only: drives the Navigation3 push and the iOS edge swipe-back. Delete with the spike.
-  SpikeUITests:
-    type: bundle.ui-testing
-    platform: iOS
-    sources: [SpikeUITests]
-    dependencies:
-      - target: iosApp
-    settings:
-      base:
-        GENERATE_INFOPLIST_FILE: YES
-        PRODUCT_BUNDLE_IDENTIFIER: app.oweorbit.ios.spikeuitests
-        TEST_TARGET_NAME: iosApp
 
 schemes:
   iosApp:
@@ -72,6 +48,3 @@ schemes:
         iosApp: all
     run:
       config: Debug
-    test:
-      config: Debug
-      targets: [SpikeUITests]

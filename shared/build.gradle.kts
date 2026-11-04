@@ -9,12 +9,15 @@ plugins {
 
 kotlin {
     jvmToolchain(17)
+    // expect class PlatformLocale / PlatformTimeZone / interface PlatformSerializable (Beta in Kotlin 2.3)
+    compilerOptions.freeCompilerArgs.add("-Xexpect-actual-classes")
 
     android {
         namespace = "com.example.splitwise.shared"
         compileSdk = 36
         minSdk = 24
-        androidResources { enable = true }
+        // commonTest + androidHostTest on the JVM: :shared:testAndroidHostTest
+        withHostTest {}
     }
 
     // iosApp links this as a static framework through Xcode's embedAndSignAppleFrameworkForXcode run script.
@@ -26,27 +29,33 @@ kotlin {
     }
 
     sourceSets {
+        // Phase 1–2: only what the moved domain and data code needs, so the Android app's classpath barely moves
+        // (docs/IOS_PORT.md "Phase 1 log"). Compose, GitLive, haze and nav3 come back in Phases 3–4.
         commonMain.dependencies {
+            // = the app's serializationJson, so Android keeps resolving 1.7.3
+            implementation(libs.kotlinx.serialization.core)
+            implementation(libs.kotlinx.serialization.json)
+            implementation(libs.bignum)
+            // Phase 2: = the app's coroutines; StateFlow is in the public API (repositories, sync)
+            api(libs.kotlinx.coroutines.core)
+            // Phase 2: SynchronizedObject/synchronized locks in data/sync and MailDomainChecker (plain library, no plugin)
+            implementation(libs.atomicfu)
+            // The Compose compiler runs on every target, so the moved models (Expense, Group, Member, Money...) keep
+            // the stability the app's Compose code inferred when they lived in :app. On Android the app's Compose BOM
+            // picks the runtime version, so this adds nothing to its classpath.
             implementation(libs.cmp.runtime)
+        }
+        iosMain.dependencies {
+            implementation(libs.kotlinx.datetime)
+            // The placeholder screen in MainViewController.kt
             implementation(libs.cmp.foundation)
             implementation(libs.cmp.ui)
             implementation(libs.cmp.material3)
-            implementation(libs.cmp.material.icons.extended)
-            implementation(libs.cmp.components.resources)
-            implementation(libs.cmp.navigation3.ui)
-            implementation(libs.cmp.lifecycle.viewmodel.compose)
-            implementation(libs.cmp.lifecycle.runtime.compose)
-            implementation(libs.haze)
-            implementation(libs.gitlive.firebase.auth)
-            implementation(libs.gitlive.firebase.firestore)
-            implementation(libs.kotlinx.coroutines.core)
+        }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
             implementation(libs.kotlinx.datetime)
-            implementation(libs.bignum)
-            implementation(libs.atomicfu)
+            implementation(libs.kotlinx.coroutines.test)
         }
     }
-}
-
-compose.resources {
-    packageOfResClass = "com.example.splitwise.shared.resources"
 }
