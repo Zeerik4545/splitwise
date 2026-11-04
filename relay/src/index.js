@@ -2,10 +2,12 @@
 //
 // POST /notify, Authorization: Bearer <Firebase ID token>, body { type, ...ids }. The app says only what it just did;
 // the relay reads the documents with a service account, checks the caller really did it and that it is recent, picks
-// the recipients (everyone involved but the caller), builds the text, and sends data-only FCM messages to their devices.
+// the recipients (everyone involved but the caller), builds the text, and sends FCM messages to their devices: data-only
+// to Android (the app builds the notification), a visible APNs alert plus the same data to iOS.
 // Never log emails, phone numbers, tokens or document paths (invitation ids contain emails).
 
 import { createRemoteJWKSet, importPKCS8, jwtVerify, SignJWT, UnsecuredJWT } from 'jose'
+import { apns } from './apns.js'
 
 const JWKS_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'
 const TOKEN_URL = 'https://oauth2.googleapis.com/token'
@@ -463,10 +465,13 @@ async function deliver(db, { key, recipients, message }) {
   // request, so a group of ~20+ people with several devices each loses the tail; batch with a collection-group
   // query on a uid field (needs an index override) if groups get that big.
   const results = await Promise.allSettled(recipients.map(async (to) => {
-    const data = { ...message(to), recipient: to }
+    const data = strings({ ...message(to), recipient: to })
     const devices = await db.list(`users/${to}/devices`)
     await Promise.all(devices.filter((d) => typeof d.data.token === 'string').map(async (device) => {
-      const fcm = { token: device.data.token, data: strings(data), android: { priority: 'HIGH', ttl: '86400s' } }
+      // Docs without a platform (or an unknown one) are Android: that is what every pre-iOS doc holds.
+      const fcm = device.data.platform === 'ios'
+        ? { token: device.data.token, data, apns: apns(data) }
+        : { token: device.data.token, data, android: { priority: 'HIGH', ttl: '86400s' } }
       if (await db.send(fcm) === 'unregistered') await db.remove(device.name)
     }))
   }))

@@ -394,7 +394,7 @@ Decided 2026-10-22 (docs/NOTIFICATIONS.md). One document per signed-in install, 
 | Field | Type | Notes |
 |---|---|---|
 | token | string | the FCM registration token, 1–4096 chars |
-| platform | string | `android` |
+| platform | string | `android` or `ios` |
 | updatedAt | timestamp | == `request.time` (written at every sign-in / app start and when FCM rotates the token) |
 
 Access:

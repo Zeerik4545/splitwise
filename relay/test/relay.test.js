@@ -3,6 +3,7 @@ import { before, beforeEach, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { exportJWK, exportPKCS8, generateKeyPair, SignJWT, UnsecuredJWT } from 'jose'
 import worker from '../src/index.js'
+import { apns } from '../src/apns.js'
 
 const PROJECT = 'splitwise-9d8c08'
 const ISSUER = `https://securetoken.google.com/${PROJECT}`
@@ -193,6 +194,71 @@ test('an invitation reaches the account with that email; the owner adding a memb
   assert.equal(await notify({ type: 'member_added', groupId: 'trip', memberId: 'erin' }, await idToken('alice')), 200)
   assert.deepEqual(sentTo(), ['erin'])
   assert.equal(sent[0].data.kind, 'added_to_group')
+})
+
+test('an iOS device gets a visible APNs alert; Android devices of the same people get the unchanged data message', async () => {
+  db.set('users/bob/devices/bob-phone', { token: 'tok-bob-ios', platform: 'ios', updatedAt: new Date() })
+  db.set('users/carol/devices/carol-ipad', { token: 'tok-carol-ios', platform: 'ios', updatedAt: new Date() })
+  db.set('users/carol/devices/carol-old', { token: 'tok-carol-old', updatedAt: new Date() }) // no platform: Android
+  const expenseId = seedExpense()
+  assert.equal(await notify({ type: 'expense_added', expenseId }, await idToken('alice')), 200)
+  const to = (token) => sent.find((m) => m.token === token)
+  assert.deepEqual(sent.map((m) => m.token).sort(), ['tok-bob-ios', 'tok-carol', 'tok-carol-ios', 'tok-carol-old'])
+
+  const ios = to('tok-bob-ios')
+  assert.equal(ios.android, undefined)
+  assert.equal(ios.data.recipient, 'bob', 'data keys kept for the tap and the wrong-account check')
+  assert.equal(ios.data.expenseId, expenseId)
+  const { headers, payload } = ios.apns
+  assert.equal(headers['apns-priority'], '10')
+  assert.equal(headers['apns-push-type'], 'alert')
+  assert.equal(headers['apns-collapse-id'], `expense:${expenseId}`)
+  assert.ok(Math.abs(Number(headers['apns-expiration']) - (Date.now() / 1000 + 86400)) < 60)
+  assert.deepEqual(payload.aps, {
+    alert: { title: 'Weekend Trip', body: 'Alice added "Dinner" ($90.00). You owe $30.00.' }, sound: 'default', 'thread-id': 'trip',
+  })
+
+  for (const token of ['tok-carol', 'tok-carol-old']) {
+    const android = to(token)
+    assert.deepEqual(Object.keys(android), ['token', 'data', 'android'])
+    assert.deepEqual(android.android, { priority: 'HIGH', ttl: '86400s' })
+    assert.deepEqual(android.data, to('tok-carol-ios').data, 'same data on every device')
+  }
+})
+
+test('iOS threads: a direct payment is "direct", a friend is "people"; tags follow the item', async () => {
+  db.set('users/alice/devices/alice-phone', { token: 'tok-alice', platform: 'ios', updatedAt: new Date() })
+  const paymentId = uniq('payment')
+  db.set(`settlements/${paymentId}`, {
+    id: paymentId, groupId: '', currency: 'USD', amountMinor: 500, fromMemberId: 'bob', toMemberId: 'alice',
+    participantIds: ['bob', 'alice'], createdBy: 'bob', createdAt: new Date(), schemaVersion: 2,
+  })
+  assert.equal(await notify({ type: 'payment_added', settlementId: paymentId }, await idToken('bob')), 200)
+  db.get('users/alice').friendIds.push('carol')
+  db.get('users/carol').friendIds.push('alice')
+  assert.equal(await notify({ type: 'friend_added', friendId: 'alice' }, await idToken('carol')), 200)
+  assert.deepEqual(sent.map((m) => [m.apns.payload.aps['thread-id'], m.apns.headers['apns-collapse-id']]), [
+    ['direct', `payment:${paymentId}`],
+    ['people', 'person:carol'],
+  ])
+})
+
+test('iOS collapse id: left out over 64 bytes, for an unknown kind or a missing id; the alert still goes', () => {
+  const alert = { title: 'T', body: 'B' }
+  const collapse = (data) => apns({ ...alert, ...data }).headers['apns-collapse-id']
+  assert.equal(collapse({ kind: 'expense_added', expenseId: 'e'.repeat(56) }), `expense:${'e'.repeat(56)}`, '64 bytes fit')
+  assert.equal(collapse({ kind: 'expense_added', expenseId: 'e'.repeat(57) }), undefined, '65 bytes')
+  assert.equal(collapse({ kind: 'expense_added', expenseId: 'é'.repeat(29) }), undefined, 'bytes, not chars')
+  assert.equal(collapse({ kind: 'expense_added' }), undefined, 'missing id')
+  assert.equal(collapse({ kind: 'friend_added' }), undefined, 'missing person')
+  assert.equal(collapse({ kind: 'expense_archived', expenseId: 'x1' }), undefined, 'unknown kind')
+  assert.equal(collapse({ kind: 'constructor', personId: 'p' }), undefined, 'not a lookup into Object.prototype')
+  const unknown = apns({ ...alert, kind: 'mystery', personId: 'p' })
+  assert.deepEqual(unknown.payload.aps, { alert, sound: 'default', 'thread-id': 'direct' })
+  assert.equal(unknown.headers['apns-push-type'], 'alert')
+  // PushModel.kt: no group -> 'people' for every Groups-channel kind, 'direct' otherwise.
+  const thread = (kind) => apns({ ...alert, kind, groupId: undefined }).payload.aps['thread-id']
+  assert.deepEqual(['added_to_group', 'group_invite', 'friend_invite', 'payment_added'].map(thread), ['people', 'people', 'people', 'direct'])
 })
 
 test('emulator tokens work only in emulator mode on a local host', async () => {

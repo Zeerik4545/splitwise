@@ -52,7 +52,7 @@ rules_version = '2';
 //     claimed by its owner in the batch that saves the matching private phone; one account per number.
 //
 // Push devices (see "Push devices" in docs/FIRESTORE_SCHEMA.md and docs/NOTIFICATIONS.md):
-//   - users/{uid}/devices/{installationId} = { token, platform: 'android', updatedAt: server time }: owner-only.
+//   - users/{uid}/devices/{installationId} = { token, platform: 'android' | 'ios', updatedAt: server time }: owner-only.
 //
 // ===============================================================
 
@@ -675,7 +675,7 @@ service cloud.firestore {
         request.resource.data.keys().hasOnly(['token', 'platform', 'updatedAt']) &&
         request.resource.data.get('token', null) is string &&
         request.resource.data.token.size() >= 1 && request.resource.data.token.size() <= 4096 &&
-        request.resource.data.get('platform', null) == 'android' &&
+        request.resource.data.get('platform', null) in ['android', 'ios'] &&
         request.resource.data.get('updatedAt', null) == request.time;
     }
 
