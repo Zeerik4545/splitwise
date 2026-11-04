@@ -1,8 +1,8 @@
 package com.example.splitwise.data.email
 
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.Test
 
 class MailDomainCheckerTest {
 
@@ -35,5 +35,11 @@ class MailDomainCheckerTest {
     @Test
     fun popularProviders_skipTheNetwork() = runTest {
         assertEquals(MailDomainStatus.OK, MailDomainChecker.check("gmail.com"))
+    }
+
+    @Test
+    fun formEncode_isUrlEncoderUtf8() {
+        assertEquals("company.pk", formEncode("company.pk"))
+        assertEquals("a+b%2B%C3%A9.-*_%7E%2F", formEncode("a b+é.-*_~/"))
     }
 }

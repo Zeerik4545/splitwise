@@ -2,7 +2,6 @@ package com.example.splitwise.ui.join
 
 import android.content.Context
 import android.content.Intent
-import android.content.SharedPreferences
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.AlertDialog
@@ -30,6 +29,7 @@ import com.example.splitwise.R
 import com.example.splitwise.data.InvalidJoinLinkException
 import com.example.splitwise.data.JoinLinks
 import com.example.splitwise.data.JoinPreview
+import com.example.splitwise.data.sync.KeyValueStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,11 +46,11 @@ fun shareText(context: Context, text: String) {
 }
 
 /**
- * The join link waiting for a signed-in user. Kept in SharedPreferences so it survives sign-up,
+ * The join link waiting for a signed-in user. Kept in the "settings" prefs file so it survives sign-up,
  * email verification and process death; [clear] once the prompt has an outcome.
  */
-class PendingJoin(private val prefs: SharedPreferences) {
-    private val _token = MutableStateFlow(prefs.getString(KEY, null))
+class PendingJoin(private val prefs: KeyValueStore) {
+    private val _token = MutableStateFlow(prefs.get(KEY))
     val token: StateFlow<String?> = _token.asStateFlow()
 
     /** [link] opened the app. A malformed join link is kept as "" so the prompt says the link doesn't work. */
@@ -60,7 +60,7 @@ class PendingJoin(private val prefs: SharedPreferences) {
 
     private fun set(token: String?) {
         _token.value = token
-        prefs.edit().apply { if (token == null) remove(KEY) else putString(KEY, token) }.apply()
+        prefs.put(KEY, token)
     }
 
     private companion object {

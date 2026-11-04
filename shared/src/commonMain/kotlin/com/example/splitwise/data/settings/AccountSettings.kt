@@ -1,7 +1,8 @@
 package com.example.splitwise.data.settings
 
-import android.content.SharedPreferences
 import com.example.splitwise.data.model.Member
+import com.example.splitwise.data.sync.InMemoryStore
+import com.example.splitwise.data.sync.KeyValueStore
 import com.example.splitwise.domain.money.Currencies
 import com.example.splitwise.domain.money.CurrencyCode
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,14 +46,17 @@ enum class ThemeMode {
     }
 }
 
-/** Device-local preferences. Never synced and never leave the device. Null prefs = in-memory (tests, previews). */
-class AppPreferences(private val prefs: SharedPreferences? = null) {
-    private val _themeMode = MutableStateFlow(ThemeMode.fromStored(prefs?.getString(KEY_THEME, null)))
+/**
+ * Device-local preferences. Never synced and never leave the device. [store] is the "settings" prefs file on
+ * Android (SharedPreferencesStore); the default keeps them in memory (tests, previews).
+ */
+class AppPreferences(private val store: KeyValueStore = InMemoryStore()) {
+    private val _themeMode = MutableStateFlow(ThemeMode.fromStored(store.get(KEY_THEME)))
     val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
 
     fun setThemeMode(mode: ThemeMode) {
         _themeMode.value = mode
-        prefs?.edit()?.putString(KEY_THEME, mode.name)?.apply()
+        store.put(KEY_THEME, mode.name)
     }
 
     private companion object {

@@ -54,13 +54,6 @@ suspend fun loadDeviceContacts(context: Context): List<DeviceContact> = withCont
     rows.values.sortedWith(compareBy(collator) { it.name })
 }
 
-/** "+92 (300) 123-4567" -> "+923001234567"; null when there are no digits. */
-internal fun dialable(raw: String): String? {
-    val digits = raw.filter { it in '0'..'9' }
-    if (digits.isEmpty()) return null
-    return if (raw.trimStart().startsWith("+")) "+$digits" else digits
-}
-
 /**
  * Contacts matching [query]: every word must appear in the name or email, ignoring case and accents. A query of
  * only phone characters ("0300 12", "+92-300") matches phone digits instead; leading zeros are dropped so a

@@ -6,11 +6,11 @@ import com.example.splitwise.data.model.RevisionKind
 import com.example.splitwise.data.model.Split
 import com.example.splitwise.domain.money.Currencies
 import com.example.splitwise.domain.money.Money
-import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlinx.coroutines.test.runTest
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 /** M5 contract on the in-memory fake: versioned edits, conflicts, soft delete, restore, history. */
 class ExpenseEditsFakeTest {
@@ -23,7 +23,7 @@ class ExpenseEditsFakeTest {
     )
 
     @Test
-    fun edit_bumpsVersion_recordsRevision_andStaleVersionConflicts() = runBlocking<Unit> {
+    fun edit_bumpsVersion_recordsRevision_andStaleVersionConflicts() = runTest {
         val repo = DefaultSplitwiseRepository()
         val created = repo.addExpense(newDinner(repo)).getOrThrow()
         assertEquals(1, created.version)
@@ -41,7 +41,7 @@ class ExpenseEditsFakeTest {
     }
 
     @Test
-    fun edit_requiresReason_andCreatorOrGroupOwner() = runBlocking<Unit> {
+    fun edit_requiresReason_andCreatorOrGroupOwner() = runTest {
         val repo = DefaultSplitwiseRepository()
         val created = repo.addExpense(newDinner(repo)).getOrThrow()
         assertTrue(repo.updateExpense(created.copy(title = "X"), 1, reason = " ").isFailure)
@@ -54,7 +54,7 @@ class ExpenseEditsFakeTest {
     }
 
     @Test
-    fun softDelete_hidesFromExpenses_andRestoreBringsItBack() = runBlocking<Unit> {
+    fun softDelete_hidesFromExpenses_andRestoreBringsItBack() = runTest {
         val repo = DefaultSplitwiseRepository()
         val created = repo.addExpense(newDinner(repo)).getOrThrow()
 

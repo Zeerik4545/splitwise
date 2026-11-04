@@ -8,10 +8,10 @@ import com.example.splitwise.data.model.Split
 import com.example.splitwise.data.model.SplitMethodKind
 import com.example.splitwise.domain.money.Currencies
 import com.example.splitwise.domain.money.Money
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 /** Last-sync time and queued-write persistence (per user, cleared on sign-out). */
 class SyncStoreTest {

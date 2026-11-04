@@ -17,5 +17,5 @@ object OnlineOnly {
 }
 
 /** [block] when [online]; otherwise fails at once with [OfflineException]([message]). */
-internal inline fun <T> onlineOnly(online: Boolean, message: String, block: () -> Result<T>): Result<T> =
+inline fun <T> onlineOnly(online: Boolean, message: String, block: () -> Result<T>): Result<T> =
     if (online) block() else Result.failure(OfflineException(message))

@@ -5,9 +5,9 @@ import com.example.splitwise.domain.ledger.SettlementPolicy
 import com.example.splitwise.domain.money.Currencies
 import com.example.splitwise.domain.money.Money
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 /** M6 on the in-memory repository: overpayment blocked, partial + idempotent payments, linked reversal rules. */
 class SettlementsFakeTest {

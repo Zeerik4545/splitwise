@@ -1,32 +1,33 @@
 package com.example.splitwise.data.sync
 
-import android.content.SharedPreferences
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-/** Minimal string storage so [SyncStore] runs on SharedPreferences in the app and on a map in tests. */
+/**
+ * Minimal string storage so [SyncStore] runs on SharedPreferences on Android ([SharedPreferencesStore]),
+ * NSUserDefaults on iOS ([UserDefaultsStore]) and on a map in tests.
+ */
 interface KeyValueStore {
     fun get(key: String): String?
     /** null removes the key. */
     fun put(key: String, value: String?)
 }
 
-class SharedPreferencesStore(private val prefs: SharedPreferences) : KeyValueStore {
-    override fun get(key: String): String? = prefs.getString(key, null)
-    override fun put(key: String, value: String?) = prefs.edit().apply { if (value == null) remove(key) else putString(key, value) }.apply()
-}
-
-class InMemoryStore : KeyValueStore {
+class InMemoryStore : SynchronizedObject(), KeyValueStore {
     private val map = HashMap<String, String>()
-    @Synchronized override fun get(key: String): String? = map[key]
-    @Synchronized override fun put(key: String, value: String?) { if (value == null) map.remove(key) else map[key] = value }
+    override fun get(key: String): String? = synchronized(this) { map[key] }
+    override fun put(key: String, value: String?) {
+        synchronized(this) { if (value == null) map.remove(key) else map.put(key, value) }
+    }
 }
 
 /**
  * Per-user sync bookkeeping that must survive restarts: when the ledger last synced with the server,
  * and the [QueuedWrite]s still waiting or rejected. Cleared on sign-out (it holds the user's drafts).
  */
-internal class SyncStore(private val kv: KeyValueStore) {
+class SyncStore(private val kv: KeyValueStore) {
 
     fun lastSyncedAt(userId: String): Long? = kv.get(lastSyncKey(userId))?.toLongOrNull()
 

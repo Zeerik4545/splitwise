@@ -2,10 +2,10 @@ package com.example.splitwise.data.model
 
 import com.example.splitwise.data.sync.ExpenseDraft
 import kotlinx.serialization.json.Json
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.Test
 
-/** The part of ExpenseCategoryTest (shared/src/commonTest) that needs ExpenseDraft, which is still in :app. */
+/** The part of ExpenseCategoryTest that needs ExpenseDraft. */
 class ExpenseCategoryJsonTest {
 
     @Test

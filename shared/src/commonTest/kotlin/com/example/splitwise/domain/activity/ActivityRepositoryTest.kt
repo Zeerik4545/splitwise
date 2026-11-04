@@ -1,16 +1,16 @@
 package com.example.splitwise.domain.activity
 
 import com.example.splitwise.data.DefaultSplitwiseRepository
-import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlinx.coroutines.test.runTest
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
-/** The part of ActivityTest (shared/src/commonTest) that needs the fake repository, which is still in :app. */
+/** The part of ActivityTest that needs the fake repository. */
 class ActivityRepositoryTest {
 
     @Test
-    fun fake_deletedExpenses_trackDeleteAndRestore_andStayOutOfExpenses() = runBlocking<Unit> {
+    fun fake_deletedExpenses_trackDeleteAndRestore_andStayOutOfExpenses() = runTest {
         val repo = DefaultSplitwiseRepository()
         assertTrue(repo.deletedExpenses.value.isEmpty())
 

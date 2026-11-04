@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import com.example.splitwise.data.settings.AppPreferences
+import com.example.splitwise.data.sync.SharedPreferencesStore
 import com.example.splitwise.notifications.DeepLinks
 import com.example.splitwise.notifications.NotificationPermissionPrompt
 import com.example.splitwise.theme.SplitwiseTheme
@@ -27,9 +28,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 class MainActivity : ComponentActivity() {
   // Application context: shares the prefs path cache SplitwiseApp warms off the main thread (StrictMode).
   private val settings by lazy { applicationContext.getSharedPreferences("settings", MODE_PRIVATE) }
-  private val preferences by lazy { AppPreferences(settings) }
+  private val preferences by lazy { AppPreferences(SharedPreferencesStore(settings)) }
   // A join link (App Link) waits here until a signed-in user answers it, across sign-up and process death.
-  private val pendingJoin by lazy { PendingJoin(settings) }
+  private val pendingJoin by lazy { PendingJoin(SharedPreferencesStore(settings)) }
   // A tapped notification's screen (DeepLinks) waits here until the signed-in shell opens it.
   private val pendingOpen = MutableStateFlow<NavKey?>(null)
 

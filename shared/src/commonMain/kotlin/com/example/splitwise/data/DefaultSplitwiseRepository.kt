@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalUuidApi::class)
+
 package com.example.splitwise.data
 
 import com.example.splitwise.data.model.ExpenseConflictException
@@ -32,7 +34,9 @@ import com.example.splitwise.data.sync.QueuedWrite
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.util.UUID
+import kotlin.time.Clock
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 
 class DefaultSplitwiseRepository : SplitwiseRepository {
 
@@ -171,7 +175,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
     private fun pkr(minor: Long) = Money(minor, Currencies.PKR)
     private val day = 86_400_000L
     private val hour = 3_600_000L
-    private val now = System.currentTimeMillis()
+    private val now = Clock.System.now().toEpochMilliseconds()
 
     private val initialExpenses = listOf(
         Expense(
@@ -276,7 +280,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
     override val currentUser: StateFlow<Member?> = _currentUser.asStateFlow()
 
     // In-memory data is always in sync; tests can force other states with setSyncStateForTest.
-    private val syncedAt = System.currentTimeMillis()
+    private val syncedAt = Clock.System.now().toEpochMilliseconds()
     private val _syncState = MutableStateFlow<SyncState>(SyncState.Synced(fromCache = false, lastSyncedAt = syncedAt))
     override val syncState: StateFlow<SyncState> = _syncState.asStateFlow()
     override fun retrySync() {
@@ -284,7 +288,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
     }
 
     /** Test-only: puts the fake into Loading / offline / Failed so UI tests can exercise those states. */
-    internal fun setSyncStateForTest(state: SyncState) {
+    fun setSyncStateForTest(state: SyncState) {
         _syncState.value = state
     }
 
@@ -305,14 +309,14 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
      * Test-only. Offline: data is served "from cache", creates are applied but stay in [pendingIds], and
      * online-only operations fail with [OfflineException]. Back online: everything pending is confirmed.
      */
-    internal fun setOnlineForTest(online: Boolean) {
+    fun setOnlineForTest(online: Boolean) {
         _isOnline.value = online
         _syncState.value = SyncState.Synced(fromCache = !online, lastSyncedAt = syncedAt)
         if (online) _pendingIds.value = emptySet()
     }
 
     /** Test-only: the server rejects the pending expense or settlement [id]; it leaves the ledger and shows under "Couldn't sync". */
-    internal fun rejectPendingForTest(id: String, error: String = "Missing or insufficient permissions.") {
+    fun rejectPendingForTest(id: String, error: String = "Missing or insufficient permissions.") {
         _pendingIds.value -= id
         val expense = _expenses.value.find { it.id == id }
         _expenses.value = _expenses.value.filterNot { it.id == id }
@@ -364,7 +368,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         }
         val existing = _members.value.find { it.email.equals(cleanEmail, ignoreCase = true) }
         val member = existing?.copy(isCurrentUser = true) ?: Member(
-            id = "user_" + UUID.randomUUID().toString().take(8),
+            id = "user_" + Uuid.random().toString().take(8),
             name = cleanEmail.substringBefore("@").replaceFirstChar { it.uppercase() },
             email = cleanEmail,
             avatarColorHex = 0xFF3F51B5,
@@ -410,7 +414,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
 
         val colors = listOf(0xFF009688, 0xFF4CAF50, 0xFF00BCD4, 0xFF673AB7, 0xFFE91E63, 0xFFFF5722, 0xFF3F51B5)
         val newMember = Member(
-            id = "user_" + UUID.randomUUID().toString().take(8),
+            id = "user_" + Uuid.random().toString().take(8),
             name = cleanName,
             email = cleanEmail,
             avatarColorHex = colors.random(),
@@ -449,10 +453,10 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
     /** Fake passwords by user id; any user without an entry has [INITIAL_PASSWORD]. */
     private val passwords = mutableMapOf<String, String>()
     private val googleOnlyIds = mutableSetOf<String>()
-    private val signedInAt = System.currentTimeMillis()
+    private val signedInAt = Clock.System.now().toEpochMilliseconds()
 
     /** Test-only: makes the signed-in user a Google-only account (no password). */
-    internal fun setGoogleOnlyForTest(googleOnly: Boolean) {
+    fun setGoogleOnlyForTest(googleOnly: Boolean) {
         val id = _currentUser.value?.id ?: return
         if (googleOnly) googleOnlyIds += id else googleOnlyIds -= id
     }
@@ -636,7 +640,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
 
     private fun record(before: Expense, kind: RevisionKind, reason: String, editor: String) {
         revisionLog.getOrPut(before.id) { mutableListOf() }
-            .add(0, ExpenseRevision(before.id, before.version + 1, kind, editor, System.currentTimeMillis(), reason, before))
+            .add(0, ExpenseRevision(before.id, before.version + 1, kind, editor, Clock.System.now().toEpochMilliseconds(), reason, before))
     }
 
     override suspend fun updateExpense(updated: Expense, expectedVersion: Int, reason: String): Result<Expense> = online(OnlineOnly.EDIT) {
@@ -650,7 +654,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
             version = current.version + 1,
             deleted = false,
             updatedBy = user.id,
-            updatedAt = System.currentTimeMillis()
+            updatedAt = Clock.System.now().toEpochMilliseconds()
         )
         ExpensePolicy.requireValidEdit(current, next, group, user.id, reason.trim())
         record(current, RevisionKind.EDITED, reason.trim(), user.id)
@@ -666,7 +670,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         }
         record(current, RevisionKind.DELETED, "", user.id)
         deletedById[expenseId] = current.copy(
-            version = current.version + 1, deleted = true, updatedBy = user.id, updatedAt = System.currentTimeMillis()
+            version = current.version + 1, deleted = true, updatedBy = user.id, updatedAt = Clock.System.now().toEpochMilliseconds()
         )
         publishDeleted()
         _expenses.value = _expenses.value.filterNot { it.id == expenseId }
@@ -682,7 +686,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         deletedById.remove(expenseId)
         publishDeleted()
         val restored = deleted.copy(
-            version = deleted.version + 1, deleted = false, updatedBy = user.id, updatedAt = System.currentTimeMillis()
+            version = deleted.version + 1, deleted = false, updatedBy = user.id, updatedAt = Clock.System.now().toEpochMilliseconds()
         )
         _expenses.value = (listOf(restored) + _expenses.value).sortedByDescending { it.timestamp }
     }
@@ -826,7 +830,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
     override suspend fun addGuest(groupId: String, name: String): Result<Guest> = online(OnlineOnly.GROUP) {
         val group = requireMemberOf(groupId, me())
         require(group.guests.size < MembershipPolicy.MAX_GUESTS) { "A group can have at most ${MembershipPolicy.MAX_GUESTS} guests" }
-        val guest = Guest(id = Guest.ID_PREFIX + UUID.randomUUID(), name = cleanName(name, "Guest name"))
+        val guest = Guest(id = Guest.ID_PREFIX + Uuid.random(), name = cleanName(name, "Guest name"))
         saveGroup(group.copy(guests = group.guests + guest))
         log(groupId, GroupEventType.GUEST_ADDED, guest.id, guest.name)
         guest
@@ -944,7 +948,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
     }
 
     private fun newJoinToken(group: Group): String {
-        val token = UUID.randomUUID().toString().replace("-", "")
+        val token = Uuid.random().toString().replace("-", "")
         group.joinToken?.let(joinLinks::remove)
         joinLinks[token] = group.id
         saveGroup(group.copy(joinToken = token))

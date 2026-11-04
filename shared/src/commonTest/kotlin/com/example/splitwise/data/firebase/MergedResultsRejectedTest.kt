@@ -1,7 +1,7 @@
 package com.example.splitwise.data.firebase
 
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.Test
 
 /** M7: items filtered out by `keep` (soft-deleted expenses) are exposed, deduplicated and ordered, not dropped. */
 class MergedResultsRejectedTest {

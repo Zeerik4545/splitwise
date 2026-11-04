@@ -7,9 +7,9 @@ import com.example.splitwise.data.model.GroupEventType
 import com.example.splitwise.data.model.Guest
 import com.example.splitwise.data.model.Invitation
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 /** The fake repository logs one group event per group / membership change, like the Firestore batches. */
 class GroupActivityFakeTest {

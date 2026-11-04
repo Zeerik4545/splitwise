@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * The results of several listeners on one collection (e.g. "expenses I'm part of" plus one
  * "expenses of group G" per group), merged and deduplicated by id. No Firebase types: unit-testable.
  */
-internal class MergedResults<T>(
+class MergedResults<T>(
     private val idOf: (T) -> String,
     private val order: Comparator<T>? = null,
     /** Applied after merging, e.g. to hide soft-deleted expenses. */

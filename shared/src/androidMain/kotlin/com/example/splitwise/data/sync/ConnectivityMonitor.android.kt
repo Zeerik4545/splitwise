@@ -8,15 +8,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/**
- * Whether the device has a network with internet access, from the default-network callback.
- * App-lifetime: created once in the composition root and never unregistered. Tests use a
- * MutableStateFlow in its place.
- */
-class ConnectivityMonitor(context: Context) {
+actual class ConnectivityMonitor(context: Context) {
     private val manager = context.getSystemService(ConnectivityManager::class.java)
     private val _isOnline = MutableStateFlow(hasInternet(manager.getNetworkCapabilities(manager.activeNetwork)))
-    val isOnline: StateFlow<Boolean> = _isOnline.asStateFlow()
+    actual val isOnline: StateFlow<Boolean> = _isOnline.asStateFlow()
 
     init {
         manager.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {

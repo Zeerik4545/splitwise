@@ -10,11 +10,11 @@ import com.example.splitwise.data.settings.PasswordChangeError
 import com.example.splitwise.domain.money.Currencies
 import com.example.splitwise.domain.money.Money
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 /** Account deletion (docs/PLAN.md M9): the balance gate, and the fake repository the UI tests drive. */
 class AccountDeletionFakeTest {

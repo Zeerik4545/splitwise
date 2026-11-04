@@ -24,6 +24,8 @@ import com.example.splitwise.domain.money.Money
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlin.jvm.JvmName
+import kotlin.time.Clock
 
 sealed class AddFriendResult {
     data class Success(val friend: Member, val isNewUser: Boolean) : AddFriendResult()
@@ -312,12 +314,31 @@ object JoinLinks {
 
     /** The token in [link] (either host; trailing slash, query and fragment ignored), or null when it isn't a join link. */
     fun tokenFrom(link: String?): String? {
-        val uri = runCatching { java.net.URI(link?.trim().orEmpty()) }.getOrNull() ?: return null
-        val path = uri.path.orEmpty()
+        val uri = parseUrl(link?.trim().orEmpty()) ?: return null
+        val path = uri.path
         if (!"https".equals(uri.scheme, ignoreCase = true) || HOSTS.none { it.equals(uri.host, ignoreCase = true) }) return null
         if (!path.startsWith("/join/")) return null
         return path.removePrefix("/join/").removeSuffix("/").takeIf(::isToken)
     }
+}
+
+/** The parts of a hierarchical URL that [JoinLinks.tokenFrom] reads; [host] is null without an authority. */
+private class ParsedUrl(val scheme: String, val host: String?, val path: String)
+
+/**
+ * The scheme, host and path of [s] as java.net.URI splits them (scheme://userinfo@host:port/path?query#fragment).
+ * Null where URI throws on a character it never allows (spaces, controls, `"<>\^`{|}`) or when there's no scheme.
+ * ponytail: no percent-decoding of the path (URI.getPath decodes); an escaped token is refused, never a wrong one accepted.
+ */
+private fun parseUrl(s: String): ParsedUrl? {
+    if (s.any { it <= ' ' || it in "\"<>\\^`{|}" }) return null
+    val colon = s.indexOf(':')
+    if (colon < 1 || !s[0].isLetter() || s.substring(0, colon).any { !(it.isLetterOrDigit() || it in "+-.") }) return null
+    val rest = s.substring(colon + 1).substringBefore('#').substringBefore('?')
+    if (!rest.startsWith("//")) return ParsedUrl(s.substring(0, colon), null, if (rest.startsWith("/")) rest else "")
+    val authority = rest.substring(2).substringBefore('/')
+    val host = authority.substringAfterLast('@').substringBefore(':').takeIf { it.isNotEmpty() }
+    return ParsedUrl(s.substring(0, colon), host, rest.substring(2 + authority.length))
 }
 
 private val ALWAYS_ONLINE: StateFlow<Boolean> = MutableStateFlow(true)
@@ -325,14 +346,14 @@ private val NOTHING_PENDING: StateFlow<Set<String>> = MutableStateFlow(emptySet(
 private val NOTHING_REJECTED: StateFlow<List<QueuedWrite>> = MutableStateFlow(emptyList())
 
 /** Creator-scoped checks shared by both repositories; returns the record stamped with [creatorId]. */
-internal fun prepareGroup(group: Group, creatorId: String?): Group {
+fun prepareGroup(group: Group, creatorId: String?): Group {
     requireNotNull(creatorId) { "No user logged in" }
     val stamped = group.copy(name = group.name.trim(), memberIds = (group.memberIds + creatorId).distinct(), createdBy = creatorId)
     LedgerValidation.requireValid(stamped, creatorId)
     return stamped
 }
 
-internal fun prepareExpense(expense: Expense, creatorId: String?): Expense {
+fun prepareExpense(expense: Expense, creatorId: String?): Expense {
     requireNotNull(creatorId) { "No user logged in" }
     val stamped = expense.copy(title = expense.title.trim(), createdBy = creatorId)
     LedgerValidation.requireValid(stamped, creatorId)
@@ -340,7 +361,7 @@ internal fun prepareExpense(expense: Expense, creatorId: String?): Expense {
 }
 
 /** M6: also blocks overpayment against the current ledger ([expenses], [settlements]). */
-internal fun prepareSettlement(settlement: Settlement, creatorId: String?, expenses: List<Expense>, settlements: List<Settlement>): Settlement {
+fun prepareSettlement(settlement: Settlement, creatorId: String?, expenses: List<Expense>, settlements: List<Settlement>): Settlement {
     requireNotNull(creatorId) { "No user logged in" }
     val stamped = settlement.copy(createdBy = creatorId, note = settlement.note.trim())
     LedgerValidation.requireValid(stamped, creatorId)
@@ -350,20 +371,20 @@ internal fun prepareSettlement(settlement: Settlement, creatorId: String?, expen
 }
 
 /** M6: the reversal of [settlementId] by [userId], validated against the visible [settlements]. */
-internal fun prepareReversal(settlementId: String, reason: String, userId: String?, settlements: List<Settlement>): Settlement {
+fun prepareReversal(settlementId: String, reason: String, userId: String?, settlements: List<Settlement>): Settlement {
     requireNotNull(userId) { "No user logged in" }
     val original = requireNotNull(settlements.find { it.id == settlementId }) { "Payment not found" }
-    return SettlementPolicy.reversal(original, userId, reason, settlements, System.currentTimeMillis())
+    return SettlementPolicy.reversal(original, userId, reason, settlements, Clock.System.now().toEpochMilliseconds())
         .also { LedgerValidation.requireValid(it, userId) }
 }
 
 /** Expenses that involve both the current user and [friendId] (group or direct). */
-internal fun List<Expense>.sharedWith(currentUserId: String, friendId: String): List<Expense> =
+fun List<Expense>.sharedWith(currentUserId: String, friendId: String): List<Expense> =
     filter { currentUserId in it.participantIds && friendId in it.participantIds }
 
 /** Settlements between the current user and [friendId], either direction. */
 @JvmName("settlementsSharedWith")
-internal fun List<Settlement>.sharedWith(currentUserId: String, friendId: String): List<Settlement> =
+fun List<Settlement>.sharedWith(currentUserId: String, friendId: String): List<Settlement> =
     filter { setOf(it.fromMemberId, it.toMemberId) == setOf(currentUserId, friendId) }
 
 /**
@@ -379,4 +400,4 @@ interface SplitwiseRepository : AuthenticationRepository, LedgerRepository {
 private val plausibleEmail = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
 
 /** Basic shape check (x@y.z) shared by both repositories; the backend is the real validator. */
-internal fun isPlausibleEmail(email: String): Boolean = plausibleEmail.matches(email)
+fun isPlausibleEmail(email: String): Boolean = plausibleEmail.matches(email)

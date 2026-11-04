@@ -213,3 +213,59 @@ Plan amendments:
 ```
 
 **Release gates.** Before a Play release: `./gradlew :app:testDebugUnitTest :shared:testAndroidHostTest :app:bundleRelease`, plus the full device suite: `firebase emulators:start` (Auth 9099, Firestore 8080), then `./gradlew :app:connectedDebugAndroidTest` on the emulator, which runs all of `app/src/androidTest`, including the 13 `*RulesTest` classes (see `docs/GOOGLE_PLAY_LAUNCH.md`). Before an App Store release, run the same set and also `./gradlew :shared:iosSimulatorArm64Test`. The full device suite runs only at these release gates. It does not run after each rules or code change: then run only the affected test classes (and for a rules change, the affected `*RulesTest` classes before deploying the rules). Don't make `:app:testDebugUnitTest` depend on the shared tests: targeted `--tests <AppClass>` runs would then fail with "No tests found" in `:shared`.
+
+## Phase 2 log (2026-11-05): pure data layer and platform shims in common
+
+**What moved** (`git mv`, same packages, from `app/src/main/java` to `shared/src/commonMain/kotlin` unless noted):
+- `data/sync/`: `OnlineOnly`, `PendingWrites`, `QueuedWrite`, `SyncStore` (with `KeyValueStore` and `InMemoryStore`). `ConnectivityMonitor.kt` went to `androidMain` as the actual.
+- `data/firebase/SyncTracker.kt`, `MergedResults.kt`.
+- `data/SplitwiseRepository.kt` (all of it was pure), `DefaultSplitwiseRepository.kt` (the fake), `PeopleLookup.kt`.
+- `data/email/MailDomainChecker.kt`, `data/settings/AccountSettings.kt`.
+- `dialable()` left `data/contacts/DeviceContacts.kt` for `shared/.../data/contacts/Dialable.kt`, because `PeopleLookup` needs it. The contact reading and `filterContacts` (`java.text.Normalizer`/`Collator`) stay in `:app`.
+- Not moved: `ui/main/PaymentCheck.kt` `ConfirmedPayments`. It stores a `StringSet`, and `KeyValueStore` holds strings, so switching would change the stored format.
+
+**JVM APIs replaced in common code:**
+
+| Was | Now | Android behavior |
+|---|---|---|
+| `@Synchronized` / `synchronized(this)` (`PendingWrites`, `InMemoryStore`) | the class extends atomicfu `SynchronizedObject`, with `synchronized(this) { }` around the same bodies | On the JVM `SynchronizedObject` is `Any` and `synchronized` is `kotlin.synchronized`, so the bytecode does the same `monitorenter` on `this` |
+| `ConcurrentHashMap` (`MailDomainChecker` cache) | `HashMap` guarded by a `SynchronizedObject` | same answers; the cache is still per process |
+| `java.net.URI` (`JoinLinks.tokenFrom`) | private `parseUrl()`: scheme, host (no userinfo or port), path (no query or fragment). Like `URI`, it refuses whitespace, control characters and ``"<>\^`{|}`` | `JvmParityTest` (androidHostTest) diffs it against the old `URI` code over 41 links. Known difference: `URI.getPath` percent-decodes, `parseUrl` doesn't, so a `%41`-escaped token is now refused instead of decoded. |
+| `URLEncoder.encode(domain, "UTF-8")` | `formEncode()` in `MailDomainChecker.kt` | `JvmParityTest` diffs it against `URLEncoder` |
+| `System.currentTimeMillis()`, `UUID.randomUUID()` | `Clock.System.now().toEpochMilliseconds()`, `Uuid.random()` (as in Phase 1) | same |
+| `uppercase(Locale.ROOT)` | `uppercase()` | Kotlin's `uppercase()` is `Locale.ROOT` |
+| `@JvmName`, `@Volatile` | `kotlin.jvm.JvmName`, `kotlin.concurrent.Volatile` | the same annotations on the JVM |
+
+**expect/actual added (the Android actual is the old code verbatim):**
+- `data/sync/ConnectivityMonitor.kt`: `expect class ConnectivityMonitor { val isOnline: StateFlow<Boolean> }`. The expect declares no constructor, so Android keeps `ConnectivityMonitor(context)`. The iOS actual has no arguments and uses `nw_path_monitor` (`platform.Network`) on the main queue. It reports online until the first path update, which comes right after start.
+- `data/sync/`: `SharedPreferencesStore` (androidMain, moved out of `SyncStore.kt` unchanged). The iOS version is `UserDefaultsStore(suiteName)` (iosMain): use one suite per Android prefs file (`"settings"`, `"sync"`).
+- `data/PeopleLookup.kt`:
+  - `sha256Hex(text)`: `MessageDigest` + `"%02x"` on Android; `CC_SHA256` (`platform.CoreCrypto`) on iOS. Common test vectors: `+923001234567` and `""`.
+  - `defaultCountry()`: `Locale.getDefault().country`; `NSLocale.currentLocale.countryCode`.
+  - `nationalToE164(number, iso)`: the default of the still-injected `national` parameter. `PhoneNumberUtils.formatNumberToE164` on Android. **It returns null on iOS**, so national numbers ("0300 …") aren't read on iOS until Phase 5 passes PhoneNumberKit from Swift as `national` (numbers typed with `+` work).
+- `data/Http.kt`: `expect suspend fun httpGet(url): String`. It throws on any failure, an HTTP status of 400 or more included, and uses 3 s timeouts. Android: the old `HttpURLConnection` code, blocking (`MailDomainChecker` still calls it in `withContext(Dispatchers.IO)`). iOS: `NSURLSession` `dataTask`, cancelled with the coroutine. It returns a plain `String`, not an `HttpResult`; Phase 3 adds `httpPostJson` beside it for `Push.notify`.
+
+**Preferences through `KeyValueStore`** (no `SharedPreferences` in common code):
+- `AppPreferences(store: KeyValueStore = InMemoryStore())` replaces `AppPreferences(prefs: SharedPreferences? = null)`. `MainActivity` passes `SharedPreferencesStore(settings)`.
+- `PendingJoin(prefs: KeyValueStore)` (still in `ui/join`) gets the same store.
+- The file names (`settings`, `sync`), the keys (`theme_mode`, `pending_join_token`, `lastSyncedAt:<uid>`, `queuedWrites:<uid>`) and the JSON are unchanged, so existing installs keep their data. `SharedPreferencesStore.put` does what the old code did: `putString`, or `remove` for null, then `apply()`.
+
+**Visibility:** `PendingWrites`, `SyncStore`, `SyncTracker`, `MergedResults`, `onlineOnly`, `prepareGroup/Expense/Settlement/Reversal`, `sharedWith`, `isPlausibleEmail`, `dialable` and the fake's `set*ForTest`/`rejectPendingForTest` were `internal` and are now public, because `:app` (Firestore layer, androidTest) uses them. Phase 3 can make them `internal` again once their callers move.
+
+**Gradle:**
+- `shared` commonMain adds `kotlinx-serialization-json` (1.7.3, the app's), `api(kotlinx-coroutines-core)` (1.10.2, the app's) and `atomicfu` 0.33.0. commonTest adds `kotlinx-coroutines-test`.
+- **Android release runtime classpath:** only `org.jetbrains.kotlinx:atomicfu(-jvm):0.33.0` is new. Nothing in the compiled classes references it, since the locks compile to plain monitors. Everything else is unchanged (diffed `:app:dependencies --configuration releaseRuntimeClasspath`), and `:app:assembleRelease` (R8) is green.
+
+**Gotchas:**
+- `Dispatchers.IO` compiles in commonMain with `import kotlinx.coroutines.IO`, because android + iOS share coroutines' `concurrent` source set.
+- `actual class` may add constructors the `expect class` doesn't declare. That is how `ConnectivityMonitor(context)` stays Android-only.
+- On the JVM, `synchronized(lock) { … return }` inside an expression-bodied function doesn't compile. Use a block body.
+- The JUnit→kotlin.test port moved the assert messages from first to last with a small script (20 calls). Two `assertEquals(a, b,)` with a trailing comma looked like 3-argument calls and had to be excluded by hand.
+
+**Tests** (`@Test` methods):
+- Before: `app/src/test` had 253, `shared/commonTest` 69 and `shared/androidHostTest` 1.
+- After: `app/src/test` has 146, `shared/commonTest` 177 and `shared/androidHostTest` 3.
+- 107 moved, and 3 are new: `formEncode_isUrlEncoderUtf8` (common), and `JvmParityTest` × 2 (host).
+- `app/src/androidTest` stays at 240, and `app/src/testDebug` (`DemoDataTest`) at 1.
+- `ListenerHelpersTest` and `ContactSearchTest` stay in `:app`: half of each tests code that hasn't moved (`normalizeInviteEmails`/`groupInvitation`, `filterContacts`).
+- `AccountSettingsTest` stays too, since it checks `theme_mode` through a fake `SharedPreferences`.

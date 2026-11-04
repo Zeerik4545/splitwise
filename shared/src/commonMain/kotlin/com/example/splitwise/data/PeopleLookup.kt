@@ -1,9 +1,7 @@
 package com.example.splitwise.data
 
-import android.telephony.PhoneNumberUtils
 import com.example.splitwise.data.contacts.dialable
-import java.security.MessageDigest
-import java.util.Locale
+import kotlin.concurrent.Volatile
 
 /** Thrown when saving a phone number another account already uses (its `userLookup` doc exists). */
 class PhoneTakenException : Exception("This number is already used by another account.")
@@ -14,7 +12,7 @@ class PhoneTakenException : Exception("This number is already used by another ac
  */
 object PhoneNumbers {
     /** The device's country (mobile network, then SIM, then language region); SplitwiseApp sets it at start-up. */
-    @Volatile var country: String = Locale.getDefault().country
+    @Volatile var country: String = defaultCountry()
 
     private val E164 = Regex("\\+[1-9][0-9]{6,14}")
 
@@ -30,22 +28,34 @@ object PhoneNumbers {
     /**
      * [raw] as E.164 ("+923001234567"), or null when it isn't a plausible number. A number typed with "+" is kept
      * as is; a national one ("0300 1234567") gets [country]'s calling code from [national] (Android's
-     * PhoneNumberUtils, which also rejects numbers that can't exist there).
+     * PhoneNumberUtils, which also rejects numbers that can't exist there; see [nationalToE164] for iOS).
      */
     fun toE164(
         raw: String,
         country: String = this.country,
-        national: (number: String, countryIso: String) -> String? = PhoneNumberUtils::formatNumberToE164,
+        national: (number: String, countryIso: String) -> String? = ::nationalToE164,
     ): String? {
         val number = dialable(raw) ?: return null
-        val e164 = if (number.startsWith("+")) number else country.takeIf { it.isNotBlank() }?.let { national(number, it.uppercase(Locale.ROOT)) }
+        val e164 = if (number.startsWith("+")) number else country.takeIf { it.isNotBlank() }?.let { national(number, it.uppercase()) }
         return e164?.takeIf(E164::matches)
     }
 
     /** `userLookup` doc id: "p_" + lowercase hex SHA-256 of [e164], exactly what the rules compute from the private doc. */
     fun lookupKey(e164: String): String =
-        "p_" + MessageDigest.getInstance("SHA-256").digest(e164.toByteArray()).joinToString("") { "%02x".format(it) }
+        "p_" + sha256Hex(e164)
 }
+
+/** Locale.getDefault().country on Android, the current NSLocale's country code on iOS; "" when there is none. */
+internal expect fun defaultCountry(): String
+
+/**
+ * [number] (national) as E.164 for [countryIso], or null when it can't exist there: PhoneNumberUtils on Android.
+ * iOS has no system API for this; null there until the Swift app passes PhoneNumberKit in as `national`.
+ */
+internal expect fun nationalToE164(number: String, countryIso: String): String?
+
+/** Lowercase hex SHA-256 of [text]'s UTF-8 bytes: MessageDigest on Android, CommonCrypto on iOS. */
+expect fun sha256Hex(text: String): String
 
 /** "sara.malik@test.dev" -> "s•••@test.dev": enough to recognise someone found by phone without showing their address. */
 fun maskEmail(email: String): String {

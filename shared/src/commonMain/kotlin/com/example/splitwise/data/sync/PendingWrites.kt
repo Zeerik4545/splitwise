@@ -1,5 +1,7 @@
 package com.example.splitwise.data.sync
 
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -21,7 +23,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Waiting writes are persisted too: after a restart nothing awaits their Tasks any more, so
  * [recheck] asks the server whether each created document landed.
  */
-internal class PendingWrites(
+class PendingWrites(
     /** App-scoped, with a SupervisorJob: outlives screens, and a failed ack doesn't cancel the rest. */
     private val scope: CoroutineScope,
     private val isOnline: () -> Boolean,
@@ -29,7 +31,7 @@ internal class PendingWrites(
     private val ackTimeoutMs: Long = ACK_TIMEOUT_MS,
     /** The server has [write] (acked now, acked later, or found by [recheck]): push notifications go out from here. */
     private val onConfirmed: (write: QueuedWrite) -> Unit = {},
-) {
+) : SynchronizedObject() {
     private var userId: String? = null
     private val _all = MutableStateFlow<List<QueuedWrite>>(emptyList())
     // Ids with a live ack in this process; everything else waiting is from an earlier run.
@@ -39,10 +41,11 @@ internal class PendingWrites(
     val rejected: StateFlow<List<QueuedWrite>> = _rejected.asStateFlow()
 
     /** Loads the signed-in user's records; null (signed out) forgets them in memory. */
-    @Synchronized
     fun bind(userId: String?) {
-        this.userId = userId
-        publish(userId?.let(store::writes).orEmpty())
+        synchronized(this) {
+            this.userId = userId
+            publish(userId?.let(store::writes).orEmpty())
+        }
     }
 
     /**
@@ -93,12 +96,13 @@ internal class PendingWrites(
     }
 
     /** Applies [change] to [owner]'s records, unless the user changed meanwhile (a late ack after sign-out). */
-    @Synchronized
     private fun update(owner: String?, change: (List<QueuedWrite>) -> List<QueuedWrite>) {
-        if (owner == null || owner != userId) return
-        val next = change(_all.value)
-        store.setWrites(owner, next)
-        publish(next)
+        synchronized(this) {
+            if (owner == null || owner != userId) return
+            val next = change(_all.value)
+            store.setWrites(owner, next)
+            publish(next)
+        }
     }
 
     private fun publish(all: List<QueuedWrite>) {

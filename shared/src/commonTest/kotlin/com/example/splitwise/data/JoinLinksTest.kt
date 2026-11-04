@@ -2,11 +2,11 @@ package com.example.splitwise.data
 
 import com.example.splitwise.data.sync.OfflineException
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 /** Join link URLs ([JoinLinks]) and the fake repository's join-link semantics (mirrors the rules). */
 class JoinLinksTest {
@@ -25,7 +25,7 @@ class JoinLinksTest {
             "https://splitwise-9d8c08.web.app/join/$token#x",
             "HTTPS://SPLITWISE-9D8C08.WEB.APP/join/$token",
             "  ${JoinLinks.url(token)}  ",
-        ).forEach { assertEquals(it, token, JoinLinks.tokenFrom(it)) }
+        ).forEach { assertEquals(token, JoinLinks.tokenFrom(it), it) }
     }
 
     @Test
@@ -44,7 +44,7 @@ class JoinLinksTest {
             "https://splitwise-9d8c08.web.app/join/${token}-x",
             "https://splitwise-9d8c08.web.app/join/../groups/$token",
             "https://splitwise-9d8c08.web.app/join/" + "a".repeat(65),
-        ).forEach { assertNull("$it", JoinLinks.tokenFrom(it)) }
+        ).forEach { assertNull(JoinLinks.tokenFrom(it), "$it") }
     }
 
     @Test

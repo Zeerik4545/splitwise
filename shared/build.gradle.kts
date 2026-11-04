@@ -31,12 +31,17 @@ kotlin {
     }
 
     sourceSets {
-        // Phase 1: only what domain/** and data/model/** need, so the Android app's classpath barely moves
+        // Phase 1–2: only what the moved domain and data code needs, so the Android app's classpath barely moves
         // (docs/IOS_PORT.md "Phase 1 log"). Compose, GitLive, haze and nav3 come back in Phases 3–4.
         commonMain.dependencies {
             // = the app's serializationJson, so Android keeps resolving 1.7.3
             implementation(libs.kotlinx.serialization.core)
+            implementation(libs.kotlinx.serialization.json)
             implementation(libs.bignum)
+            // Phase 2: = the app's coroutines; StateFlow is in the public API (repositories, sync)
+            api(libs.kotlinx.coroutines.core)
+            // Phase 2: SynchronizedObject/synchronized locks in data/sync and MailDomainChecker (plain library, no plugin)
+            implementation(libs.atomicfu)
         }
         iosMain.dependencies {
             implementation(libs.kotlinx.datetime)
@@ -49,6 +54,7 @@ kotlin {
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.datetime)
+            implementation(libs.kotlinx.coroutines.test)
         }
     }
 }

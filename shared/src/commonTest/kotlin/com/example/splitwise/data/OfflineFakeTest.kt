@@ -7,10 +7,10 @@ import com.example.splitwise.data.sync.OnlineOnly
 import com.example.splitwise.domain.money.Currencies
 import com.example.splitwise.domain.money.Money
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 /** M8 behaviour of the fake repository that the UI tests drive: offline queueing, online-only gating, rejections. */
 class OfflineFakeTest {
@@ -49,7 +49,7 @@ class OfflineFakeTest {
             repo.acceptInvitation("any") to OnlineOnly.INVITATION,
         ).forEach { (result, message) ->
             val error = result.exceptionOrNull()
-            assertTrue("$error", error is OfflineException)
+            assertTrue(error is OfflineException, "$error")
             assertEquals(message, error!!.message)
         }
         // Nothing changed.

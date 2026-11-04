@@ -3,6 +3,7 @@ package com.example.splitwise.data.settings
 import android.content.SharedPreferences
 import com.example.splitwise.data.DefaultSplitwiseRepository
 import com.example.splitwise.data.model.Member
+import com.example.splitwise.data.sync.SharedPreferencesStore
 import com.example.splitwise.domain.money.Currencies
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -34,14 +35,14 @@ class AccountSettingsTest {
     fun themeMode_persistsAndRestores_unknownValueIsSystem() {
         val store = mutableMapOf<String, String>()
         val prefs = fakePrefs(store)
-        val first = AppPreferences(prefs)
+        val first = AppPreferences(SharedPreferencesStore(prefs))
         assertEquals(ThemeMode.SYSTEM, first.themeMode.value)
         first.setThemeMode(ThemeMode.DARK)
         assertEquals(ThemeMode.DARK, first.themeMode.value)
 
-        assertEquals(ThemeMode.DARK, AppPreferences(prefs).themeMode.value)
+        assertEquals(ThemeMode.DARK, AppPreferences(SharedPreferencesStore(prefs)).themeMode.value)
         store["theme_mode"] = "NEON"
-        assertEquals(ThemeMode.SYSTEM, AppPreferences(prefs).themeMode.value)
+        assertEquals(ThemeMode.SYSTEM, AppPreferences(SharedPreferencesStore(prefs)).themeMode.value)
     }
 
     @Test

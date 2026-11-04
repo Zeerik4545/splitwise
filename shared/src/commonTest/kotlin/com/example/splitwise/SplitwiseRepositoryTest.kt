@@ -19,12 +19,13 @@ import com.example.splitwise.domain.ledger.LedgerCalculator
 import com.example.splitwise.domain.money.Currencies
 import com.example.splitwise.domain.money.Money
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.Test
+import kotlin.time.Clock
 
 class SplitwiseRepositoryTest {
 
@@ -63,7 +64,7 @@ class SplitwiseRepositoryTest {
         balances.values.forEach { assertEquals(0L, it.values.sumOf { m -> m.minorUnits }) }
         // Every sample group expense is in its group's currency.
         repo.expenses.value.filter { it.groupId != null }.forEach { e ->
-            assertEquals(e.title, repo.getGroup(e.groupId!!)!!.currency, e.total.currency)
+            assertEquals(repo.getGroup(e.groupId!!)!!.currency, e.total.currency, e.title)
         }
     }
 
@@ -71,7 +72,7 @@ class SplitwiseRepositoryTest {
     fun repository_simplifiedDebts_arePositive() {
         val repo = DefaultSplitwiseRepository()
         val debts = ledger.simplifiedDebts(repo.expenses.value, repo.settlements.value)
-        assertTrue("Debts should be generated", debts.isNotEmpty())
+        assertTrue(debts.isNotEmpty(), "Debts should be generated")
         assertTrue(debts.all { it.amount.isPositive })
     }
 
@@ -90,7 +91,7 @@ class SplitwiseRepositoryTest {
     @Test
     fun repository_addExpense_keepsUserSelectedDate() = runTest {
         val repo = DefaultSplitwiseRepository()
-        val lastWeek = System.currentTimeMillis() - 7 * 86_400_000L
+        val lastWeek = Clock.System.now().toEpochMilliseconds() - 7 * 86_400_000L
         assertEquals(lastWeek, repo.addExpense(coffee().copy(timestamp = lastWeek)).getOrThrow().timestamp)
     }
 
@@ -162,7 +163,7 @@ class SplitwiseRepositoryTest {
         val unrelated = coffee(paidBy = "user_david").copy(splits = listOf(Split("user_sarah", usd(500)), Split("user_david", usd(500))))
         assertTrue(failure(unrelated).contains("you paid for or are part of"))
 
-        assertEquals("Nothing was written", count, repo.expenses.value.size)
+        assertEquals(count, repo.expenses.value.size, "Nothing was written")
     }
 
     @Test
@@ -198,14 +199,14 @@ class SplitwiseRepositoryTest {
         assertTrue(firstResult is AuthResult.Success)
 
         val duplicateResult = repo.signUp(name = "Impersonator", email = "unique@example.com", password = "password123")
-        assertTrue("Duplicate signup must be rejected", duplicateResult is AuthResult.Error)
+        assertTrue(duplicateResult is AuthResult.Error, "Duplicate signup must be rejected")
     }
 
     @Test
     fun repository_signUpWeakPassword_returnsError() = runTest {
         val repo = DefaultSplitwiseRepository()
         val result = repo.signUp(name = "Short Pass", email = "short@example.com", password = "123")
-        assertTrue("Password under 6 chars must be rejected", result is AuthResult.Error)
+        assertTrue(result is AuthResult.Error, "Password under 6 chars must be rejected")
     }
 
     @Test
@@ -256,9 +257,9 @@ class SplitwiseRepositoryTest {
 
     private fun DefaultSplitwiseRepository.signedIn(): SessionState.SignedIn {
         val state = sessionState.value
-        assertTrue("Expected SignedIn but was $state", state is SessionState.SignedIn)
+        assertTrue(state is SessionState.SignedIn, "Expected SignedIn but was $state")
         state as SessionState.SignedIn
-        assertEquals("currentUser must match the session member", state.member, currentUser.value)
+        assertEquals(state.member, currentUser.value, "currentUser must match the session member")
         return state
     }
 
@@ -277,7 +278,7 @@ class SplitwiseRepositoryTest {
         repo.signUp(name = "Jordan Lee", email = "jordan@example.com", password = "password123")
         val afterSignUp = repo.signedIn()
         assertEquals("jordan@example.com", afterSignUp.member.email)
-        assertFalse("New email accounts start unverified", afterSignUp.isEmailVerified)
+        assertFalse(afterSignUp.isEmailVerified, "New email accounts start unverified")
 
         repo.signOut()
         assertEquals(SessionState.SignedOut, repo.sessionState.value)
@@ -317,7 +318,7 @@ class SplitwiseRepositoryTest {
         val state = repo.signedIn()
         assertEquals("user_sarah", state.member.id)
         assertTrue(state.isEmailVerified)
-        assertEquals("No duplicate profile", membersBefore, repo.members.value.size)
+        assertEquals(membersBefore, repo.members.value.size, "No duplicate profile")
     }
 
     @Test
@@ -372,7 +373,7 @@ class SplitwiseRepositoryTest {
     fun syncState_isSyncedAndRetryRestoresIt() {
         val repo = DefaultSplitwiseRepository()
         val initial = repo.syncState.value
-        assertTrue("Expected Synced but was $initial", initial is SyncState.Synced)
+        assertTrue(initial is SyncState.Synced, "Expected Synced but was $initial")
         initial as SyncState.Synced
         assertFalse(initial.fromCache)
         assertNotNull(initial.lastSyncedAt)
@@ -545,7 +546,7 @@ class SplitwiseRepositoryTest {
 
         repo.acceptInvitation(skiInvite).getOrThrow()
         assertTrue("user_me" in repo.group("group_ski").memberIds)
-        assertTrue("Accepted invitations drop out of the invitee's list", repo.invitations.value.none { it.id == skiInvite })
+        assertTrue(repo.invitations.value.none { it.id == skiInvite }, "Accepted invitations drop out of the invitee's list")
         assertTrue(repo.declineInvitation(skiInvite).isFailure)
 
         // Only the invitee answers; inviting again while pending reuses the same document.

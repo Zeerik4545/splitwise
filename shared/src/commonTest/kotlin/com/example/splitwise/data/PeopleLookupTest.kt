@@ -1,11 +1,11 @@
 package com.example.splitwise.data
 
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 /** Phone lookup: what counts as a number, E.164 normalisation, the userLookup key, and the fake repository. */
 class PeopleLookupTest {
@@ -14,6 +14,7 @@ class PeopleLookupTest {
     fun lookupKey_isLowercaseHexSha256OfE164_likeTheRules() {
         // printf '%s' '+923001234567' | shasum -a 256; the rules lower() hashing.sha256(phone).toHexString().
         assertEquals("p_e422fcdcdca08ddd52cb07d33fae3617e5dc5f0ea6bcbfac1506754d045678fc", PhoneNumbers.lookupKey("+923001234567"))
+        assertEquals("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", sha256Hex(""))
     }
 
     @Test
@@ -37,11 +38,11 @@ class PeopleLookupTest {
         assertEquals("+923001234567", PhoneNumbers.toE164("0300 1234567", "pk", pk))
         assertEquals("03001234567" to "PK", asked)
 
-        assertNull("no country to read it with", PhoneNumbers.toE164("0300 1234567", "", pk))
-        assertNull("the country says it can't exist", PhoneNumbers.toE164("0300 1234567", "PK") { _, _ -> null })
-        assertNull("too short", PhoneNumbers.toE164("+12345", "PK", never))
-        assertNull("too long", PhoneNumbers.toE164("+1234567890123456", "PK", never))
-        assertNull("no digits", PhoneNumbers.toE164("n/a", "PK", never))
+        assertNull(PhoneNumbers.toE164("0300 1234567", "", pk), "no country to read it with")
+        assertNull(PhoneNumbers.toE164("0300 1234567", "PK") { _, _ -> null }, "the country says it can't exist")
+        assertNull(PhoneNumbers.toE164("+12345", "PK", never), "too short")
+        assertNull(PhoneNumbers.toE164("+1234567890123456", "PK", never), "too long")
+        assertNull(PhoneNumbers.toE164("n/a", "PK", never), "no digits")
     }
 
     @Test

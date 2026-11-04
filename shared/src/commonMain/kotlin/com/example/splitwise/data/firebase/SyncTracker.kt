@@ -1,6 +1,7 @@
 package com.example.splitwise.data.firebase
 
 import com.example.splitwise.data.SyncState
+import kotlin.time.Clock
 
 /**
  * Folds the ledger listeners' snapshot metadata into one [SyncState]. No Firebase types, so it is
@@ -11,7 +12,7 @@ import com.example.splitwise.data.SyncState
  * once; a listener added later counts as "not confirmed by the server" (`fromCache`) until it reports,
  * so a new group never flips the whole app back to Loading.
  */
-internal class SyncTracker(private val clock: () -> Long = System::currentTimeMillis) {
+class SyncTracker(private val clock: () -> Long = { Clock.System.now().toEpochMilliseconds() }) {
     // Latest isFromCache per active listener; null until that listener's first snapshot.
     private val fromCache = mutableMapOf<String, Boolean?>()
     private var lastSyncedAt: Long? = null

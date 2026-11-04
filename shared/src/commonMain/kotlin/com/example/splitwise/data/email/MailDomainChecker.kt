@@ -1,17 +1,17 @@
 package com.example.splitwise.data.email
 
+import com.example.splitwise.data.httpGet
 import com.example.splitwise.domain.email.PopularMailDomains
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URLEncoder
-import java.util.concurrent.ConcurrentHashMap
 
 enum class MailDomainStatus { OK, NO_DOMAIN, NO_MAIL, UNKNOWN }
 
@@ -20,27 +20,30 @@ enum class MailDomainStatus { OK, NO_DOMAIN, NO_MAIL, UNKNOWN }
  * leaves the device, never the address. Answers are cached for the process; failures are not.
  */
 object MailDomainChecker {
-    private val cache = ConcurrentHashMap<String, MailDomainStatus>()
+    private val lock = SynchronizedObject()
+    private val cache = HashMap<String, MailDomainStatus>()
 
     suspend fun check(domain: String): MailDomainStatus {
         if (domain in PopularMailDomains) return MailDomainStatus.OK
-        cache[domain]?.let { return it }
+        synchronized(lock) { cache[domain] }?.let { return it }
         val status = withContext(Dispatchers.IO) {
-            runCatching { parseMxResponse(fetch(domain)) }.getOrDefault(MailDomainStatus.UNKNOWN)
+            runCatching { parseMxResponse(httpGet("https://dns.google/resolve?name=${formEncode(domain)}&type=MX")) }
+                .getOrDefault(MailDomainStatus.UNKNOWN)
         }
-        if (status != MailDomainStatus.UNKNOWN) cache[domain] = status
+        if (status != MailDomainStatus.UNKNOWN) synchronized(lock) { cache[domain] = status }
         return status
     }
+}
 
-    private fun fetch(domain: String): String {
-        val url = URL("https://dns.google/resolve?name=${URLEncoder.encode(domain, "UTF-8")}&type=MX")
-        val connection = url.openConnection() as HttpURLConnection
-        connection.connectTimeout = 3_000
-        connection.readTimeout = 3_000
-        return try {
-            connection.inputStream.bufferedReader().use { it.readText() }
-        } finally {
-            connection.disconnect()
+/** What java.net.URLEncoder.encode(s, "UTF-8") gives: letters, digits and `.-*_` as is, space as +, other UTF-8 bytes as %XX. */
+internal fun formEncode(s: String): String = buildString {
+    for (byte in s.encodeToByteArray()) {
+        val b = byte.toInt() and 0xFF
+        val c = b.toChar()
+        when {
+            c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c in ".-*_" -> append(c)
+            c == ' ' -> append('+')
+            else -> append('%').append(b.toString(16).uppercase().padStart(2, '0'))
         }
     }
 }
