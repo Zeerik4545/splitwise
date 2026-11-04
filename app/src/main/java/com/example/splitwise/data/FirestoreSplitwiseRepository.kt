@@ -218,8 +218,7 @@ class FirestoreSplitwiseRepository(
     // ---- Account deletion (docs/PLAN.md M9): server reads and writes, so refused up front offline ----
     override suspend fun deleteAccount(proof: Reauthentication): AccountDeletionResult {
         val uid = currentUserId() ?: return AccountDeletionResult.Failed(PasswordChangeError.OTHER, dataRemoved = false)
-        if (!isOnline.value) return AccountDeletionResult.Failed(PasswordChangeError.OFFLINE, dataRemoved = false)
-        accountDeletionBlockers(uid, expenses.value, settlements.value).let { if (it.isNotEmpty()) return AccountDeletionResult.Blocked(it) }
+        accountDeletionGate(uid, isOnline.value, syncState.value, pendingIds.value, expenses.value, settlements.value)?.let { return it }
         identity.reauthenticateForDeletion(proof)?.let { return it }
         // Once the batch may land, finish even if the caller goes away (a rotated screen): a tombstoned profile must
         // not stay signed in. Process death in between is caught when the session is restored (FirebaseIdentitySource).

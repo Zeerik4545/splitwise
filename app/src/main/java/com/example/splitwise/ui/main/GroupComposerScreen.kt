@@ -207,7 +207,7 @@ fun GroupComposerScreen(
     val deviceContacts = rememberDeviceContacts()
     val list = rememberLazyListState()
 
-    val candidates = people.filter { it.id != currentUser.id && !it.isGuest }
+    val candidates = people.filter { it.id != currentUser.id && !it.isGuest && !it.deleted }
     val peopleById = candidates.associateBy { it.id }
     // The list can also pick someone found by email or phone who isn't in [people] yet: their names, by id.
     var foundNames by rememberSaveable { mutableStateOf(mapOf<String, String>()) }

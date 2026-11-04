@@ -2,6 +2,7 @@ package com.example.splitwise.ui.account
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,9 +19,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -63,42 +66,39 @@ fun DeleteAccountScreen(viewModel: SplitwiseViewModel, onBack: () -> Unit) {
     // Plain remember, not rememberSaveable: the password must not land in saved instance state.
     var password by remember { mutableStateOf("") }
     var confirming by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var blocked by remember { mutableStateOf<List<Debt>?>(null) }
+    var fetchingToken by remember { mutableStateOf(false) }
+    var tokenError by remember { mutableStateOf<String?>(null) }
+    // The deletion itself and its outcome live in the ViewModel, so they survive a rotation mid-way.
+    val deleting by viewModel.deleting.collectAsStateWithLifecycle()
+    val result by viewModel.deletion.collectAsStateWithLifecycle()
+    // A new visit (not a rotation: rememberSaveable) starts without the last visit's outcome.
+    var visited by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) { if (!visited) { visited = true; viewModel.clearDeletionResult() } }
+    val busy = fetchingToken || deleting
+    val error = tokenError ?: result?.let { errorText(it, usesPassword) }?.let { stringResource(it) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val google = LocalGoogleIdTokenProvider.current
-    val openBalances = blocked ?: uiState.overallDebts
+    val openBalances = (result as? AccountDeletionResult.Blocked)?.openBalances ?: uiState.overallDebts
     val back = { if (!busy) onBack() }
     BackHandler(onBack = back)
 
     fun delete() = scope.launch {
-        busy = true
-        error = null
-        val proof = if (usesPassword) Reauthentication.Password(password) else when (val token = google.getIdToken(context)) {
-            is GoogleTokenResult.Success -> Reauthentication.Google(token.idToken)
-            GoogleTokenResult.Cancelled -> null
-            GoogleTokenResult.NotConfigured -> null.also { error = context.getString(R.string.auth_google_not_configured) }
-            is GoogleTokenResult.Error -> null.also { error = token.message }
+        tokenError = null
+        val proof = if (usesPassword) Reauthentication.Password(password) else {
+            fetchingToken = true
+            val token = google.getIdToken(context)
+            fetchingToken = false
+            when (token) {
+                is GoogleTokenResult.Success -> Reauthentication.Google(token.idToken)
+                GoogleTokenResult.Cancelled -> null
+                GoogleTokenResult.NotConfigured -> null.also { tokenError = context.getString(R.string.auth_google_not_configured) }
+                is GoogleTokenResult.Error -> null.also { tokenError = token.message }
+            }
         }
-        when (val result = proof?.let { viewModel.deleteAccount(it) }) {
-            null -> Unit
-            // The session has already ended, so this screen is about to go: the message outlives it.
-            AccountDeletionResult.Done -> Toast.makeText(context.applicationContext, R.string.delete_account_done, Toast.LENGTH_LONG).show()
-            is AccountDeletionResult.Blocked -> blocked = result.openBalances
-            AccountDeletionResult.NeedsReauth ->
-                error = context.getString(if (usesPassword) R.string.delete_account_err_password else R.string.delete_account_err_google)
-            is AccountDeletionResult.Failed -> error = context.getString(
-                when {
-                    result.dataRemoved -> R.string.delete_account_err_partial
-                    result.error == PasswordChangeError.OFFLINE -> R.string.delete_account_err_offline
-                    result.error == PasswordChangeError.TOO_MANY_REQUESTS -> R.string.delete_account_err_too_many
-                    else -> R.string.delete_account_err_other
-                },
-            )
-        }
-        busy = false
+        // The session ends on success, so this screen is gone by then: the message outlives it.
+        val app = context.applicationContext
+        proof?.let { viewModel.deleteAccount(it) { Toast.makeText(app, R.string.delete_account_done, Toast.LENGTH_LONG).show() } }
     }
 
     SubScreen(R.string.delete_account_title, back) {
@@ -124,7 +124,7 @@ fun DeleteAccountScreen(viewModel: SplitwiseViewModel, onBack: () -> Unit) {
         if (usesPassword) {
             OutlinedTextField(
                 value = password,
-                onValueChange = { password = it; error = null },
+                onValueChange = { password = it; tokenError = null; viewModel.clearDeletionResult() },
                 label = { Text(stringResource(R.string.delete_account_password_label)) },
                 singleLine = true,
                 enabled = !busy,
@@ -178,6 +178,19 @@ fun DeleteAccountScreen(viewModel: SplitwiseViewModel, onBack: () -> Unit) {
                 TextButton(onClick = { confirming = false }) { Text(stringResource(R.string.delete_account_dialog_cancel)) }
             },
         )
+    }
+}
+
+@StringRes
+private fun errorText(result: AccountDeletionResult, usesPassword: Boolean): Int? = when (result) {
+    AccountDeletionResult.Done, is AccountDeletionResult.Blocked -> null
+    AccountDeletionResult.NotSynced -> R.string.delete_account_err_not_synced
+    AccountDeletionResult.NeedsReauth -> if (usesPassword) R.string.delete_account_err_password else R.string.delete_account_err_google
+    is AccountDeletionResult.Failed -> when {
+        result.dataRemoved -> R.string.delete_account_err_partial
+        result.error == PasswordChangeError.OFFLINE -> R.string.delete_account_err_offline
+        result.error == PasswordChangeError.TOO_MANY_REQUESTS -> R.string.delete_account_err_too_many
+        else -> R.string.delete_account_err_other
     }
 }
 

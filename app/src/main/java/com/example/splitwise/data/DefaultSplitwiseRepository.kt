@@ -521,8 +521,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
      */
     override suspend fun deleteAccount(proof: Reauthentication): AccountDeletionResult {
         val user = _currentUser.value ?: return AccountDeletionResult.Failed(PasswordChangeError.OTHER, dataRemoved = false)
-        if (!_isOnline.value) return AccountDeletionResult.Failed(PasswordChangeError.OFFLINE, dataRemoved = false)
-        accountDeletionBlockers(user.id, _expenses.value, _settlements.value).let { if (it.isNotEmpty()) return AccountDeletionResult.Blocked(it) }
+        accountDeletionGate(user.id, _isOnline.value, _syncState.value, _pendingIds.value, _expenses.value, _settlements.value)?.let { return it }
         val proven = when (proof) {
             is Reauthentication.Password -> reauthenticate(proof.password) == PasswordChangeResult.Success
             is Reauthentication.Google -> Invitation.normalize(proof.idToken) == Invitation.normalize(user.email)
@@ -530,7 +529,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         if (!proven) return AccountDeletionResult.NeedsReauth
         _members.value = _members.value.map { m ->
             if (m.id == user.id) {
-                m.copy(name = DELETED_USER_NAME, email = "", avatarColorHex = DELETED_USER_COLOR, friendIds = emptyList(), defaultCurrency = null, isCurrentUser = false)
+                m.copy(name = DELETED_USER_NAME, email = "", avatarColorHex = DELETED_USER_COLOR, friendIds = emptyList(), defaultCurrency = null, isCurrentUser = false, deleted = true)
             } else {
                 m.copy(friendIds = m.friendIds - user.id)
             }

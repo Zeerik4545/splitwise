@@ -12,7 +12,7 @@ This is the working launch checklist for the public Android release. The public 
   - `https://splitwise-9d8c08.web.app/privacy/`
   - `https://splitwise-9d8c08.web.app/delete-account/`
   - `https://splitwise-9d8c08.web.app/terms/`
-- The app's Account → Privacy & data screen links to the privacy and deletion pages.
+- The app's Account → Privacy & data screen links to the privacy page and deletes the account in the app (Delete account: re-authenticate, then the account is deleted straight away once every balance is settled). The deletion page describes that path and the email fallback.
 - A 512×512 PNG store icon is available at `app/src/main/res/drawable-nodpi/app_logo_azure.png`.
 - 1080×2400 phone screenshots are available under `docs/screenshots/2026-10-29/`; recommended listing images are `overview__light.png`, `group_detail__light.png`, `expense_detail__light.png`, and `account_privacy__light.png`.
 - The name **OweOrbit** passed exact web/App Store/Google Play search checks on October 29, 2026; this is an availability screen, not legal trademark clearance.
@@ -74,7 +74,7 @@ All server traffic uses encrypted transport. The app does not use advertising ID
 1. Create the Play app only after the public name and permanent package are confirmed.
 2. Upload the AAB from `tools/build_play_bundle.sh` to Internal testing first.
 3. Add a dedicated reviewer/test account with non-sensitive demo data and prepare the Play Console App access instructions.
-4. Run the core journeys: sign-up, email verification, Google sign-in, create group, invite, add expense, edit/delete/restore, settle up, offline/reconnect, notification permission, and account-deletion link.
+4. Run the core journeys: sign-up, email verification, Google sign-in, create group, invite, add expense, edit/delete/restore, settle up, offline/reconnect, notification permission, and in-app account deletion (Account → Privacy & data → Delete account).
 5. If this personal developer account was created after November 13, 2023, run a Closed test with at least 12 testers continuously opted in for 14 days before applying for production access.
 6. Before production submission, add the Play App Signing certificate SHA-1 to Firebase Authentication and update `hosting/public/.well-known/assetlinks.json` with the Play signing SHA-256. The current asset link is for the debug certificate and is not sufficient for the Play-installed app.
 

@@ -162,4 +162,26 @@ class AccountDeletionRulesTest {
         assertEquals(heir.uid, handedOver.getString("createdBy"))
         assertEquals(listOf(heir.uid), db.collection(GROUPS).document(joined).get().awaitWithin().get("memberIds"))
     }
+
+    @Test
+    fun aDeletedAccount_cantBeAddedToAGroup() = runBlocking<Unit> {
+        val deleted = newUser()
+        user(deleted.uid).set(userDoc(deleted)).awaitWithin()
+        db.batch().eraseAccount(db, deleted.uid, null, emptyList(), emptyList(), emptyList()).commit().awaitWithin()
+        val live = newUser()
+        user(live.uid).set(userDoc(live)).awaitWithin()
+        val noProfile = uniqueId("u") // a UID without a users doc isn't a tombstone
+
+        val owner = newUser()
+        val id = uniqueId("g")
+        val ref = db.collection(GROUPS).document(id)
+        ref.set(v2Group(id, owner.uid)).awaitWithin()
+        assertAllDenied("adding a deleted account", mapOf(
+            "alone" to { ref.update("memberIds", FieldValue.arrayUnion(deleted.uid)).awaitWithin() },
+            "behind someone else" to { ref.update("memberIds", FieldValue.arrayUnion(deleted.uid, live.uid)).awaitWithin() },
+        ))
+        ref.update("memberIds", FieldValue.arrayUnion(live.uid)).awaitWithin()
+        ref.update("memberIds", FieldValue.arrayUnion(noProfile)).awaitWithin()
+        assertEquals(listOf(owner.uid, live.uid, noProfile), ref.get().awaitWithin().get("memberIds"))
+    }
 }

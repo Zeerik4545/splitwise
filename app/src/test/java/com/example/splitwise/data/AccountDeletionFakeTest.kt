@@ -52,6 +52,29 @@ class AccountDeletionFakeTest {
     }
 
     @Test
+    fun gate_needsTheServerConfirmedLedger_beforeBalancesCount() {
+        // An open balance the cache hasn't loaded yet: only a server-confirmed, fully synced ledger may say "settled".
+        val synced = SyncState.Synced(fromCache = false, lastSyncedAt = 1L)
+        fun gate(online: Boolean = true, sync: SyncState = synced, pending: Set<String> = emptySet()) =
+            accountDeletionGate("me", online, sync, pending, emptyList(), emptyList())
+        assertEquals(AccountDeletionResult.Failed(PasswordChangeError.OFFLINE, dataRemoved = false), gate(online = false))
+        assertEquals(AccountDeletionResult.NotSynced, gate(sync = SyncState.Loading))
+        assertEquals(AccountDeletionResult.NotSynced, gate(sync = SyncState.Synced(fromCache = true, lastSyncedAt = 1L)))
+        assertEquals(AccountDeletionResult.NotSynced, gate(sync = SyncState.Failed("x", permissionDenied = false)))
+        assertEquals(AccountDeletionResult.NotSynced, gate(pending = setOf("s1")))
+        assertNull(gate())
+    }
+
+    @Test
+    fun unsyncedLedger_blocksDeletion_andNothingChanges() = runTest {
+        val repo = DefaultSplitwiseRepository()
+        repo.signIn("sara.malik@test.dev", "anything")
+        repo.setSyncStateForTest(SyncState.Loading)
+        assertEquals(AccountDeletionResult.NotSynced, repo.deleteAccount(Reauthentication.Password(DefaultSplitwiseRepository.INITIAL_PASSWORD)))
+        assertEquals("user_sara", repo.currentUser.value?.id)
+    }
+
+    @Test
     fun openBalances_blockDeletion_andNothingChanges() = runTest {
         val repo = DefaultSplitwiseRepository() // Alex: sample data with open balances
         val result = repo.deleteAccount(Reauthentication.Password(DefaultSplitwiseRepository.INITIAL_PASSWORD))
@@ -81,6 +104,7 @@ class AccountDeletionFakeTest {
         val stone = repo.getMember(sara.id)!!
         assertEquals(DELETED_USER_NAME, stone.name)
         assertEquals("", stone.email)
+        assertTrue(stone.deleted)
         assertTrue(stone.friendIds.isEmpty())
         assertFalse(sara.id in repo.getMember("user_me")!!.friendIds)
         assertNull(repo.findUserByPhone("+923001234567").getOrThrow())

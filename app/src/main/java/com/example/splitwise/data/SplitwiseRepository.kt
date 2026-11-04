@@ -94,7 +94,8 @@ interface AuthenticationRepository {
     // ---- Account deletion (docs/PLAN.md M9 "Account deletion") ----
 
     /**
-     * Deletes the signed-in account, in this order: blocked while any balance is open ([accountDeletionBlockers]);
+     * Deletes the signed-in account, in this order: refused until the server has confirmed the ledger, then blocked
+     * while any balance is open ([accountDeletionGate]);
      * re-authenticates with [proof]; one batch replaces the profile with a tombstone and deletes the phone number, push
      * devices and sent invitations; push is unregistered; the sign-in is deleted and the session ends. Needs a
      * connection. Safe to retry after any failure. Never throws.
@@ -114,6 +115,8 @@ sealed interface Reauthentication {
 sealed interface AccountDeletionResult {
     /** Nothing changed: settle these first. Each is a debt the user is part of, in a group or direct. */
     data class Blocked(val openBalances: List<Debt>) : AccountDeletionResult
+    /** Nothing changed: the server hasn't confirmed the balances yet (still loading, or a write still syncing). */
+    object NotSynced : AccountDeletionResult
     /** Nothing changed: the password was wrong, or the Google account wasn't this one. */
     object NeedsReauth : AccountDeletionResult
     /** The account is gone and the session has ended. */
@@ -125,6 +128,19 @@ sealed interface AccountDeletionResult {
 /** What a deleted account's profile shows to the people it shared history with (the rules require this name). */
 const val DELETED_USER_NAME = "Deleted user"
 const val DELETED_USER_COLOR = 0xFF757575
+
+/**
+ * The check before anything changes (both repositories). Balances count only when the server has confirmed the whole
+ * ledger: every listener synced not from cache ([SyncState.Synced]) and no write still pending. Otherwise a half-loaded
+ * or stale cache could look settled while a real balance is open. Null: go on.
+ */
+fun accountDeletionGate(
+    userId: String, isOnline: Boolean, syncState: SyncState, pendingIds: Set<String>, expenses: List<Expense>, settlements: List<Settlement>,
+): AccountDeletionResult? = when {
+    !isOnline -> AccountDeletionResult.Failed(PasswordChangeError.OFFLINE, dataRemoved = false)
+    (syncState as? SyncState.Synced)?.fromCache != false || pendingIds.isNotEmpty() -> AccountDeletionResult.NotSynced
+    else -> accountDeletionBlockers(userId, expenses, settlements).takeIf { it.isNotEmpty() }?.let(AccountDeletionResult::Blocked)
+}
 
 /**
  * What blocks deleting [userId]'s account: every debt they are part of, simplified per group (what the group screen

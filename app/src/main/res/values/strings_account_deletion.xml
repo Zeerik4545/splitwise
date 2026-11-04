@@ -8,7 +8,7 @@
     <string name="delete_account_removed_heading">What is deleted</string>
     <string name="delete_account_removed_body">Your email address, phone number and friend list, the invitations you sent, your devices\' notification registrations, and your sign-in. You leave every group, and a group you created passes to another member. Your name is replaced by \"Deleted user\". This can\'t be undone.</string>
     <string name="delete_account_kept_heading">What stays for other people</string>
-    <string name="delete_account_kept_body">Expenses and payments you shared stay in the other people\'s history, so their balances still add up. They show you as \"Deleted user\".</string>
+    <string name="delete_account_kept_body">Expenses and payments you shared stay in the other people\'s history, so their balances still add up. They show you as \"Deleted user\". Past group activity keeps the name that was shown at the time.</string>
 
     <string name="delete_account_blocked_heading">Settle up first</string>
     <string name="delete_account_blocked_body">You can delete your account once every balance is settled. These are still open:</string>
@@ -31,6 +31,7 @@
 
     <string name="delete_account_err_password">The password is incorrect</string>
     <string name="delete_account_err_google">Confirm with the Google account you use for this app</string>
+    <string name="delete_account_err_not_synced">Your balances are still syncing. Try again in a moment.</string>
     <string name="delete_account_err_offline">You\'re offline. Check your connection and try again.</string>
     <string name="delete_account_err_too_many">Too many attempts. Wait a moment and try again.</string>
     <string name="delete_account_err_other">Couldn\'t delete your account. Please try again.</string>

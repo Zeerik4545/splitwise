@@ -190,8 +190,8 @@ internal fun WriteBatch.linkFriends(firestore: FirebaseFirestore, userId: String
 /**
  * The account-deletion batch for [uid]: the profile becomes a tombstone ([UserDto.tombstone]); the private phone doc and
  * its lookup, the push [deviceIds] and the sent [invitationIds] are deleted; [uid] leaves each of [friendIds]' lists and
- * each of [groups], handing a group it owns to the first other member, so nobody can split with or pay a deleted
- * account. A group with no other member keeps it (nobody else sees that group). No MEMBER_LEFT activity: each event's
+ * each of [groups], handing a group it owns to the first other member, so no group offers a deleted account to split
+ * with or pay (and the rules refuse adding one back). A group with no other member keeps it (nobody else sees that group). No MEMBER_LEFT activity: each event's
  * rule reads its group twice, and a batch may read only 20 documents.
  * Top-level so the rules tests commit exactly this.
  * ponytail: one batch, so at most 500 writes (friends are capped at 200); chunk it if someone ever hits that.

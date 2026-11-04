@@ -34,7 +34,8 @@ internal object UserDto {
             email = data.string(EMAIL) ?: "",
             avatarColorHex = data.long(AVATAR_COLOR) ?: DEFAULT_COLOR,
             friendIds = data.stringList(FRIEND_IDS),
-            defaultCurrency = data.string(DEFAULT_CURRENCY)
+            defaultCurrency = data.string(DEFAULT_CURRENCY),
+            deleted = data[DELETED] == true
         )
     } catch (e: Exception) {
         null
