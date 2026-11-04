@@ -64,7 +64,7 @@ class AccountScreensTest {
     @Test
     fun profile_phoneNumber_savesPrivately_andRefusesOneAnotherAccountUses() {
         openAccount("Profile")
-        rule.onNodeWithText("Friends who have your number can find you on Splitwise. It isn't shown to anyone.").assertExists()
+        rule.onNodeWithText("Friends who have your number can find you on OweOrbit. It isn't shown to anyone.").assertExists()
 
         // Sara Malik (sample data) already uses this number.
         field("Phone number").performTextReplacement("+92 300 1234567")

@@ -1,5 +1,7 @@
 package com.example.splitwise.ui.account
 
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.hasClickAction
@@ -43,10 +45,14 @@ class DeleteAccountFlowTest {
         click("Delete account")
     }
 
+    /**
+     * Activates it as TalkBack does (A11yChecks.click): a button scrolled just into view can sit under the floating
+     * tab bar, where a touch would land on the bar.
+     */
     private fun click(text: String, scroll: Boolean = true) {
-        val node = rule.onNodeWithText(text)
+        val node = rule.onNode(hasText(text) and hasClickAction())
         if (scroll) node.performScrollTo()
-        node.performClick()
+        node.performSemanticsAction(SemanticsActions.OnClick)
         rule.waitForIdle()
     }
 
