@@ -50,6 +50,7 @@ import com.example.splitwise.shared.resources.spike_amp
 import com.example.splitwise.shared.resources.spike_percent
 import com.example.splitwise.shared.resources.spike_quote
 import com.example.splitwise.shared.resources.spike_unicode
+import com.example.splitwise.shared.resources.spike_unicode_escape
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
@@ -144,6 +145,7 @@ private fun Strings() = Column(verticalArrangement = Arrangement.spacedBy(4.dp))
     Text(stringResource(Res.string.spike_percent, "$5.00"))
     Text(stringResource(Res.string.spike_amp))
     Text(stringResource(Res.string.spike_unicode))
+    Text(stringResource(Res.string.spike_unicode_escape))
 }
 
 @Composable

@@ -52,6 +52,7 @@ The Firebase lines are the app's own console output (`xcrun simctl launch --cons
 | c | Nav3: 2-key back stack of `@Serializable NavKey`s, `rememberNavBackStack(SavedStateConfiguration{polymorphic})`, push/pop | PASS | XCUITest `SpikeNavigationTests` passes; `2-nav3-detail.png` |
 | c | iOS left-edge swipe-back | **PASS**: the edge drag pops the stack | same test: edge drag → home is back, detail gone (`3-after-edge-swipe.png`) |
 | d | Compose resources: `%1$s`/`%2$s`/`%3$s`, `%1$d`, 3 `<plurals>` (one/other), curly quotes, `&amp;`, `…`/`é`/`·` | PASS | `1-home-strings-icons.png` |
+| d | `\uXXXX` escape (`spike_unicode_escape` = `Loading\u2026 caf\u00e9`) | PASS (build output, not yet on screen) | `:shared:convertXmlValueResourcesForCommonMain` writes `Loading… café` into `spike_escapes.commonMain.cvr`; the runtime reads that file as is. Not in the screenshots, which predate the string. |
 | d | Android escapes `\'`, `\"`, `%%` | **FAIL → fallback** | They show literally: `isn\'t`, `\"rent\"`, `%%: $5.00 left`. See gap 2. |
 | e | material-icons-extended (Handshake, Payments, Savings, AutoMirrored ReceiptLong) | PASS | glass bar in `1-home-strings-icons.png` |
 | f | email/password create; sign-out + sign-in | PASS | |
@@ -76,7 +77,7 @@ The Firebase lines are the app's own console output (`xcrun simctl launch --cons
 ## Gaps and fallbacks
 
 1. **Nav3 CMP 1.1.2+ needs Compose 1.11.** Pin `cmpNavigation3 = 1.1.1` until the app moves to Compose 1.11 (BOM and CMP together). Moving to the CMP artifact upgrades Android's `androidx.navigation3` from 1.0.1 to 1.1.1, so Phase 1 must re-run the nav UI tests.
-2. **CMP resources don't unescape `\'`, `\"`, `%%`.** They do handle `\uXXXX`, XML entities and `%N$s`/`%N$d`. Since Android will read the same `composeResources`, the fix is applied once to the files during the Phase 4 move: `sed -e "s/\\\\'/'/g" -e 's/\\"/"/g' -e 's/%%/%/g'`. About 70 lines with `\'`, 8 `\"` and 2 `%%` today; no `\u` is used. Then check the two `%%` strings: CMP only substitutes `%N$x`, so a lone `%` stays literal. Add a unit test that fails if any `composeResources` string still contains `\'`.
+2. **CMP resources don't unescape `\'`, `\"`, `%%`.** They do handle `\uXXXX` (decoded at build time into the `.cvr`), XML entities and `%N$s`/`%N$d`. Since Android will read the same `composeResources`, the fix is applied once to the files during the Phase 4 move: `sed -e "s/\\\\'/'/g" -e 's/\\"/"/g' -e 's/%%/%/g'`. About 70 lines with `\'`, 8 `\"` and 2 `%%` today; no `\u` is used. Then check the two `%%` strings: CMP only substitutes `%N$x`, so a lone `%` stays literal. Add a unit test that fails if any `composeResources` string still contains `\'`.
 3. **GitLive has no untyped document read.** `data<Map<String, Any?>>()` can't decode `Any`. Fallback: one `expect fun DocumentSnapshot.fieldMap(behavior)`:
    - Android: `android.getData(behavior)`, unchanged from today, with `com.google.firebase.Timestamp` → GitLive `Timestamp`.
    - iOS: `ios.dataWithServerTimestampBehavior()`, with NSNumber → Long/Double/Boolean by `objCType` (`q`/`c`/`d`), FIRTimestamp → `Timestamp`, NSNull → null.

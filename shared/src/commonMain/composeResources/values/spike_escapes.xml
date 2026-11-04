@@ -7,5 +7,8 @@
     <string name="spike_percent">%%: %1$s left</string>
     <!-- strings.xml nav_groups_people -->
     <string name="spike_amp">Groups &amp; People</string>
+    <!-- literal UTF-8, no escape -->
     <string name="spike_unicode">Loading… café · it\'s</string>
+    <!-- the \u escape: should read "Loading… café" -->
+    <string name="spike_unicode_escape">Loading… café</string>
 </resources>
