@@ -1,0 +1,9 @@
+rules_version = '2';
+// Phase 0 spike only (docs/IOS_PORT.md): any signed-in user, except spike_denied/ which checks PERMISSION_DENIED.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{collection}/{document=**} {
+      allow read, write: if request.auth != null && collection != 'spike_denied';
+    }
+  }
+}
