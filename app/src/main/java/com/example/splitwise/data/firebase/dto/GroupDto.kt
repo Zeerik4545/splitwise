@@ -18,7 +18,7 @@ internal object GroupDto {
     private const val NAME = "name"
     private const val CATEGORY = "category"
     private const val CURRENCY = "currency"
-    private const val CREATED_BY = "createdBy"
+    const val CREATED_BY = "createdBy"
     private const val CREATED_AT = "createdAt"
     private const val GUEST_ID = "id"
     private const val GUEST_NAME = "name"

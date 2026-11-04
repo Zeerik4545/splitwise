@@ -439,7 +439,7 @@ private fun ShellNavDisplay(
         entry<AccountCurrency> { DefaultCurrencyScreen(currentUser, viewModel, nav::goBack, showMessage) }
         entry<AccountAppearance> { AppearanceScreen(nav::goBack) }
         entry<AccountSecurity> { SecurityScreen(viewModel, nav::goBack, viewModel::signOut, showMessage) }
-        entry<AccountPrivacy> { PrivacyScreen(nav::goBack) }
+        entry<AccountPrivacy> { PrivacyScreen(viewModel, nav::goBack) }
         entry<GroupDetail> { key ->
             WithGroup(key.groupId) { groupUi ->
                 GroupDetailScreen(

@@ -1,7 +1,10 @@
 package com.example.splitwise.data.firebase.dto
 
+import com.example.splitwise.data.DELETED_USER_COLOR
+import com.example.splitwise.data.DELETED_USER_NAME
 import com.example.splitwise.data.model.Member
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
 
 /** `users/{uid}` (schema v1, unchanged in v2) <-> [Member]. */
 internal object UserDto {
@@ -16,6 +19,7 @@ internal object UserDto {
     const val NAME_FIELD = "name"
     private const val CREATED_AT = "createdAt"
     private const val CREATOR_ID = "creatorId"
+    const val DELETED = "deleted"
     private const val DEFAULT_COLOR = 0xFF1CC29F
 
     fun fromSnapshot(doc: DocumentSnapshot): Member? = doc.mapOrSkip(COLLECTION, ::fromMap)
@@ -30,7 +34,8 @@ internal object UserDto {
             email = data.string(EMAIL) ?: "",
             avatarColorHex = data.long(AVATAR_COLOR) ?: DEFAULT_COLOR,
             friendIds = data.stringList(FRIEND_IDS),
-            defaultCurrency = data.string(DEFAULT_CURRENCY)
+            defaultCurrency = data.string(DEFAULT_CURRENCY),
+            deleted = data[DELETED] == true
         )
     } catch (e: Exception) {
         null
@@ -43,6 +48,20 @@ internal object UserDto {
         avatarColorHex = data.long(AVATAR_COLOR) ?: fallback.avatarColorHex,
         friendIds = data.stringList(FRIEND_IDS),
         defaultCurrency = data.string(DEFAULT_CURRENCY)
+    )
+
+    /**
+     * Account deletion: merged over `users/{uid}` so shared history still has a name. Nothing personal stays: the rules
+     * accept `deleted: true` only with this name, an empty email and friend list, and no default currency.
+     */
+    fun tombstone(uid: String): Map<String, Any> = mapOf(
+        ID to uid,
+        NAME to DELETED_USER_NAME,
+        EMAIL to "",
+        AVATAR_COLOR to DELETED_USER_COLOR,
+        FRIEND_IDS to emptyList<String>(),
+        DEFAULT_CURRENCY to FieldValue.delete(),
+        DELETED to true,
     )
 
     /** [createdAt] is written for self-created profiles, [creatorId] for placeholder people. */

@@ -14,6 +14,7 @@ rules_version = '2';
 //   - friendIds: list of strings (required, max 200 items, each item <= 128 chars)
 //   - createdAt: number (optional, timestamp in milliseconds)
 //   - creatorId: string (optional, 1-128 chars, auth UID of user who created placeholder friend)
+//   - deleted: true (optional): an account-deletion tombstone; see isTombstone
 //
 // Collections: groups, expenses, settlements -> schema v2.
 //   docs/FIRESTORE_SCHEMA.md is the contract; the exact field lists live in
@@ -92,10 +93,18 @@ service cloud.firestore {
     // Domain Validators
     // ===============================================================
 
+    // Account deletion (docs/PLAN.md M9): the owner replaces their profile with this, so other members' shared history
+    // still has a name. It carries nothing personal: no email, friends or currency (and users docs never hold a phone).
+    function isTombstone(data) {
+      return data.deleted == true && data.name == 'Deleted user' && data.email == '' &&
+        data.friendIds.size() == 0 && !('defaultCurrency' in data);
+    }
+
     // User document validation
     function isValidUser(data, userId) {
       return hasRequiredFields(data, ['id', 'name', 'email', 'avatarColorHex', 'friendIds']) &&
-        hasOnlyAllowedFields(data, ['id', 'name', 'email', 'avatarColorHex', 'friendIds', 'createdAt', 'creatorId', 'defaultCurrency']) &&
+        hasOnlyAllowedFields(data, ['id', 'name', 'email', 'avatarColorHex', 'friendIds', 'createdAt', 'creatorId', 'defaultCurrency', 'deleted']) &&
+        (!('deleted' in data) || isTombstone(data)) &&
         data.id is string && data.id == userId && data.id.size() >= 1 && data.id.size() <= 128 &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
         data.email is string && data.email.size() <= 100 &&
@@ -253,7 +262,7 @@ service cloud.firestore {
     }
 
     // Owner (createdBy): any change to the mutable fields (name, category, memberIds, guests).
-    // isValidGroupV2 keeps createdBy in memberIds, so the owner can't remove themselves.
+    // isValidGroupV2 keeps createdBy in memberIds, so the owner leaves only by handing over.
     function isGroupOwnerUpdate() {
       return resource.data.get('createdBy', null) == request.auth.uid;
     }
@@ -263,6 +272,32 @@ service cloud.firestore {
       return request.auth.uid in resource.data.memberIds &&
         changedKeys().hasOnly(['name', 'category', 'guests']) &&
         request.resource.data.get('guests', []).hasAll(resource.data.get('guests', []));
+    }
+
+    // Owner: leave = memberIds minus exactly their own UID, and createdBy becomes another member
+    // (isValidGroupV2 keeps createdBy in memberIds). Account deletion does this (docs/PLAN.md M9).
+    // Any owner may, not only a deleting one. It is the one way createdBy can change (isGroupOwnerUpdate
+    // keeps it immutable), so it hands ownership to an existing member without their consent; low risk,
+    // since the owner could already remove everyone or delete the group. No screen offers it outside deletion.
+    function isGroupOwnerHandover() {
+      return resource.data.get('createdBy', null) == request.auth.uid &&
+        areImmutableFieldsUnchanged(['id', 'createdAt', 'currency', 'schemaVersion']) &&
+        changedKeys().hasOnly(['memberIds', 'createdBy']) &&
+        request.resource.data.memberIds.toSet() ==
+          resource.data.memberIds.toSet().difference([request.auth.uid].toSet());
+    }
+
+    // No group gains a deleted account (docs/PLAN.md M9). Every path adds one UID per write
+    // (arrayUnion appends it), so a write adding any must add exactly one, last in the list: one read.
+    // A missing users doc is not a tombstone. ponytail: group create isn't checked (up to 50 UIDs,
+    // past the read budget); the New group picker leaves deleted accounts out.
+    function addsNoDeletedMember() {
+      let after = request.resource.data.memberIds;
+      let added = after.toSet().difference(resource.data.memberIds.toSet());
+      let newcomer = /databases/$(database)/documents/users/$(after[after.size() - 1]);
+      return added.size() == 0 ||
+        (added == [after[after.size() - 1]].toSet() &&
+          (!exists(newcomer) || get(newcomer).data.get('deleted', false) != true));
     }
 
     // Member: leave = memberIds minus exactly their own UID, nothing else changed.
@@ -604,8 +639,10 @@ service cloud.firestore {
       // Owner (or placeholder creator): any valid edit. Anyone else: only add their own UID to
       // this user's friendIds (mutual friendship) or remove it (unfriending), nothing else, no
       // duplicate padding.
+      // A tombstone is final: it stays one (isValidUser keeps it empty, so nobody can befriend it either).
       allow update: if isAuthenticated() &&
         isValidUser(request.resource.data, userId) &&
+        (!('deleted' in resource.data) || 'deleted' in request.resource.data) &&
         (
           (isUserAuthorizedToUpdate(userId) &&
             areImmutableFieldsUnchanged(['id', 'createdAt', 'creatorId'])) ||
@@ -692,18 +729,20 @@ service cloud.firestore {
         isValidGroupV2(request.resource.data, groupId) &&
         isCreatedByCaller(request.resource.data);
 
-      // Owner: anything mutable (incl. resetting joinToken). Member: rename/recategorize/add guests,
-      // leave, or create the first join link. Invitee: join with an accepted invitation.
-      // Anyone with the link: join. See the group helpers above.
+      // Owner: anything mutable (incl. resetting joinToken), or hand the group over and leave.
+      // Member: rename/recategorize/add guests, leave, or create the first join link. Invitee: join
+      // with an accepted invitation. Anyone with the link: join. See the group helpers above.
       allow update: if isAuthenticated() &&
         isValidGroupV2(request.resource.data, groupId) &&
-        v2ImmutablesUnchanged() &&
-        (isGroupOwnerUpdate() ||
-          isGroupMemberEdit() ||
-          isGroupMemberLeave() ||
-          isGroupMemberLinkCreate() ||
-          isGroupInviteeJoin(groupId) ||
-          isGroupLinkJoin(groupId));
+        addsNoDeletedMember() &&
+        ((v2ImmutablesUnchanged() &&
+          (isGroupOwnerUpdate() ||
+            isGroupMemberEdit() ||
+            isGroupMemberLeave() ||
+            isGroupMemberLinkCreate() ||
+            isGroupInviteeJoin(groupId) ||
+            isGroupLinkJoin(groupId))) ||
+          isGroupOwnerHandover());
 
       // Creator only. Legacy v1 groups have no createdBy, so nobody can delete them (data is reset).
       allow delete: if isAuthenticated() &&

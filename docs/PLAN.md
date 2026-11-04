@@ -233,6 +233,60 @@ Status (2026-10-21, on `main`): **done; device tests pass; `defaultCurrency` use
 - Profile edit, default currency, theme, language, active sessions, password change / re-auth.
 - Privacy copy that matches actual rules and storage.
 
+#### Account deletion (design note, 2026-11-05)
+
+Status (2026-11-05, on `worktree-wf_5633df22-582-3` from `ios-port`): **built; review fixes in (groups left or handed over; server-confirmed balance gate; deleted accounts can't be picked or added to a group; the result survives rotation; deletion survives process death); unit tests pass; `AccountDeletionRulesTest` and `DeleteAccountFlowTest` compile but haven't run on the emulator yet; rules not deployed.** Code: `deleteAccount` in `data/SplitwiseRepository.kt` (both repositories), `UsersSource.eraseAccount`, `ui/account/DeleteAccountScreen.kt`.
+
+In-app deletion is required by App Store guideline 5.1.1(v). The project is on the Spark plan (no Cloud Functions), so the client does all the writes, and the rules allow exactly these.
+- **Evidence.** Every signed-in user reads every `users` doc. Groups, expenses, settlements and friend lists show a person by looking up `users/{uid}` by id. Group activity and invitations also keep a name snapshot. Expenses, revisions, settlements and activity have no delete rule, because history is immutable (promises 2 and 4).
+- **Deleted:**
+  - the phone number: `users/{uid}/private/profile` and its `userLookup/p_<hash>`. There is no email lookup doc; email search matches `users` docs.
+  - `users/{uid}/devices/*`;
+  - every invitation the user sent, in any status;
+  - the user's uid in their friends' `friendIds`;
+  - the user's uid in every group's `memberIds`, in the same batch. A group they own passes to its first other member
+    (`createdBy`, rule `isGroupOwnerHandover`). A group with nobody else in it keeps them; nobody else sees it. So no
+    group is left without an owner, and a deleted account is never a default participant or payer.
+    There is no MEMBER_LEFT activity entry: each one's rule reads its group twice, and a batch may read only 20 documents.
+  - `isGroupOwnerHandover` lets any owner hand over and leave, not only a deleting one. That's intended and safe: it
+    only removes the caller and names an existing member, which is less than the owner can already do (rewrite
+    `memberIds`, delete the group). No screen offers it outside deletion. Tying it to the tombstone (a `getAfter` of the
+    user's doc) would add a read to every group write for no safety gain.
+  - the Firebase Auth user.
+- **Tombstoned:** `users/{uid}` becomes `{ name: "Deleted user", email: "", grey colour, friendIds: [], deleted: true }`, with no `defaultCurrency`; `id` and `createdAt` stay.
+  - The rules accept `deleted` only in that shape, and only from the owner.
+  - A tombstone is final: it can't be revived, renamed or befriended.
+  - Everyone signed in can still read it, so shared history keeps a name.
+  - Nobody can pick it again: `Member.deleted` keeps it out of the New group and Add people pickers, and its person
+    screen (still reachable from search, since it stays in `uiState.members` as a direct-expense partner, for names) has
+    no "+" to add an expense. A group update can't add a tombstoned uid (`addsNoDeletedMember`, one read), so every
+    member add is one uid per write, which is the only shape the app writes. Ceiling: group create isn't checked
+    (up to 50 uids, past the read budget).
+- **Kept, because it's other people's history:**
+  - expenses, settlements, revisions and activity (with their name snapshots);
+  - `joins` docs, and `groupLinks` the user made;
+  - invitations others sent to the user's email, which their inviters can still delete.
+- **Blocked while any balance is open**, in any group or direct (`accountDeletionGate`). The balances count only once the
+  server has confirmed the whole ledger (`SyncState.Synced(fromCache = false)` and no pending write); until then the
+  result is `NotSynced` ("still syncing, try again"). The screen lists the open balances and offers no way on.
+- **Order:**
+  1. Online check, the sync check, then the balance gate.
+  2. Re-authenticate: the password, or a Google ID token from `GoogleIdTokenProvider`. Apple joins as `Reauthentication.Apple` on iOS.
+  3. One atomic batch: the tombstone, the deletes, the unfriends and the group exits.
+  4. `Push.unregister`.
+  5. `user.delete()`, then the session ends with a "Your account was deleted" toast.
+- **Partial failure:**
+  - Before the batch, nothing changed (`NeedsReauth`, or `Failed(dataRemoved = false)`).
+  - If `user.delete()` fails after the batch, the result is `Failed(dataRemoved = true)`. The screen says the data is gone but the sign-in isn't, and a retry re-runs the batch (idempotent: a tombstone may be rewritten as a tombstone) and the delete.
+  - Steps 3-5 run under `NonCancellable`: rotating or leaving the screen mid-way doesn't stop them.
+  - The deletion runs in `SplitwiseViewModel`'s scope and its result is held there, so a rotation mid-way still shows it.
+    `Failed(dataRemoved = true)` stays until a retry; the "deleted" toast uses the application context.
+  - A user who leaves instead stays signed in as "Deleted user" after being told; opening Delete account again finishes it, and so does the next app start (below).
+  - If the app dies between 3 and 5, the restored session reads `deleted: true` on its own profile: it unregisters push,
+    tries `user.delete()` and signs out. If the delete needed a recent sign-in, the next sign-in finishes it and says
+    "This account was deleted."
+  - Ceiling: one batch is at most 500 writes (friends are capped at 200; groups aren't).
+
 ### M10: Beta gate
 
 Runs as a final certification pass; the per-milestone DoD should already have covered most of it.

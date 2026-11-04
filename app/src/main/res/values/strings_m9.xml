@@ -67,10 +67,7 @@
     <string name="acct_privacy_device_body">Your sign-in session, a cache of your groups and expenses so the app works offline, and your preferences such as theme. Signing out ends the session; the cache and preferences stay until you clear the app\'s data.</string>
     <string name="acct_privacy_export">Export my data</string>
     <string name="acct_privacy_delete">Delete my account</string>
-    <string name="acct_privacy_delete_body">You can request deletion even if you no longer have the app installed. We\'ll verify the request, remove your account data, and explain any shared ledger records that must be retained for other members.</string>
-    <string name="acct_privacy_delete_request">Request account deletion</string>
     <string name="acct_privacy_policy">Read the OweOrbit privacy policy</string>
     <string name="acct_privacy_policy_url">https://splitwise-9d8c08.web.app/privacy/</string>
-    <string name="acct_privacy_delete_url">https://splitwise-9d8c08.web.app/delete-account/</string>
     <string name="acct_coming_soon">Coming soon</string>
 </resources>

@@ -2,10 +2,12 @@ package com.example.splitwise.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.splitwise.data.AccountDeletionResult
 import com.example.splitwise.data.AuthenticationRepository
 import com.example.splitwise.data.JoinPreview
 import com.example.splitwise.data.LedgerRepository
 import com.example.splitwise.data.PhoneNumbers
+import com.example.splitwise.data.Reauthentication
 import com.example.splitwise.data.SplitwiseRepository
 import com.example.splitwise.data.SyncState
 import com.example.splitwise.data.model.Debt
@@ -30,12 +32,15 @@ import com.example.splitwise.domain.ledger.SettlementPolicy
 import com.example.splitwise.domain.ledger.personBalance
 import com.example.splitwise.domain.money.CurrencyCode
 import com.example.splitwise.domain.money.Money
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -222,7 +227,8 @@ class SplitwiseViewModel(
                 simplifiedDebts.filter { it.groupId == null }.flatMap { listOf(it.fromMemberId, it.toMemberId) }
             ).filter { it != currentUserId }.toSet()
 
-            // Multi-tenant: Allowed members for UI dropdowns/dialogs (user + friends + co-members in groups)
+            // Multi-tenant: the user, friends, direct-expense partners and co-members: names for history and the source of
+            // the people pickers. A direct partner may be a deleted account (Member.deleted): pickers leave it out.
             val allowedMemberIds = (friendIdsSet + directPartnerIds + userGroups.flatMap { it.memberIds } + currentUserId).distinct()
             val visibleMembers = allowedMemberIds.mapNotNull { memberMap[it] }
 
@@ -286,6 +292,31 @@ class SplitwiseViewModel(
     suspend fun updateDefaultCurrency(code: String) = authenticationRepository.updateDefaultCurrency(code)
     fun securityInfo() = authenticationRepository.securityInfo()
     suspend fun changePassword(current: String, new: String) = authenticationRepository.changePassword(current, new)
+
+    // Account deletion runs in this scope, not the screen's, so a rotation mid-way loses neither it nor its result.
+    private val _deleting = MutableStateFlow(false)
+    val deleting: StateFlow<Boolean> = _deleting.asStateFlow()
+    private val _deletion = MutableStateFlow<AccountDeletionResult?>(null)
+    /** The last attempt's outcome; null before one, or once cleared. */
+    val deletion: StateFlow<AccountDeletionResult?> = _deletion.asStateFlow()
+
+    /** [onDone] runs once the account is gone; the screen has left by then, so it must not hold the Activity. */
+    fun deleteAccount(proof: Reauthentication, onDone: () -> Unit) {
+        if (_deleting.value) return
+        _deleting.value = true
+        _deletion.value = null
+        viewModelScope.launch {
+            val result = authenticationRepository.deleteAccount(proof)
+            if (result == AccountDeletionResult.Done) onDone()
+            _deletion.value = result
+            _deleting.value = false
+        }
+    }
+
+    /** Clears the last outcome, except "data removed, sign-in not": that stays until a retry. */
+    fun clearDeletionResult() {
+        if ((_deletion.value as? AccountDeletionResult.Failed)?.dataRemoved != true) _deletion.value = null
+    }
 
     // ---- Phone lookup ----
     suspend fun loadPhone() = authenticationRepository.loadPhone()

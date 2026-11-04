@@ -2,11 +2,13 @@ package com.example.splitwise.data
 
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import com.example.splitwise.data.firebase.ExpensesSource
 import com.example.splitwise.data.firebase.FirebaseIdentitySource
 import com.example.splitwise.data.firebase.GroupLinksSource
 import com.example.splitwise.data.firebase.GroupsSource
 import com.example.splitwise.data.firebase.InvitationsSource
+import com.example.splitwise.data.firebase.LOG_TAG
 import com.example.splitwise.data.firebase.LedgerListeners
 import com.example.splitwise.data.firebase.LiveQuery
 import com.example.splitwise.data.firebase.SettlementsSource
@@ -30,6 +32,7 @@ import com.example.splitwise.data.model.Guest
 import com.example.splitwise.data.model.Invitation
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.model.Settlement
+import com.example.splitwise.data.settings.PasswordChangeError
 import com.example.splitwise.notifications.Push
 import com.example.splitwise.notifications.RelayEvent
 import com.google.firebase.auth.FirebaseAuth
@@ -38,6 +41,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,6 +49,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 
 /**
  * Firebase-backed [SplitwiseRepository]. Wires the adapters in `data/firebase/` together — identity,
@@ -72,7 +77,8 @@ class FirestoreSplitwiseRepository(
     private val writes = PendingWrites(appScope, { isOnline.value }, syncStore, onConfirmed = { push?.notify(RelayEvent.confirmed(it)) })
     private var recheckJob: Job? = null
 
-    private val identity = FirebaseIdentitySource(auth, firestore)
+    // A restored session whose profile is a tombstone (the app died mid-deletion) is finished off, push first.
+    private val identity = FirebaseIdentitySource(auth, firestore, onDeletedAccount = { uid -> push?.unregister(uid, online = true) })
     private val invitationsSource = InvitationsSource(firestore, auth, writes)
     private val usersSource = UsersSource(firestore, identity, invitationsSource, writes)
     private val groupsSource = GroupsSource(firestore, writes)
@@ -208,6 +214,25 @@ class FirestoreSplitwiseRepository(
     override suspend fun reauthenticate(currentPassword: String) = identity.reauthenticate(currentPassword)
     override suspend fun changePassword(currentPassword: String, newPassword: String) =
         identity.changePassword(currentPassword, newPassword)
+
+    // ---- Account deletion (docs/PLAN.md M9): server reads and writes, so refused up front offline ----
+    override suspend fun deleteAccount(proof: Reauthentication): AccountDeletionResult {
+        val uid = currentUserId() ?: return AccountDeletionResult.Failed(PasswordChangeError.OTHER, dataRemoved = false)
+        accountDeletionGate(uid, isOnline.value, syncState.value, pendingIds.value, expenses.value, settlements.value)?.let { return it }
+        identity.reauthenticateForDeletion(proof)?.let { return it }
+        // Once the batch may land, finish even if the caller goes away (a rotated screen): a tombstoned profile must
+        // not stay signed in. Process death in between is caught when the session is restored (FirebaseIdentitySource).
+        return withContext(NonCancellable) {
+            try {
+                usersSource.eraseAccount(uid)
+            } catch (e: Exception) {
+                Log.e(LOG_TAG, "Account deletion batch failed", e) // atomic: nothing was written
+                return@withContext AccountDeletionResult.Failed(PasswordChangeError.OTHER, dataRemoved = false)
+            }
+            push?.unregister(uid, online = true) // while this user may still delete this device's doc
+            identity.deleteSignIn()
+        }
+    }
 
     // ---- Phone lookup: server reads, so refused up front offline ----
     override suspend fun loadPhone(): Result<String?> = usersSource.phone()

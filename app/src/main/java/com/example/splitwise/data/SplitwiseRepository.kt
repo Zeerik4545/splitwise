@@ -1,5 +1,6 @@
 package com.example.splitwise.data
 
+import com.example.splitwise.data.model.Debt
 import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.ExpenseRevision
 import com.example.splitwise.data.model.ExpenseCategory
@@ -15,6 +16,7 @@ import com.example.splitwise.data.settings.PasswordChangeError
 import com.example.splitwise.data.settings.PasswordChangeResult
 import com.example.splitwise.data.settings.SecurityInfo
 import com.example.splitwise.data.sync.QueuedWrite
+import com.example.splitwise.domain.ledger.LedgerCalculator
 import com.example.splitwise.domain.ledger.LedgerValidation
 import com.example.splitwise.domain.ledger.SettlementPolicy
 import com.example.splitwise.domain.money.Currencies
@@ -88,6 +90,69 @@ interface AuthenticationRepository {
      * Returns the saved number. Fails with [PhoneTakenException] when another account already uses it.
      */
     suspend fun updatePhone(raw: String): Result<String?> = unsupportedM9()
+
+    // ---- Account deletion (docs/PLAN.md M9 "Account deletion") ----
+
+    /**
+     * Deletes the signed-in account, in this order: refused until the server has confirmed the ledger, then blocked
+     * while any balance is open ([accountDeletionGate]);
+     * re-authenticates with [proof]; one batch replaces the profile with a tombstone and deletes the phone number, push
+     * devices and sent invitations; push is unregistered; the sign-in is deleted and the session ends. Needs a
+     * connection. Safe to retry after any failure. Never throws.
+     */
+    suspend fun deleteAccount(proof: Reauthentication): AccountDeletionResult =
+        AccountDeletionResult.Failed(PasswordChangeError.OTHER, dataRemoved = false)
+}
+
+/** A fresh sign-in, which deleting an account needs. */
+sealed interface Reauthentication {
+    data class Password(val password: String) : Reauthentication
+    /** An ID token from [com.example.splitwise.data.auth.GoogleIdTokenProvider], for the same Google account. */
+    data class Google(val idToken: String) : Reauthentication
+    // Sign in with Apple (iOS): add Apple(idToken, rawNonce) here, mapped to an "apple.com" OAuth credential.
+}
+
+sealed interface AccountDeletionResult {
+    /** Nothing changed: settle these first. Each is a debt the user is part of, in a group or direct. */
+    data class Blocked(val openBalances: List<Debt>) : AccountDeletionResult
+    /** Nothing changed: the server hasn't confirmed the balances yet (still loading, or a write still syncing). */
+    object NotSynced : AccountDeletionResult
+    /** Nothing changed: the password was wrong, or the Google account wasn't this one. */
+    object NeedsReauth : AccountDeletionResult
+    /** The account is gone and the session has ended. */
+    object Done : AccountDeletionResult
+    /** [dataRemoved]: the profile is already a tombstone but the sign-in still exists; retrying finishes the job. */
+    data class Failed(val error: PasswordChangeError, val dataRemoved: Boolean) : AccountDeletionResult
+}
+
+/** What a deleted account's profile shows to the people it shared history with (the rules require this name). */
+const val DELETED_USER_NAME = "Deleted user"
+const val DELETED_USER_COLOR = 0xFF757575
+
+/**
+ * The check before anything changes (both repositories). Balances count only when the server has confirmed the whole
+ * ledger: every listener synced not from cache ([SyncState.Synced]) and no write still pending. Otherwise a half-loaded
+ * or stale cache could look settled while a real balance is open. Null: go on.
+ */
+fun accountDeletionGate(
+    userId: String, isOnline: Boolean, syncState: SyncState, pendingIds: Set<String>, expenses: List<Expense>, settlements: List<Settlement>,
+): AccountDeletionResult? = when {
+    !isOnline -> AccountDeletionResult.Failed(PasswordChangeError.OFFLINE, dataRemoved = false)
+    (syncState as? SyncState.Synced)?.fromCache != false || pendingIds.isNotEmpty() -> AccountDeletionResult.NotSynced
+    else -> accountDeletionBlockers(userId, expenses, settlements).takeIf { it.isNotEmpty() }?.let(AccountDeletionResult::Blocked)
+}
+
+/**
+ * What blocks deleting [userId]'s account: every debt they are part of, simplified per group (what the group screen
+ * shows) plus the direct ones. Empty = settled up everywhere.
+ */
+fun accountDeletionBlockers(userId: String, expenses: List<Expense>, settlements: List<Settlement>): List<Debt> {
+    val groupIds = (expenses.mapNotNull { it.groupId } + settlements.mapNotNull { it.groupId }).distinct()
+    val inGroups = groupIds.flatMap { groupId ->
+        LedgerCalculator().simplifiedDebts(expenses.filter { it.groupId == groupId }, settlements.filter { it.groupId == groupId }, groupId)
+    }
+    return SettlementPolicy.directDebts(userId, expenses, settlements) +
+        inGroups.filter { it.fromMemberId == userId || it.toMemberId == userId }
 }
 
 private fun <T> unsupportedM9(): Result<T> = Result.failure(UnsupportedOperationException("Not supported"))

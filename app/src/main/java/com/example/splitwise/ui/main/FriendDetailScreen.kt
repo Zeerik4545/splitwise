@@ -248,7 +248,8 @@ fun FriendDetailScreen(
             }
         }
         // Over the list: the floating "+" adds an expense with this person (the Box passes other touches through).
-        Box(Modifier.fillMaxSize()) {
+        // None for a deleted account: nobody can split with it again (docs/PLAN.md M9).
+        if (!friend.deleted) Box(Modifier.fillMaxSize()) {
             GlassFab(
                 backdrop = backdrop,
                 label = stringResource(R.string.a11y_add_expense_person, friend.name),

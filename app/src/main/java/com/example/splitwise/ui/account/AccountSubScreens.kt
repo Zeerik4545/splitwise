@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -81,7 +82,7 @@ import java.util.Date
 val LocalAppPreferences = compositionLocalOf { AppPreferences() }
 
 @Composable
-private fun SubScreen(@StringRes title: Int, onBack: () -> Unit, content: @Composable () -> Unit) {
+internal fun SubScreen(@StringRes title: Int, onBack: () -> Unit, content: @Composable () -> Unit) {
     val scroll = rememberScrollState()
     val topBarHaze = remember { HazeState() }
     Scaffold(
@@ -111,7 +112,7 @@ private fun SubScreen(@StringRes title: Int, onBack: () -> Unit, content: @Compo
 }
 
 @Composable
-private fun Heading(@StringRes text: Int) =
+internal fun Heading(@StringRes text: Int) =
     Text(
         stringResource(text),
         style = MaterialTheme.typography.titleMedium,
@@ -119,12 +120,12 @@ private fun Heading(@StringRes text: Int) =
     )
 
 @Composable
-private fun Body(text: String, modifier: Modifier = Modifier) =
+internal fun Body(text: String, modifier: Modifier = Modifier) =
     Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
 
 /** Grouped settings content: flat block on surfaceContainerLow. */
 @Composable
-private fun Block(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+internal fun Block(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(12.dp),
         content = content,
@@ -395,10 +396,12 @@ private fun ChangePasswordForm(viewModel: SplitwiseViewModel, showMessage: (Stri
 // ---- Privacy & data ----
 
 @Composable
-fun PrivacyScreen(onBack: () -> Unit) {
+fun PrivacyScreen(viewModel: SplitwiseViewModel, onBack: () -> Unit) {
+    // The deletion flow replaces this screen; its back returns here.
+    var deleting by rememberSaveable { mutableStateOf(false) }
+    if (deleting) return DeleteAccountScreen(viewModel, onBack = { deleting = false })
     val context = LocalContext.current
     val privacyUrl = stringResource(R.string.acct_privacy_policy_url)
-    val deleteUrl = stringResource(R.string.acct_privacy_delete_url)
 
     fun openUrl(url: String) {
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
@@ -425,13 +428,14 @@ fun PrivacyScreen(onBack: () -> Unit) {
         }
         Block {
             Text(stringResource(R.string.acct_privacy_delete), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-            Body(stringResource(R.string.acct_privacy_delete_body), Modifier.padding(top = 4.dp))
+            Body(stringResource(R.string.delete_account_entry_body), Modifier.padding(top = 4.dp))
             OutlinedButton(
-                onClick = { openUrl(deleteUrl) },
+                onClick = { deleting = true },
                 shape = MaterialTheme.shapes.small,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             ) {
-                Text(stringResource(R.string.acct_privacy_delete_request))
+                Text(stringResource(R.string.delete_account_open))
             }
         }
     }

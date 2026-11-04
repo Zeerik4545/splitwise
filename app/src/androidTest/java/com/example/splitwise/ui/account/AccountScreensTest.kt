@@ -146,14 +146,14 @@ class AccountScreensTest {
     }
 
     @Test
-    fun privacy_showsCopyAndDisabledComingSoonActions() {
+    fun privacy_showsCopyAndTheDeleteAccountEntry() {
         openAccount("Privacy & data")
         rule.onNodeWithText("Who can see your profile").assertExists()
         rule.onNodeWithText("Any signed-in user can read profile records", substring = true).assertExists()
         rule.onNodeWithText("Deleted expenses").assertExists()
         rule.onNodeWithText("Stored on this device").assertExists()
-        rule.onNodeWithText("Export my data (Coming soon)").assertIsNotEnabled()
-        rule.onNodeWithText("Delete my account (Coming soon)").assertIsNotEnabled()
+        rule.onNodeWithText("Delete my account").assertExists()
+        rule.onNodeWithText("Delete account").assertExists() // the in-app flow: DeleteAccountFlowTest
     }
 
     @Test

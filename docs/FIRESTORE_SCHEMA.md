@@ -218,6 +218,19 @@ Document ID = the new version number as a string (e.g. `"2"`). It is written in 
 
 Rules: `isValidUser` allows the field and requires a supported code when present. Only the owner can change it (the friend-link exception still permits changing `friendIds` alone). Reminder for the privacy copy: **any signed-in user can read every `users` doc** (name, email, avatar colour, default currency, friend list). That is why the phone number lives elsewhere ("Phone lookup" below).
 
+**Account deletion tombstone** (docs/PLAN.md M9 "Account deletion"). The owner's deletion batch merges this over `users/{uid}`:
+
+| Field | Value |
+|---|---|
+| name | `"Deleted user"` |
+| email | `""` |
+| avatarColorHex | grey (`0xFF757575`) |
+| friendIds | `[]` |
+| defaultCurrency | removed |
+| deleted | `true` (the only allowed value) |
+
+`id` and `createdAt` stay. Rules: `isValidUser` accepts `deleted` only in exactly this shape (`isTombstone`); a tombstone can't be revived, renamed or befriended; every signed-in user can still read it, so shared history keeps a name. A group update may not add a UID whose `users` doc is a tombstone (`addsNoDeletedMember`). The app maps `deleted` to `Member.deleted` and leaves such people out of the New group and Add people pickers.
+
 Device-local only (never in Firestore): theme preference (SharedPreferences `settings` / `theme_mode`).
 
 ---

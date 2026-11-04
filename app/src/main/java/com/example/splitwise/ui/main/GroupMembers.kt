@@ -320,7 +320,7 @@ fun GroupMemberDialogs(
     when (dialog) {
         null -> Unit
         MemberDialog.AddPeople -> AddPeopleScreen(
-            people = actions.people.filter { !it.isGuest && it.id != currentUserId && it.id !in group.memberIds },
+            people = actions.people.filter { !it.isGuest && !it.deleted && it.id != currentUserId && it.id !in group.memberIds },
             myEmail = actions.myEmail,
             takenEmails = (groupUi.members.map { it.email } + groupUi.pendingInvites.map { it.email })
                 .map(Invitation::normalize).filter { it.isNotEmpty() }.toSet(),
