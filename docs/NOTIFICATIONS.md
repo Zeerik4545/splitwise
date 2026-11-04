@@ -61,9 +61,9 @@ iOS can't run app code to build a notification when the app is killed, so for an
 
 - **Device doc:** `platform: "ios"` (the rules accept `android` or `ios`). A doc with no or an unknown platform is treated as Android, which is what every older doc holds.
 - **Message:** the same `data` keys (FCM delivers them as custom APNs payload keys) plus an `apns` block:
-  - headers `apns-priority: 10`, `apns-push-type: alert`, `apns-expiration` = now + 24 h (Android's `ttl`), and `apns-collapse-id` = the item's tag (`expense:<id>`, `payment:<id>`, …), left out if it would pass APNs' 64-byte limit;
+  - headers `apns-priority: 10`, `apns-push-type: alert`, `apns-expiration` = now + 24 h (Android's `ttl`), and `apns-collapse-id` = the item's tag (`expense:<id>`, `payment:<id>`, …), left out if it would pass APNs' 64-byte limit or there is none (a kind `PushMessage.parse` doesn't know, or its id is missing: the alert still goes);
   - `aps.alert {title, body}`, `sound: default`, and `thread-id` = the bundle (the group id, else `direct` or `people`).
-  The tag and bundle are ported from `PushMessage.parse` in `PushModel.kt` (`apns()` in the relay), so both platforms replace and group the same way.
+  The tag and bundle are ported from `PushMessage.parse` in `PushModel.kt` (`relay/src/apns.js`), so both platforms replace and group the same way.
 - **The iOS app must:** register for remote notifications (APNs), give the FCM registration token from `MessagingDelegate` to the shared registration code, which writes the doc with `platform: "ios"`; on tap (`didReceive`), pass `userInfo` (the data keys) to the shared code, which checks `recipient` and opens the deep link like Android; in the foreground (`willPresent`), show a banner.
 - **Known gap:** iOS shows the alert before the app can drop a push meant for an account that has since signed out. It is rare, because sign-out deletes the device doc and the token.
 - **One-time setup (you):** create an APNs auth key (.p8) in the Apple Developer account and upload it in Firebase console → Project settings → Cloud Messaging → Apple app configuration. Without it, FCM can't reach iOS devices.

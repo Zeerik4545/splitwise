@@ -7,6 +7,7 @@
 // Never log emails, phone numbers, tokens or document paths (invitation ids contain emails).
 
 import { createRemoteJWKSet, importPKCS8, jwtVerify, SignJWT, UnsecuredJWT } from 'jose'
+import { apns } from './apns.js'
 
 const JWKS_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'
 const TOKEN_URL = 'https://oauth2.googleapis.com/token'
@@ -476,33 +477,6 @@ async function deliver(db, { key, recipients, message }) {
   }))
   const failed = results.filter((r) => r.status === 'rejected').length
   if (failed) console.error(JSON.stringify({ failedRecipients: failed, of: recipients.length }))
-}
-
-/**
- * iOS shows the alert itself (even when the app is killed), so the relay sets what Android's Push.show decides on the
- * device: the per-item tag (a later push about the item replaces the earlier one) and the per-group bundle. Both are
- * ported from PushMessage.parse in app/.../notifications/PushModel.kt: tag lines 82-108, bundle line 116. The data
- * keys ride along as custom payload for the tap's deep link and the wrong-account check.
- */
-function apns(data) {
-  const { kind, groupId, expenseId, settlementId, personId } = data
-  const tag = kind.startsWith('expense_') ? `expense:${expenseId}`
-    : kind.startsWith('payment_') ? `payment:${settlementId}`
-    : kind === 'added_to_group' ? `group:${groupId}`
-    : kind === 'group_invite' ? `invite:${groupId}`
-    : `person:${personId}` // friend_added, friend_invite
-  // Group-channel kinds (added_to_group, group_invite, friend_*) bundle under 'people' when there is no group.
-  const bundle = groupId ?? (kind.startsWith('friend_') ? 'people' : 'direct')
-  return {
-    headers: {
-      'apns-priority': '10',
-      'apns-push-type': 'alert',
-      'apns-expiration': String(Math.floor(Date.now() / 1000) + 86400), // Android's ttl
-      // APNs refuses a collapse id over 64 bytes; better no collapsing than a truncated id that merges two items.
-      ...(new TextEncoder().encode(tag).length <= 64 && { 'apns-collapse-id': tag }),
-    },
-    payload: { aps: { alert: { title: data.title, body: data.body }, sound: 'default', 'thread-id': bundle } },
-  }
 }
 
 /** FCM data values must be strings; empty ones are dropped. */

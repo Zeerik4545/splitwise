@@ -3,6 +3,7 @@ import { before, beforeEach, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { exportJWK, exportPKCS8, generateKeyPair, SignJWT, UnsecuredJWT } from 'jose'
 import worker from '../src/index.js'
+import { apns } from '../src/apns.js'
 
 const PROJECT = 'splitwise-9d8c08'
 const ISSUER = `https://securetoken.google.com/${PROJECT}`
@@ -240,6 +241,24 @@ test('iOS threads: a direct payment is "direct", a friend is "people"; tags foll
     ['direct', `payment:${paymentId}`],
     ['people', 'person:carol'],
   ])
+})
+
+test('iOS collapse id: left out over 64 bytes, for an unknown kind or a missing id; the alert still goes', () => {
+  const alert = { title: 'T', body: 'B' }
+  const collapse = (data) => apns({ ...alert, ...data }).headers['apns-collapse-id']
+  assert.equal(collapse({ kind: 'expense_added', expenseId: 'e'.repeat(56) }), `expense:${'e'.repeat(56)}`, '64 bytes fit')
+  assert.equal(collapse({ kind: 'expense_added', expenseId: 'e'.repeat(57) }), undefined, '65 bytes')
+  assert.equal(collapse({ kind: 'expense_added', expenseId: 'é'.repeat(29) }), undefined, 'bytes, not chars')
+  assert.equal(collapse({ kind: 'expense_added' }), undefined, 'missing id')
+  assert.equal(collapse({ kind: 'friend_added' }), undefined, 'missing person')
+  assert.equal(collapse({ kind: 'expense_archived', expenseId: 'x1' }), undefined, 'unknown kind')
+  assert.equal(collapse({ kind: 'constructor', personId: 'p' }), undefined, 'not a lookup into Object.prototype')
+  const unknown = apns({ ...alert, kind: 'mystery', personId: 'p' })
+  assert.deepEqual(unknown.payload.aps, { alert, sound: 'default', 'thread-id': 'direct' })
+  assert.equal(unknown.headers['apns-push-type'], 'alert')
+  // PushModel.kt: no group -> 'people' for every Groups-channel kind, 'direct' otherwise.
+  const thread = (kind) => apns({ ...alert, kind, groupId: undefined }).payload.aps['thread-id']
+  assert.deepEqual(['added_to_group', 'group_invite', 'friend_invite', 'payment_added'].map(thread), ['people', 'people', 'people', 'direct'])
 })
 
 test('emulator tokens work only in emulator mode on a local host', async () => {
