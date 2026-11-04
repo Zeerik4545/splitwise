@@ -6,12 +6,12 @@ import com.example.splitwise.data.model.Settlement
 import com.example.splitwise.data.model.Split
 import com.example.splitwise.domain.money.Currencies
 import com.example.splitwise.domain.money.Money
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertThrows
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 /** M6: overpayment, partial payments, linked reversals, and the ledger with reversals. */
 class SettlementPolicyTest {
@@ -47,16 +47,16 @@ class SettlementPolicyTest {
     fun requireWithinDebt_blocksOverpayment_allowsPartialAndExact() {
         SettlementPolicy.requireWithinDebt(pay("s1", "sarah", "me", usd(1)), expenses, emptyList())
         SettlementPolicy.requireWithinDebt(pay("s1", "sarah", "me", usd(3_000)), expenses, emptyList())
-        val over = assertThrows(IllegalArgumentException::class.java) {
+        val over = assertFailsWith<IllegalArgumentException> {
             SettlementPolicy.requireWithinDebt(pay("s1", "sarah", "me", usd(3_001)), expenses, emptyList())
         }
         assertTrue(over.message!!.contains("more than the outstanding debt"))
-        val nothing = assertThrows(IllegalArgumentException::class.java) {
+        val nothing = assertFailsWith<IllegalArgumentException> {
             SettlementPolicy.requireWithinDebt(pay("s1", "me", "sarah", usd(100)), expenses, emptyList())
         }
         assertTrue(nothing.message!!.contains("nothing to settle"))
         // Direct context uses the direct balance only.
-        assertThrows(IllegalArgumentException::class.java) {
+        assertFailsWith<IllegalArgumentException> {
             SettlementPolicy.requireWithinDebt(pay("s1", "sarah", "me", usd(701), group = null), expenses, emptyList())
         }
     }
@@ -65,7 +65,7 @@ class SettlementPolicyTest {
     fun requireWithinDebt_retryOfTheSamePayment_isNotAnOverpayment() {
         val payment = pay("s1", "sarah", "me", usd(3_000))
         SettlementPolicy.requireWithinDebt(payment, expenses, listOf(payment))
-        assertThrows(IllegalArgumentException::class.java) {
+        assertFailsWith<IllegalArgumentException> {
             SettlementPolicy.requireWithinDebt(payment.copy(id = "s2"), expenses, listOf(payment))
         }
     }
@@ -91,7 +91,7 @@ class SettlementPolicyTest {
     fun reversal_participantsOnly_once_neverOfAReversal_needsReason() {
         val original = pay("s1", "sarah", "me", usd(2_500))
         val reversal = SettlementPolicy.reversal(original, "sarah", "wrong", listOf(original), 1L)
-        fun fails(block: () -> Unit) = assertThrows(IllegalArgumentException::class.java) { block() }.message!!
+        fun fails(block: () -> Unit) = assertFailsWith<IllegalArgumentException> { block() }.message!!
 
         assertTrue(fails { SettlementPolicy.reversal(original, "david", "x", listOf(original), 1L) }.contains("people in this payment"))
         assertTrue(fails { SettlementPolicy.reversal(original, "me", "x", listOf(original, reversal), 1L) }.contains("already reversed"))
@@ -115,7 +115,7 @@ class SettlementPolicyTest {
 
         assertEquals(before, ledger.balances(expenses, reversed).mapValues { (_, m) -> m.filterValues { !it.isZero } })
         for ((currency, perMember) in ledger.balances(expenses, reversed)) {
-            assertEquals("zero-sum in $currency", 0L, perMember.values.sumOf { it.minorUnits })
+            assertEquals(0L, perMember.values.sumOf { it.minorUnits }, "zero-sum in $currency")
         }
         assertEquals(usd(3_000), SettlementPolicy.outstanding("sarah", "me", Currencies.USD, "g", expenses, reversed))
     }
@@ -180,13 +180,13 @@ class SettlementPolicyTest {
     fun validation_noteAndReversalFields() {
         val ok = pay("s1", "sarah", "me", usd(100)).copy(note = "x".repeat(500))
         LedgerValidation.requireValid(ok, "sarah")
-        assertThrows(IllegalArgumentException::class.java) { LedgerValidation.requireValid(ok.copy(note = "x".repeat(501)), "sarah") }
-        assertThrows(IllegalArgumentException::class.java) { LedgerValidation.requireValid(ok.copy(reason = "why"), "sarah") }
-        assertThrows(IllegalArgumentException::class.java) { LedgerValidation.requireValid(ok.copy(id = "reversal__x"), "sarah") }
-        assertThrows(IllegalArgumentException::class.java) {
+        assertFailsWith<IllegalArgumentException> { LedgerValidation.requireValid(ok.copy(note = "x".repeat(501)), "sarah") }
+        assertFailsWith<IllegalArgumentException> { LedgerValidation.requireValid(ok.copy(reason = "why"), "sarah") }
+        assertFailsWith<IllegalArgumentException> { LedgerValidation.requireValid(ok.copy(id = "reversal__x"), "sarah") }
+        assertFailsWith<IllegalArgumentException> {
             LedgerValidation.requireValid(ok.copy(id = "reversal__other", reversalOf = "s0", reason = "why"), "sarah")
         }
-        assertThrows(IllegalArgumentException::class.java) {
+        assertFailsWith<IllegalArgumentException> {
             LedgerValidation.requireValid(ok.copy(id = "reversal__s0", reversalOf = "s0", reason = ""), "sarah")
         }
         LedgerValidation.requireValid(ok.copy(id = "reversal__s0", reversalOf = "s0", reason = "why"), "sarah")

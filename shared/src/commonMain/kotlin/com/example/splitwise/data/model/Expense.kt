@@ -2,6 +2,8 @@ package com.example.splitwise.data.model
 
 import com.example.splitwise.domain.money.Money
 import kotlinx.serialization.Serializable
+import kotlin.jvm.JvmInline
+import kotlin.time.Clock
 
 /**
  * An expense's category: a preset, stored by its code ("GROCERIES"), or a name the user made up, stored as typed.
@@ -10,7 +12,7 @@ import kotlinx.serialization.Serializable
  */
 @Serializable
 @JvmInline
-value class ExpenseCategory private constructor(val value: String) : java.io.Serializable {
+value class ExpenseCategory private constructor(val value: String) : PlatformSerializable {
     val isPreset: Boolean get() = value in PRESET_NAMES
     val displayName: String get() = PRESET_NAMES[value] ?: value
 
@@ -62,7 +64,7 @@ data class Expense(
     val paidById: String,
     val splits: List<Split>,
     val category: ExpenseCategory = ExpenseCategory.OTHER,
-    val timestamp: Long = System.currentTimeMillis(),
+    val timestamp: Long = Clock.System.now().toEpochMilliseconds(),
     val notes: String = "",
     val createdBy: String = "",
     val splitMethod: SplitMethodKind = SplitMethodKind.EQUAL,

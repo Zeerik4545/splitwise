@@ -1,11 +1,11 @@
 package com.example.splitwise.domain.money
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertThrows
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 class MoneyTest {
 
@@ -32,16 +32,16 @@ class MoneyTest {
     @Test
     fun currencyMismatch_throws() {
         val eur = Money(100, Currencies.EUR)
-        assertThrows(IllegalArgumentException::class.java) { usd(100) + eur }
-        assertThrows(IllegalArgumentException::class.java) { usd(100) - eur }
-        assertThrows(IllegalArgumentException::class.java) { usd(100).compareTo(eur) }
+        assertFailsWith<IllegalArgumentException> { usd(100) + eur }
+        assertFailsWith<IllegalArgumentException> { usd(100) - eur }
+        assertFailsWith<IllegalArgumentException> { usd(100).compareTo(eur) }
     }
 
     @Test
     fun overflow_throwsInsteadOfWrapping() {
-        assertThrows(ArithmeticException::class.java) { usd(Long.MAX_VALUE) + usd(1) }
-        assertThrows(ArithmeticException::class.java) { usd(Long.MIN_VALUE) - usd(1) }
-        assertThrows(ArithmeticException::class.java) { -usd(Long.MIN_VALUE) }
+        assertFailsWith<ArithmeticException> { usd(Long.MAX_VALUE) + usd(1) }
+        assertFailsWith<ArithmeticException> { usd(Long.MIN_VALUE) - usd(1) }
+        assertFailsWith<ArithmeticException> { -usd(Long.MIN_VALUE) }
     }
 
     @Test
@@ -61,13 +61,13 @@ class MoneyTest {
         assertEquals(Currencies.INR, Currencies.fromCode("INR"))
         assertNull(Currencies.fromCode("JPY"))
         Currencies.supported.forEach { assertEquals(2, Currencies.minorDigits(it)) }
-        assertThrows(IllegalArgumentException::class.java) { Currencies.minorDigits(CurrencyCode("JPY")) }
+        assertFailsWith<IllegalArgumentException> { Currencies.minorDigits(CurrencyCode("JPY")) }
     }
 
     @Test
     fun currencyCode_validatesFormat() {
         listOf("", "us", "usd", "USDX", "U1D").forEach { code ->
-            assertThrows(IllegalArgumentException::class.java) { CurrencyCode(code) }
+            assertFailsWith<IllegalArgumentException> { CurrencyCode(code) }
         }
         assertEquals("GBP", CurrencyCode("GBP").toString())
     }

@@ -13,7 +13,7 @@ sealed interface EmailIssue {
 }
 
 /** Where most invites go: typo targets, and never looked up online. */
-internal val PopularMailDomains = setOf(
+val PopularMailDomains = setOf(
     "gmail.com", "googlemail.com", "yahoo.com", "hotmail.com", "outlook.com", "live.com", "icloud.com", "me.com",
     "proton.me", "protonmail.com", "aol.com", "msn.com", "yandex.com", "gmx.com", "zoho.com",
 )

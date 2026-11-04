@@ -7,10 +7,10 @@ import com.example.splitwise.data.model.Settlement
 import com.example.splitwise.data.model.Split
 import com.example.splitwise.domain.money.Currencies
 import com.example.splitwise.domain.money.Money
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertThrows
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertFalse
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 class MembershipPolicyTest {
 
@@ -27,7 +27,7 @@ class MembershipPolicyTest {
     @Test
     fun openBalance_blocksLeaving_untilSettled() {
         assertTrue(MembershipPolicy.hasOpenBalance("b", group, listOf(dinner), emptyList()))
-        assertThrows(IllegalArgumentException::class.java) {
+        assertFailsWith<IllegalArgumentException> {
             MembershipPolicy.requireCanLeave("b", group, listOf(dinner), emptyList())
         }
 
@@ -41,7 +41,7 @@ class MembershipPolicyTest {
 
     @Test
     fun owner_cannotLeave_andOtherGroupsDontCount() {
-        assertThrows(IllegalArgumentException::class.java) {
+        assertFailsWith<IllegalArgumentException> {
             MembershipPolicy.requireCanLeave("owner", group, emptyList(), emptyList())
         }
         val otherGroupDebt = dinner.copy(id = "e2", groupId = "other")
@@ -51,7 +51,7 @@ class MembershipPolicyTest {
     @Test
     fun groupExpense_mustOnlyInvolveMembersAndGuests() {
         MembershipPolicy.requireGroupParticipants(dinner, group)
-        assertThrows(IllegalArgumentException::class.java) {
+        assertFailsWith<IllegalArgumentException> {
             MembershipPolicy.requireGroupParticipants(dinner.copy(paidById = "stranger"), group)
         }
     }

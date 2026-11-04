@@ -24,7 +24,6 @@ import com.example.splitwise.domain.money.Money
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.util.UUID
 
 sealed class AddFriendResult {
     data class Success(val friend: Member, val isNewUser: Boolean) : AddFriendResult()
@@ -324,9 +323,6 @@ object JoinLinks {
 private val ALWAYS_ONLINE: StateFlow<Boolean> = MutableStateFlow(true)
 private val NOTHING_PENDING: StateFlow<Set<String>> = MutableStateFlow(emptySet())
 private val NOTHING_REJECTED: StateFlow<List<QueuedWrite>> = MutableStateFlow(emptyList())
-
-/** A new client-generated record id (UUID). Generate it once per draft and reuse it on retry. */
-fun newId(): String = UUID.randomUUID().toString()
 
 /** Creator-scoped checks shared by both repositories; returns the record stamped with [creatorId]. */
 internal fun prepareGroup(group: Group, creatorId: String?): Group {

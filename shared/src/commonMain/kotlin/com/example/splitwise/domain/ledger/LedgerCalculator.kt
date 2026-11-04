@@ -36,7 +36,7 @@ class LedgerCalculator {
             add(s.fromMemberId, s.amount)
             add(s.toMemberId, -s.amount)
         }
-        return out.toSortedMap(compareBy { it.code })
+        return out.entries.sortedBy { it.key.code }.associate { it.key to it.value }
     }
 
     /**

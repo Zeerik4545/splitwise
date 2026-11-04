@@ -1,6 +1,7 @@
 package com.example.splitwise.data.model
 
 import com.example.splitwise.domain.money.Money
+import kotlin.time.Clock
 
 /**
  * A recorded payment. [id] is client-generated and doubles as the idempotency key.
@@ -16,7 +17,7 @@ data class Settlement(
     val fromMemberId: String,
     val toMemberId: String,
     val amount: Money,
-    val timestamp: Long = System.currentTimeMillis(),
+    val timestamp: Long = Clock.System.now().toEpochMilliseconds(),
     val createdBy: String = "",
     val note: String = "",
     val reversalOf: String? = null,

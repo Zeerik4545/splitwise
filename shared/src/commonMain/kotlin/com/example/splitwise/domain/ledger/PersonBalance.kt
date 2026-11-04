@@ -31,5 +31,5 @@ fun personBalance(userId: String, personId: String, debts: List<Debt>): List<Per
         }
     }
         .groupBy { it.amount.currency }
-        .toSortedMap(compareBy { it.code })
+        .entries.sortedBy { it.key.code }
         .map { (currency, contexts) -> PersonBalance(contexts.fold(Money.zero(currency)) { sum, c -> sum + c.amount }, contexts) }

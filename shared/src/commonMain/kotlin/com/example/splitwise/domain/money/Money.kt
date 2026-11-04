@@ -1,7 +1,6 @@
 package com.example.splitwise.domain.money
 
-import java.util.Currency
-import java.util.Locale
+import kotlin.jvm.JvmInline
 
 /**
  * An ISO 4217 currency code: exactly three uppercase ASCII letters.
@@ -33,11 +32,11 @@ object Currencies {
 
     /** A user's currency until they pick one: their country's, set at app start (SplitwiseApp); PKR otherwise. */
     var default: CurrencyCode = PKR
-        internal set
+        set
 
     /** The supported currency of an ISO 3166 country code (any case, e.g. "pk"), or null. */
     fun forCountry(country: String?): CurrencyCode? = runCatching {
-        fromCode(Currency.getInstance(Locale.Builder().setRegion(country).build()).currencyCode)
+        regionCurrencyCode(country)?.let(::fromCode)
     }.getOrNull()
 
     fun isSupported(code: String): Boolean = supported.any { it.code == code }
@@ -70,12 +69,12 @@ data class Money(val minorUnits: Long, val currency: CurrencyCode) : Comparable<
     val isNegative: Boolean get() = minorUnits < 0L
 
     operator fun plus(other: Money): Money =
-        Money(Math.addExact(minorUnits, sameCurrency(other).minorUnits), currency)
+        Money(addExact(minorUnits, sameCurrency(other).minorUnits), currency)
 
     operator fun minus(other: Money): Money =
-        Money(Math.subtractExact(minorUnits, sameCurrency(other).minorUnits), currency)
+        Money(subtractExact(minorUnits, sameCurrency(other).minorUnits), currency)
 
-    operator fun unaryMinus(): Money = Money(Math.negateExact(minorUnits), currency)
+    operator fun unaryMinus(): Money = Money(negateExact(minorUnits), currency)
 
     /** Compares amounts of the same currency; throws [IllegalArgumentException] otherwise. */
     override fun compareTo(other: Money): Int = minorUnits.compareTo(sameCurrency(other).minorUnits)
@@ -91,4 +90,22 @@ data class Money(val minorUnits: Long, val currency: CurrencyCode) : Comparable<
 
         fun zero(currency: CurrencyCode): Money = Money(0L, currency)
     }
+}
+
+// Math.addExact / subtractExact / negateExact, which common code lacks: same checks, same exception.
+private fun addExact(a: Long, b: Long): Long {
+    val r = a + b
+    if (((a xor r) and (b xor r)) < 0) throw ArithmeticException("long overflow")
+    return r
+}
+
+private fun subtractExact(a: Long, b: Long): Long {
+    val r = a - b
+    if (((a xor b) and (a xor r)) < 0) throw ArithmeticException("long overflow")
+    return r
+}
+
+private fun negateExact(a: Long): Long {
+    if (a == Long.MIN_VALUE) throw ArithmeticException("long overflow")
+    return -a
 }

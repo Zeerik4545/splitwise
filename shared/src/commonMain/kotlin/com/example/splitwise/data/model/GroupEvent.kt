@@ -1,6 +1,7 @@
 package com.example.splitwise.data.model
 
 import com.example.splitwise.data.newId
+import kotlin.time.Clock
 
 enum class GroupEventType { GROUP_CREATED, MEMBER_JOINED, MEMBER_LEFT, MEMBER_REMOVED, GUEST_ADDED, GROUP_UPDATED, MEMBER_ADDED }
 
@@ -43,7 +44,7 @@ data class GroupEvent(
  * A new event by [actorId] now. GROUP_CREATED uses the group id as its id (one per group), which is
  * also the id of the one synthesized for groups older than the log.
  */
-internal fun groupEvent(
+fun groupEvent(
     groupId: String,
     type: GroupEventType,
     actorId: String,
@@ -54,5 +55,5 @@ internal fun groupEvent(
 ) = GroupEvent(
     id = if (type == GroupEventType.GROUP_CREATED) groupId else newId(),
     groupId = groupId, type = type, actorId = actorId, actorName = actorName,
-    subjectId = subjectId, subjectName = subjectName, details = details, createdAt = System.currentTimeMillis(),
+    subjectId = subjectId, subjectName = subjectName, details = details, createdAt = Clock.System.now().toEpochMilliseconds(),
 )

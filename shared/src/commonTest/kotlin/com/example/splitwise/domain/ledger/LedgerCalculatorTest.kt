@@ -10,9 +10,10 @@ import com.example.splitwise.domain.money.Money
 import com.example.splitwise.domain.split.SplitEngine
 import com.example.splitwise.domain.split.SplitMethod
 import com.example.splitwise.domain.split.SplitResult
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.Test
+import kotlin.test.assertFailsWith
 import kotlin.random.Random
 
 class LedgerCalculatorTest {
@@ -81,10 +82,10 @@ class LedgerCalculatorTest {
         )
     }
 
-    @Test(expected = IllegalArgumentException::class)
+    @Test
     fun splitInAnotherCurrency_throwsInsteadOfMixing() {
         val bad = Expense("e", null, "Bad", usd(1_000), "a", listOf(Split("a", usd(500)), Split("b", pkr(500))))
-        calculator.balances(listOf(bad), emptyList())
+        assertFailsWith<IllegalArgumentException> { calculator.balances(listOf(bad), emptyList()) }
     }
 
     @Test
@@ -130,14 +131,14 @@ class LedgerCalculatorTest {
             val balances = calculator.balances(expenses, settlements)
             for ((currency, ledger) in balances) {
                 assertTrue(ledger.values.all { it.currency == currency })
-                assertEquals("round $round, $currency", 0L, ledger.values.sumOf { it.minorUnits })
+                assertEquals(0L, ledger.values.sumOf { it.minorUnits }, "round $round, $currency")
             }
 
             // Simplified debts settle each currency exactly.
             val debts = calculator.simplifiedDebts(expenses, settlements)
             val payoffs = debts.mapIndexed { i, d -> Settlement("p$i", null, d.fromMemberId, d.toMemberId, d.amount) }
             val afterPayoff = calculator.balances(expenses, settlements + payoffs)
-            assertTrue("round $round", afterPayoff.values.all { ledger -> ledger.values.all { it.isZero } })
+            assertTrue(afterPayoff.values.all { ledger -> ledger.values.all { it.isZero } }, "round $round")
             assertTrue(debts.all { it.amount.isPositive && it.fromMemberId != it.toMemberId })
             assertCurrencySorted(debts.map { it.amount.currency })
         }

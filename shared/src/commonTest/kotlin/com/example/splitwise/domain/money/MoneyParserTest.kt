@@ -1,29 +1,28 @@
 package com.example.splitwise.domain.money
 
 import com.example.splitwise.domain.money.MoneyParseResult.Invalid.Reason
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
-import java.text.DecimalFormatSymbols
-import java.util.Locale
+import com.example.splitwise.testLocale
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 class MoneyParserTest {
 
-    private val enUS = Locale.US
-    private val deDE = Locale.GERMANY
-    private val frFR = Locale.FRANCE
-    private val enIN = Locale("en", "IN")
-    private val arAE = Locale("ar", "AE")
+    private val enUS = testLocale("en-US")
+    private val deDE = testLocale("de-DE")
+    private val frFR = testLocale("fr-FR")
+    private val enIN = testLocale("en-IN")
+    private val arAE = testLocale("ar-AE")
 
-    private fun parse(input: String, locale: Locale, currency: CurrencyCode = Currencies.USD) =
+    private fun parse(input: String, locale: PlatformLocale, currency: CurrencyCode = Currencies.USD) =
         MoneyParser.parse(input, currency, locale)
 
-    private fun assertOk(expectedMinor: Long, input: String, locale: Locale, currency: CurrencyCode = Currencies.USD) =
-        assertEquals("'$input' in $locale", MoneyParseResult.Ok(Money(expectedMinor, currency)), parse(input, locale, currency))
+    private fun assertOk(expectedMinor: Long, input: String, locale: PlatformLocale, currency: CurrencyCode = Currencies.USD) =
+        assertEquals(MoneyParseResult.Ok(Money(expectedMinor, currency)), parse(input, locale, currency), "'$input' in $locale")
 
-    private fun assertInvalid(reason: Reason, input: String, locale: Locale, currency: CurrencyCode = Currencies.USD) =
-        assertEquals("'$input' in $locale", MoneyParseResult.Invalid(reason), parse(input, locale, currency))
+    private fun assertInvalid(reason: Reason, input: String, locale: PlatformLocale, currency: CurrencyCode = Currencies.USD) =
+        assertEquals(MoneyParseResult.Invalid(reason), parse(input, locale, currency), "'$input' in $locale")
 
     @Test
     fun enUS_accepts() {
@@ -70,7 +69,7 @@ class MoneyParserTest {
     @Test
     fun arabicIndicDigits_acceptedWithLocaleSeparators() {
         // Policy: any single Unicode digit script is accepted; separators follow the locale.
-        val dec = DecimalFormatSymbols.getInstance(arAE).decimalSeparator
+        val dec = numberSymbols(arAE).decimalSeparator
         assertOk(12345, "١٢٣${dec}٤٥", arAE, Currencies.AED)
         assertOk(12345, "۱۲۳${dec}۴۵", arAE, Currencies.AED) // Extended Arabic-Indic (Persian/Urdu)
         assertOk(1050, "د.إ ١٠${dec}٥", arAE, Currencies.AED)
@@ -133,8 +132,8 @@ class MoneyParserTest {
 
     @Test
     fun isTypable_numbersOnly_oneDecimalMark_capsDecimals() {
-        listOf("", "1", "12.5", "1,234.50", "0.").forEach { assertTrue(it, MoneyParser.isTypable(it, 2, enUS)) }
-        listOf("12a", "$10", "1.2.3", "1.234", "-5", "1 0").forEach { assertFalse(it, MoneyParser.isTypable(it, 2, enUS)) }
+        listOf("", "1", "12.5", "1,234.50", "0.").forEach { assertTrue(MoneyParser.isTypable(it, 2, enUS), it) }
+        listOf("12a", "$10", "1.2.3", "1.234", "-5", "1 0").forEach { assertFalse(MoneyParser.isTypable(it, 2, enUS), it) }
         assertTrue(MoneyParser.isTypable("10,50", 2, deDE)) // the locale's decimal mark
         assertTrue(MoneyParser.isTypable("3", 0, enUS))
         assertFalse(MoneyParser.isTypable("3.", 0, enUS)) // shares: whole numbers

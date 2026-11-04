@@ -3,9 +3,9 @@ package com.example.splitwise.domain.ledger
 import com.example.splitwise.data.model.Debt
 import com.example.splitwise.domain.money.Currencies
 import com.example.splitwise.domain.money.Money
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 class PersonBalanceTest {
     private fun usd(minor: Long) = Money(minor, Currencies.USD)

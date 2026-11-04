@@ -89,6 +89,9 @@ androidComponents {
 }
 
 dependencies {
+  // domain/** and data/model/** (docs/IOS_PORT.md)
+  implementation(project(":shared"))
+
   val composeBom = platform(libs.androidx.compose.bom)
   implementation(composeBom)
   androidTestImplementation(composeBom)

@@ -1,4 +1,6 @@
 // The shared KMP module (docs/IOS_PORT.md): domain, data and UI code for the Android app and the iOS app (iosApp/).
+import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
+
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.android.kotlin.multiplatform.library)
@@ -9,12 +11,15 @@ plugins {
 
 kotlin {
     jvmToolchain(17)
+    // expect class PlatformLocale / PlatformTimeZone / interface PlatformSerializable (Beta in Kotlin 2.3)
+    compilerOptions.freeCompilerArgs.add("-Xexpect-actual-classes")
 
     android {
         namespace = "com.example.splitwise.shared"
         compileSdk = 36
         minSdk = 24
-        androidResources { enable = true }
+        // commonTest + androidHostTest on the JVM: :shared:testAndroidHostTest
+        withHostTest {}
     }
 
     // iosApp links this as a static framework through Xcode's embedAndSignAppleFrameworkForXcode run script.
@@ -26,27 +31,29 @@ kotlin {
     }
 
     sourceSets {
+        // Phase 1: only what domain/** and data/model/** need, so the Android app's classpath barely moves
+        // (docs/IOS_PORT.md "Phase 1 log"). Compose, GitLive, haze and nav3 come back in Phases 3–4.
         commonMain.dependencies {
+            // = the app's serializationJson, so Android keeps resolving 1.7.3
+            implementation(libs.kotlinx.serialization.core)
+            implementation(libs.bignum)
+        }
+        iosMain.dependencies {
+            implementation(libs.kotlinx.datetime)
+            // The placeholder screen in MainViewController.kt
             implementation(libs.cmp.runtime)
             implementation(libs.cmp.foundation)
             implementation(libs.cmp.ui)
             implementation(libs.cmp.material3)
-            implementation(libs.cmp.material.icons.extended)
-            implementation(libs.cmp.components.resources)
-            implementation(libs.cmp.navigation3.ui)
-            implementation(libs.cmp.lifecycle.viewmodel.compose)
-            implementation(libs.cmp.lifecycle.runtime.compose)
-            implementation(libs.haze)
-            implementation(libs.gitlive.firebase.auth)
-            implementation(libs.gitlive.firebase.firestore)
-            implementation(libs.kotlinx.coroutines.core)
+        }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
             implementation(libs.kotlinx.datetime)
-            implementation(libs.bignum)
-            implementation(libs.atomicfu)
         }
     }
 }
 
-compose.resources {
-    packageOfResClass = "com.example.splitwise.shared.resources"
+// Compose code lives in iosMain only for now; Android's compilation has no Compose runtime to check against.
+composeCompiler {
+    targetKotlinPlatforms.set(setOf(KotlinPlatformType.native))
 }

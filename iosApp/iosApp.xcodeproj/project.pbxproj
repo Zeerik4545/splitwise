@@ -7,43 +7,14 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		1C81D6F669B7BB6D2FFCCEB3 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 617043448F4869026C2F0BB4 /* FirebaseAuth */; };
-		2153833A2670A684860279B3 /* SpikeNavigationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2B1EE60DEAFEBB09BB8DF96 /* SpikeNavigationTests.swift */; };
 		307C2654CD5972A25FB7FD87 /* iOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 668CECA83ACC03A83C85A623 /* iOSApp.swift */; };
-		445C052442747365B7CB2124 /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = 84FCD721953CC33D9035BCCD /* FirebaseFirestore */; };
-		EEDC88BE5B5474A7ECDA5DA0 /* SpikeFirebase.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15B90C24E3F9F660D9769BF0 /* SpikeFirebase.swift */; };
 /* End PBXBuildFile section */
 
-/* Begin PBXContainerItemProxy section */
-		C0F128A351E3155C75954E52 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 242FB5348943441C388468CE /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = 78B53CC79860CBFC2F5543C6;
-			remoteInfo = iosApp;
-		};
-/* End PBXContainerItemProxy section */
-
 /* Begin PBXFileReference section */
-		15B90C24E3F9F660D9769BF0 /* SpikeFirebase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpikeFirebase.swift; sourceTree = "<group>"; };
 		668CECA83ACC03A83C85A623 /* iOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOSApp.swift; sourceTree = "<group>"; };
 		86038AE1032E284E79B32AD6 /* iosApp.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = iosApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C117AD187833E2513BD2F553 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
-		CF075940B0DFAA424883E5A7 /* SpikeUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SpikeUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		E2B1EE60DEAFEBB09BB8DF96 /* SpikeNavigationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpikeNavigationTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
-
-/* Begin PBXFrameworksBuildPhase section */
-		EF8A6E9BFD470986D9D5C9B5 /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				1C81D6F669B7BB6D2FFCCEB3 /* FirebaseAuth in Frameworks */,
-				445C052442747365B7CB2124 /* FirebaseFirestore in Frameworks */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-/* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
 		1DB4B685CAEE8BEFEBBAEF94 /* iosApp */ = {
@@ -51,7 +22,6 @@
 			children = (
 				C117AD187833E2513BD2F553 /* Info.plist */,
 				668CECA83ACC03A83C85A623 /* iOSApp.swift */,
-				15B90C24E3F9F660D9769BF0 /* SpikeFirebase.swift */,
 			);
 			path = iosApp;
 			sourceTree = "<group>";
@@ -60,24 +30,14 @@
 			isa = PBXGroup;
 			children = (
 				1DB4B685CAEE8BEFEBBAEF94 /* iosApp */,
-				7BC555A10516492DE4F0B945 /* SpikeUITests */,
 				94C98B8B3A2BFC1966447269 /* Products */,
 			);
-			sourceTree = "<group>";
-		};
-		7BC555A10516492DE4F0B945 /* SpikeUITests */ = {
-			isa = PBXGroup;
-			children = (
-				E2B1EE60DEAFEBB09BB8DF96 /* SpikeNavigationTests.swift */,
-			);
-			path = SpikeUITests;
 			sourceTree = "<group>";
 		};
 		94C98B8B3A2BFC1966447269 /* Products */ = {
 			isa = PBXGroup;
 			children = (
 				86038AE1032E284E79B32AD6 /* iosApp.app */,
-				CF075940B0DFAA424883E5A7 /* SpikeUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -85,31 +45,12 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		0FDD7B6E35AD437547FF619E /* SpikeUITests */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = 89FAA598AAA8A842B5583B80 /* Build configuration list for PBXNativeTarget "SpikeUITests" */;
-			buildPhases = (
-				5B3A44484203F12D56A510FE /* Sources */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-				27BA290E4673CA7255DEEDA2 /* PBXTargetDependency */,
-			);
-			name = SpikeUITests;
-			packageProductDependencies = (
-			);
-			productName = SpikeUITests;
-			productReference = CF075940B0DFAA424883E5A7 /* SpikeUITests.xctest */;
-			productType = "com.apple.product-type.bundle.ui-testing";
-		};
 		78B53CC79860CBFC2F5543C6 /* iosApp */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 29DCA9F0B3A40325067EB163 /* Build configuration list for PBXNativeTarget "iosApp" */;
 			buildPhases = (
 				458C440C0A3302CF3B2904F4 /* Compile Kotlin framework */,
 				297B59D9CE634556D6007C40 /* Sources */,
-				EF8A6E9BFD470986D9D5C9B5 /* Frameworks */,
 			);
 			buildRules = (
 			);
@@ -117,8 +58,6 @@
 			);
 			name = iosApp;
 			packageProductDependencies = (
-				617043448F4869026C2F0BB4 /* FirebaseAuth */,
-				84FCD721953CC33D9035BCCD /* FirebaseFirestore */,
 			);
 			productName = iosApp;
 			productReference = 86038AE1032E284E79B32AD6 /* iosApp.app */;
@@ -133,9 +72,6 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
-					0FDD7B6E35AD437547FF619E = {
-						TestTargetID = 78B53CC79860CBFC2F5543C6;
-					};
 					78B53CC79860CBFC2F5543C6 = {
 						ProvisioningStyle = Automatic;
 					};
@@ -150,16 +86,12 @@
 			);
 			mainGroup = 38B69C3F79CD97858CF7B609;
 			minimizedProjectReferenceProxies = 1;
-			packageReferences = (
-				7C4F1707FE80007C7DCEAE3C /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
-			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 94C98B8B3A2BFC1966447269 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
 				78B53CC79860CBFC2F5543C6 /* iosApp */,
-				0FDD7B6E35AD437547FF619E /* SpikeUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -191,28 +123,11 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				EEDC88BE5B5474A7ECDA5DA0 /* SpikeFirebase.swift in Sources */,
 				307C2654CD5972A25FB7FD87 /* iOSApp.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		5B3A44484203F12D56A510FE /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				2153833A2670A684860279B3 /* SpikeNavigationTests.swift in Sources */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 /* End PBXSourcesBuildPhase section */
-
-/* Begin PBXTargetDependency section */
-		27BA290E4673CA7255DEEDA2 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = 78B53CC79860CBFC2F5543C6 /* iosApp */;
-			targetProxy = C0F128A351E3155C75954E52 /* PBXContainerItemProxy */;
-		};
-/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		11814011E7D6EC822BFBC66D /* Release */ = {
@@ -270,23 +185,6 @@
 				SWIFT_VERSION = 5.0;
 			};
 			name = Release;
-		};
-		63FBCEEDA37AE1A1E9F35004 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
-				GENERATE_INFOPLIST_FILE = YES;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@loader_path/Frameworks",
-				);
-				PRODUCT_BUNDLE_IDENTIFIER = app.oweorbit.ios.spikeuitests;
-				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_TARGET_NAME = iosApp;
-			};
-			name = Debug;
 		};
 		6C824A6EB4BAD43AE2A4BB29 /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -350,23 +248,6 @@
 				SWIFT_VERSION = 5.0;
 			};
 			name = Debug;
-		};
-		869F675E32A0EBAED1415CDA /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
-				GENERATE_INFOPLIST_FILE = YES;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@loader_path/Frameworks",
-				);
-				PRODUCT_BUNDLE_IDENTIFIER = app.oweorbit.ios.spikeuitests;
-				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_TARGET_NAME = iosApp;
-			};
-			name = Release;
 		};
 		9221A1FDC06803E8A2FC6E61 /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -438,15 +319,6 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
 		};
-		89FAA598AAA8A842B5583B80 /* Build configuration list for PBXNativeTarget "SpikeUITests" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				63FBCEEDA37AE1A1E9F35004 /* Debug */,
-				869F675E32A0EBAED1415CDA /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Debug;
-		};
 		FF7CA1CA754D017066F1822F /* Build configuration list for PBXProject "iosApp" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -457,30 +329,6 @@
 			defaultConfigurationName = Debug;
 		};
 /* End XCConfigurationList section */
-
-/* Begin XCRemoteSwiftPackageReference section */
-		7C4F1707FE80007C7DCEAE3C /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/firebase/firebase-ios-sdk";
-			requirement = {
-				kind = upToNextMinorVersion;
-				minimumVersion = 11.8.0;
-			};
-		};
-/* End XCRemoteSwiftPackageReference section */
-
-/* Begin XCSwiftPackageProductDependency section */
-		617043448F4869026C2F0BB4 /* FirebaseAuth */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 7C4F1707FE80007C7DCEAE3C /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
-			productName = FirebaseAuth;
-		};
-		84FCD721953CC33D9035BCCD /* FirebaseFirestore */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 7C4F1707FE80007C7DCEAE3C /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
-			productName = FirebaseFirestore;
-		};
-/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 242FB5348943441C388468CE /* Project object */;
 }

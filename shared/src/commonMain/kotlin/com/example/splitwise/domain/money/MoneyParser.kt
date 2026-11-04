@@ -1,9 +1,5 @@
 package com.example.splitwise.domain.money
 
-import java.text.DecimalFormatSymbols
-import java.util.Currency
-import java.util.Locale
-
 /** Outcome of [MoneyParser.parse]. */
 sealed interface MoneyParseResult {
     data class Ok(val money: Money) : MoneyParseResult
@@ -31,7 +27,7 @@ sealed interface MoneyParseResult {
  *
  * Accepted:
  * - Digits of any single Unicode decimal script (ASCII, Arabic-Indic, Devanagari, …), not mixed.
- * - At most one decimal separator: the locale's `DecimalFormatSymbols.decimalSeparator`.
+ * - At most one decimal separator: the locale's decimal separator ([numberSymbols]).
  * - Grouping separators in the integer part only: the locale's grouping separator, or any
  *   space (space, NBSP, narrow NBSP, thin space). One grouping character per input. Groups
  *   must sit in valid positions, either Western (`1,234,567`) or Indian lakh (`12,34,567`),
@@ -54,19 +50,19 @@ object MoneyParser {
      * most one decimal separator with at most [maxDecimals] digits after it (0: whole numbers only). Letters,
      * symbols and a pasted "$10" are refused at the field; [parse] still has the final word on save.
      */
-    fun isTypable(input: String, maxDecimals: Int, locale: Locale): Boolean {
-        val symbols = DecimalFormatSymbols.getInstance(locale)
-        if (!input.all { Character.isDigit(it) || it == symbols.decimalSeparator || it == symbols.groupingSeparator }) return false
+    fun isTypable(input: String, maxDecimals: Int, locale: PlatformLocale): Boolean {
+        val symbols = numberSymbols(locale)
+        if (!input.all { it.isDigit() || it == symbols.decimalSeparator || it == symbols.groupingSeparator }) return false
         val parts = input.split(symbols.decimalSeparator)
         return parts.size == 1 || (parts.size == 2 && maxDecimals > 0 && parts[1].length <= maxDecimals)
     }
 
-    fun parse(input: String, currency: CurrencyCode, locale: Locale): MoneyParseResult {
-        val symbols = DecimalFormatSymbols.getInstance(locale)
+    fun parse(input: String, currency: CurrencyCode, locale: PlatformLocale): MoneyParseResult {
+        val symbols = numberSymbols(locale)
         val minorDigits = Currencies.minorDigits(currency)
         val affixes = currencyAffixes(currency, locale)
 
-        var s = input.filterNot { Character.getType(it) == Character.FORMAT.toInt() }.trimSpace()
+        var s = input.filterNot { it.category == CharCategory.FORMAT }.trimSpace()
         if (s.isEmpty()) return invalid(Reason.EMPTY)
         s = s.stripAffix(affixes)
         val negative = s.firstOrNull()?.let { it == '-' || it == '−' || it == symbols.minusSign } == true
@@ -77,7 +73,7 @@ object MoneyParser {
         val grouping = symbols.groupingSeparator
         var zero: Char? = null
         for (c in s) {
-            val d = Character.digit(c, 10)
+            val d = c.digit()
             when {
                 d >= 0 -> {
                     if (zero == null) zero = c - d
@@ -100,7 +96,7 @@ object MoneyParser {
         if (fraction.length > minorDigits) return invalid(Reason.TOO_MANY_DECIMALS)
 
         val digits = (intDigits + fraction.padEnd(minorDigits, '0'))
-            .map { Character.digit(it, 10) }
+            .map { it.digit() }
             .dropWhile { it == 0 }
         // MAX_MINOR_UNITS has 12 digits; more than that can't fit, and this also bounds the Long math.
         if (digits.size > 12) return invalid(Reason.TOO_LARGE)
@@ -129,8 +125,8 @@ object MoneyParser {
     }
 
     /** Currency code and symbols to strip, longest first so `US$` wins over `$`. */
-    private fun currencyAffixes(currency: CurrencyCode, locale: Locale): List<String> =
-        (listOf(currency.code, Currency.getInstance(currency.code).getSymbol(locale)) +
+    private fun currencyAffixes(currency: CurrencyCode, locale: PlatformLocale): List<String> =
+        (listOf(currency.code, currencySymbol(currency.code, locale)) +
             NATIVE_SYMBOLS[currency].orEmpty())
             .distinct()
             .sortedByDescending { it.length }
@@ -145,7 +141,10 @@ object MoneyParser {
 
     private fun String.trimSpace(): String = trim { it.isWhitespace() || it.isSpaceSeparator() }
 
-    private fun Char.isSpaceSeparator(): Boolean = Character.getType(this) == Character.SPACE_SEPARATOR.toInt()
+    private fun Char.isSpaceSeparator(): Boolean = category == CharCategory.SPACE_SEPARATOR
+
+    /** Character.digit(c, 10): the decimal digit's value in any script, or -1. */
+    private fun Char.digit(): Int = digitToIntOrNull() ?: -1
 
     private fun String.splitOn(predicate: (Char) -> Boolean): List<String> {
         val out = mutableListOf(StringBuilder())

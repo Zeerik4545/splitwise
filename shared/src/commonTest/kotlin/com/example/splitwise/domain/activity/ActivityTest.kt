@@ -1,6 +1,5 @@
 package com.example.splitwise.domain.activity
 
-import com.example.splitwise.data.DefaultSplitwiseRepository
 import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.Group
 import com.example.splitwise.data.model.GroupEvent
@@ -11,19 +10,20 @@ import com.example.splitwise.data.model.Settlement
 import com.example.splitwise.data.model.Split
 import com.example.splitwise.domain.money.Currencies
 import com.example.splitwise.domain.money.Money
-import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
-import java.util.Calendar
-import java.util.TimeZone
+import com.example.splitwise.testTimeZone
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.test.Test
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 
 /** Pure tests for the M7 event model, filters, search, day grouping and paging. */
 class ActivityTest {
 
-    private val utc = TimeZone.getTimeZone("UTC")
-    private val karachi = TimeZone.getTimeZone("Asia/Karachi") // UTC+5, no DST
+    private val utc = "UTC"
+    private val karachi = "Asia/Karachi" // UTC+5, no DST
 
     private fun usd(minor: Long) = Money(minor, Currencies.USD)
     private fun pkr(minor: Long) = Money(minor, Currencies.PKR)
@@ -225,8 +225,8 @@ class ActivityTest {
 
     // ---- day grouping ----
 
-    private fun at(zone: TimeZone, y: Int, m: Int, d: Int, h: Int, min: Int = 0) =
-        Calendar.getInstance(zone).apply { clear(); set(y, m, d, h, min) }.timeInMillis
+    private fun at(zone: String, y: Int, m: Int, d: Int, h: Int, min: Int = 0) =
+        LocalDateTime(y, m, d, h, min).toInstant(TimeZone.of(zone)).toEpochMilliseconds()
 
     private fun eventAt(id: String, t: Long) = ActivityEvent.ExpenseAdded(
         expense(id, timestamp = t), events(expenses = listOf(expense(id, timestamp = t))).single().info,
@@ -234,29 +234,29 @@ class ActivityTest {
 
     @Test
     fun groupByDay_usesTheGivenZone_andLabelsRelativeDays() {
-        val now = at(karachi, 2026, Calendar.OCTOBER, 20, 10)
+        val now = at(karachi, 2026, 10, 20, 10)
         val list = listOf(
-            eventAt("late", at(karachi, 2026, Calendar.OCTOBER, 20, 23, 30)),
-            eventAt("morning", at(karachi, 2026, Calendar.OCTOBER, 20, 0, 5)),
-            eventAt("yday", at(karachi, 2026, Calendar.OCTOBER, 19, 23, 59)),
-            eventAt("old", at(karachi, 2026, Calendar.OCTOBER, 10, 12)),
+            eventAt("late", at(karachi, 2026, 10, 20, 23, 30)),
+            eventAt("morning", at(karachi, 2026, 10, 20, 0, 5)),
+            eventAt("yday", at(karachi, 2026, 10, 19, 23, 59)),
+            eventAt("old", at(karachi, 2026, 10, 10, 12)),
         )
-        val days = groupByDay(list, now, karachi)
+        val days = groupByDay(list, now, testTimeZone(karachi))
         assertEquals(listOf(0, 1, 10), days.map { it.daysAgo })
         assertEquals(listOf("late", "morning"), days[0].events.map { it.id })
         // The same instants fall on different days in UTC: 00:05 +05 is still the 19th there.
-        val inUtc = groupByDay(list, now, utc)
+        val inUtc = groupByDay(list, now, testTimeZone(utc))
         assertEquals(listOf(0, 1, 10), inUtc.map { it.daysAgo })
         assertEquals(listOf("late"), inUtc[0].events.map { it.id })
     }
 
     @Test
     fun localDayRange_coversWholeLocalDaysInclusive() {
-        fun utcMidnight(d: Int) = at(utc, 2026, Calendar.OCTOBER, d, 0)
-        val (from, to) = localDayRange(utcMidnight(18), utcMidnight(19), karachi)
-        assertEquals(at(karachi, 2026, Calendar.OCTOBER, 18, 0), from)
-        assertEquals(at(karachi, 2026, Calendar.OCTOBER, 20, 0), to)
-        val (a, b) = localDayRange(utcMidnight(18), utcMidnight(18), karachi) // single day
+        fun utcMidnight(d: Int) = at(utc, 2026, 10, d, 0)
+        val (from, to) = localDayRange(utcMidnight(18), utcMidnight(19), testTimeZone(karachi))
+        assertEquals(at(karachi, 2026, 10, 18, 0), from)
+        assertEquals(at(karachi, 2026, 10, 20, 0), to)
+        val (a, b) = localDayRange(utcMidnight(18), utcMidnight(18), testTimeZone(karachi)) // single day
         assertEquals(b - a, 24 * 3_600_000L)
     }
 
@@ -270,24 +270,5 @@ class ActivityTest {
         assertEquals(120, items.pageWindow(3).size)
         assertEquals(50, items.pageWindow(0).size)
         assertEquals(items.take(5), items.pageWindow(1, pageSize = 5))
-    }
-
-    // ---- fake repository: deleted expenses ----
-
-    @Test
-    fun fake_deletedExpenses_trackDeleteAndRestore_andStayOutOfExpenses() = runBlocking<Unit> {
-        val repo = DefaultSplitwiseRepository()
-        assertTrue(repo.deletedExpenses.value.isEmpty())
-
-        repo.deleteExpense("exp_1").getOrThrow()
-        val deleted = repo.deletedExpenses.value.single()
-        assertEquals("exp_1", deleted.id)
-        assertTrue(deleted.deleted)
-        assertEquals(2, deleted.version)
-        assertTrue(repo.expenses.value.none { it.id == "exp_1" })
-
-        repo.restoreExpense("exp_1").getOrThrow()
-        assertTrue(repo.deletedExpenses.value.isEmpty())
-        assertTrue(repo.expenses.value.any { it.id == "exp_1" })
     }
 }

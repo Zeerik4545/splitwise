@@ -3,11 +3,11 @@ package com.example.splitwise.domain.split
 import com.example.splitwise.domain.money.Currencies
 import com.example.splitwise.domain.money.Money
 import com.example.splitwise.domain.split.SplitResult.Invalid.Reason
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
-import org.junit.Test
-import java.util.Random
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.fail
+import kotlin.test.Test
+import kotlin.random.Random
 
 class SplitEngineTest {
 
@@ -16,7 +16,6 @@ class SplitEngineTest {
     private fun allocated(total: Long, method: SplitMethod): Map<String, Long> {
         val result = SplitEngine.allocate(usd(total), method)
         if (result !is SplitResult.Allocated) fail("Expected Allocated, got $result")
-        result as SplitResult.Allocated
         assertTrue(result.shares.all { it.amount.currency == Currencies.USD && !it.amount.isNegative })
         assertEquals(total, result.shares.sumOf { it.amount.minorUnits })
         assertEquals(result.shares.map { it.memberId }.sorted(), result.shares.map { it.memberId })
@@ -117,7 +116,7 @@ class SplitEngineTest {
                 else -> Money.MAX_MINOR_UNITS - rnd.nextInt(1000)
             }
             val ids = (1..(1 + rnd.nextInt(25))).map { "m${rnd.nextInt(1_000_000)}" }.distinct()
-            val shuffled = ids.shuffled(kotlin.random.Random(rnd.nextLong()))
+            val shuffled = ids.shuffled(Random(rnd.nextLong()))
 
             val methods = listOf(
                 SplitMethod.Equal(ids) to SplitMethod.Equal(shuffled),

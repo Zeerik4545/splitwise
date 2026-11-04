@@ -2,6 +2,7 @@ package com.example.splitwise.data.model
 
 import com.example.splitwise.domain.money.Currencies
 import com.example.splitwise.domain.money.CurrencyCode
+import kotlin.jvm.JvmInline
 
 /**
  * A group's category: a preset, stored by its code ("TRIP"), or a name the user made up, stored as typed.
@@ -9,7 +10,7 @@ import com.example.splitwise.domain.money.CurrencyCode
  * Serializable so a screen can hold one in rememberSaveable.
  */
 @JvmInline
-value class GroupCategory private constructor(val value: String) : java.io.Serializable {
+value class GroupCategory private constructor(val value: String) : PlatformSerializable {
     val isPreset: Boolean get() = value in PRESET_NAMES
     val displayName: String get() = PRESET_NAMES[value] ?: value
 

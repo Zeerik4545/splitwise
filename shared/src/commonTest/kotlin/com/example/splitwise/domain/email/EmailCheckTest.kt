@@ -1,12 +1,12 @@
 package com.example.splitwise.domain.email
 
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.Test
 
 class EmailCheckTest {
 
     private fun assertIssue(expected: EmailIssue?, vararg emails: String) =
-        emails.forEach { assertEquals(it, expected, checkEmail(it)) }
+        emails.forEach { assertEquals(expected, checkEmail(it), it) }
 
     @Test
     fun realLookingAddresses_pass() {
@@ -34,7 +34,7 @@ class EmailCheckTest {
             "sara@outlok.com" to "sara@outlook.com",
             "sara@iclod.com" to "sara@icloud.com",
             "sara@live.co" to "sara@live.com",
-        ).forEach { (typed, fixed) -> assertEquals(typed, EmailIssue.Typo(fixed), checkEmail(typed)) }
+        ).forEach { (typed, fixed) -> assertEquals(EmailIssue.Typo(fixed), checkEmail(typed), typed) }
     }
 
     @Test

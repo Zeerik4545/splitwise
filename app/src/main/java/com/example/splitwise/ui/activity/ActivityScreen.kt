@@ -275,10 +275,12 @@ private fun FilterRow(
 
     val contextLabel = filter.groupId?.let { id -> uiState.groups.find { it.group.id == id }?.group?.name }
         ?: filter.personId?.let { id -> uiState.displayMembers.find { it.id == id }?.name }
-    val datesLabel = if (filter.fromMillis != null && filter.toMillis != null) {
+    val from = filter.fromMillis
+    val to = filter.toMillis
+    val datesLabel = if (from != null && to != null) {
         stringResource(
             R.string.activity_filter_dates_range,
-            Formatters.shortDate(filter.fromMillis), Formatters.shortDate(filter.toMillis - 1),
+            Formatters.shortDate(from), Formatters.shortDate(to - 1),
         )
     } else null
     Row(

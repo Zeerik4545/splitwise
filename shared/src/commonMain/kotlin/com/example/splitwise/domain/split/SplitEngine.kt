@@ -1,7 +1,7 @@
 package com.example.splitwise.domain.split
 
 import com.example.splitwise.domain.money.Money
-import java.math.BigInteger
+import com.ionspin.kotlin.bignum.integer.BigInteger
 
 /** How an expense total is divided among members. Keys / ids are member ids. */
 sealed interface SplitMethod {
@@ -73,12 +73,12 @@ object SplitEngine {
                 method.participantIds.associateWith { 1L }
             }
             is SplitMethod.Exact -> {
-                val remaining = (big(t) - method.amountsMinor.values.sumOf { big(it) }).clampToLong()
+                val remaining = method.amountsMinor.values.fold(big(t)) { left, amount -> left - big(amount) }.clampToLong()
                 if (method.amountsMinor.isEmpty()) return invalid(Reason.EMPTY_PARTICIPANTS, t)
                 if (method.amountsMinor.values.any { it < 0 }) return invalid(Reason.NEGATIVE_VALUE, remaining)
                 if (remaining != 0L) return invalid(Reason.EXACT_SUM_MISMATCH, remaining)
                 return SplitResult.Allocated(
-                    method.amountsMinor.toSortedMap().map { (id, amount) -> Share(id, Money(amount, total.currency)) }
+                    method.amountsMinor.entries.sortedBy { it.key }.map { (id, amount) -> Share(id, Money(amount, total.currency)) }
                 )
             }
             is SplitMethod.Percentage -> {
@@ -102,11 +102,11 @@ object SplitEngine {
 
     /** Floor of each weighted portion, then leftover units one each in ascending id order. */
     private fun distribute(total: Money, weights: Map<String, Long>): List<Share> {
-        val sorted = weights.toSortedMap()
+        val sorted = weights.entries.sortedBy { it.key }.associate { it.key to it.value }
         val weightSum = big(sorted.values.sum())
         val amounts = sorted.mapValuesTo(LinkedHashMap()) { (_, w) ->
             // total × w can exceed Long (e.g. 1e11 × Int.MAX), hence BigInteger.
-            (big(total.minorUnits) * big(w) / weightSum).toLong()
+            (big(total.minorUnits) * big(w) / weightSum).longValue()
         }
         var leftover = total.minorUnits - amounts.values.sum()
         for ((id, w) in sorted) {
@@ -122,15 +122,19 @@ object SplitEngine {
 
     private fun invalid(reason: Reason, remaining: Long) = SplitResult.Invalid(reason, remaining)
 
-    private fun big(v: Long): BigInteger = BigInteger.valueOf(v)
+    private fun big(v: Long): BigInteger = BigInteger.fromLong(v)
 
+    /** ⌊a / b⌋ for b > 0, whichever way the library rounds a negative quotient. */
     private fun floorDiv(a: BigInteger, b: BigInteger): BigInteger {
-        val (q, r) = a.divideAndRemainder(b)
-        return if (r.signum() < 0) q - BigInteger.ONE else q
+        val q = a / b
+        return if (q * b > a) q - BigInteger.ONE else q
     }
 
-    private fun BigInteger.clampToLong(): Long =
-        max(big(Long.MIN_VALUE)).min(big(Long.MAX_VALUE)).toLong()
+    private fun BigInteger.clampToLong(): Long = when {
+        this > big(Long.MAX_VALUE) -> Long.MAX_VALUE
+        this < big(Long.MIN_VALUE) -> Long.MIN_VALUE
+        else -> longValue()
+    }
 }
 
 private typealias Reason = SplitResult.Invalid.Reason
