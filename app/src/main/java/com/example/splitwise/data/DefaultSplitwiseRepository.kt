@@ -515,6 +515,34 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         phones[e164]?.let(::getMember)
     }
 
+    /**
+     * Mirrors [FirestoreSplitwiseRepository.deleteAccount]. Fake convention for [Reauthentication.Google]: the token is
+     * the account's email (as in [signInWithGoogle]).
+     */
+    override suspend fun deleteAccount(proof: Reauthentication): AccountDeletionResult {
+        val user = _currentUser.value ?: return AccountDeletionResult.Failed(PasswordChangeError.OTHER, dataRemoved = false)
+        if (!_isOnline.value) return AccountDeletionResult.Failed(PasswordChangeError.OFFLINE, dataRemoved = false)
+        accountDeletionBlockers(user.id, _expenses.value, _settlements.value).let { if (it.isNotEmpty()) return AccountDeletionResult.Blocked(it) }
+        val proven = when (proof) {
+            is Reauthentication.Password -> reauthenticate(proof.password) == PasswordChangeResult.Success
+            is Reauthentication.Google -> Invitation.normalize(proof.idToken) == Invitation.normalize(user.email)
+        }
+        if (!proven) return AccountDeletionResult.NeedsReauth
+        _members.value = _members.value.map { m ->
+            if (m.id == user.id) {
+                m.copy(name = DELETED_USER_NAME, email = "", avatarColorHex = DELETED_USER_COLOR, friendIds = emptyList(), defaultCurrency = null, isCurrentUser = false)
+            } else {
+                m.copy(friendIds = m.friendIds - user.id)
+            }
+        }
+        phones.values.removeAll { it == user.id }
+        allInvitations.value = allInvitations.value.filterNot { it.invitedBy == user.id }
+        passwords -= user.id
+        googleOnlyIds -= user.id
+        setCurrentUser(null)
+        return AccountDeletionResult.Done
+    }
+
     companion object {
         /** The fake accepts this as every account's password until it is changed. */
         const val INITIAL_PASSWORD = "secret123"

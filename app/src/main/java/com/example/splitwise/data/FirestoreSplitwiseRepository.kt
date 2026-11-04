@@ -2,11 +2,13 @@ package com.example.splitwise.data
 
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import com.example.splitwise.data.firebase.ExpensesSource
 import com.example.splitwise.data.firebase.FirebaseIdentitySource
 import com.example.splitwise.data.firebase.GroupLinksSource
 import com.example.splitwise.data.firebase.GroupsSource
 import com.example.splitwise.data.firebase.InvitationsSource
+import com.example.splitwise.data.firebase.LOG_TAG
 import com.example.splitwise.data.firebase.LedgerListeners
 import com.example.splitwise.data.firebase.LiveQuery
 import com.example.splitwise.data.firebase.SettlementsSource
@@ -30,11 +32,13 @@ import com.example.splitwise.data.model.Guest
 import com.example.splitwise.data.model.Invitation
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.model.Settlement
+import com.example.splitwise.data.settings.PasswordChangeError
 import com.example.splitwise.notifications.Push
 import com.example.splitwise.notifications.RelayEvent
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -208,6 +212,24 @@ class FirestoreSplitwiseRepository(
     override suspend fun reauthenticate(currentPassword: String) = identity.reauthenticate(currentPassword)
     override suspend fun changePassword(currentPassword: String, newPassword: String) =
         identity.changePassword(currentPassword, newPassword)
+
+    // ---- Account deletion (docs/PLAN.md M9): server reads and writes, so refused up front offline ----
+    override suspend fun deleteAccount(proof: Reauthentication): AccountDeletionResult {
+        val uid = currentUserId() ?: return AccountDeletionResult.Failed(PasswordChangeError.OTHER, dataRemoved = false)
+        if (!isOnline.value) return AccountDeletionResult.Failed(PasswordChangeError.OFFLINE, dataRemoved = false)
+        accountDeletionBlockers(uid, expenses.value, settlements.value).let { if (it.isNotEmpty()) return AccountDeletionResult.Blocked(it) }
+        identity.reauthenticateForDeletion(proof)?.let { return it }
+        try {
+            usersSource.eraseAccount(uid)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(LOG_TAG, "Account deletion batch failed", e) // atomic: nothing was written
+            return AccountDeletionResult.Failed(PasswordChangeError.OTHER, dataRemoved = false)
+        }
+        push?.unregister(uid, online = true) // while this user may still delete this device's doc
+        return identity.deleteSignIn()
+    }
 
     // ---- Phone lookup: server reads, so refused up front offline ----
     override suspend fun loadPhone(): Result<String?> = usersSource.phone()

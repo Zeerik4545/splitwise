@@ -4,6 +4,7 @@ import android.util.Log
 import com.example.splitwise.data.AddFriendResult
 import com.example.splitwise.data.PhoneNumbers
 import com.example.splitwise.data.PhoneTakenException
+import com.example.splitwise.data.firebase.dto.InvitationDto
 import com.example.splitwise.data.firebase.dto.UserDto
 import com.example.splitwise.data.isPlausibleEmail
 import com.example.splitwise.data.model.Invitation
@@ -16,6 +17,7 @@ import com.example.splitwise.data.sync.QueuedWrite
 import com.example.splitwise.domain.ledger.MembershipPolicy
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.WriteBatch
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -145,7 +147,24 @@ internal class UsersSource(
                 ?.also { found -> _members.value = _members.value + found }
     }
 
-    private companion object {
+    /**
+     * Account deletion (docs/PLAN.md M9), one batch: see [eraseAccount]. Reads from the server what the listeners may not
+     * hold (the phone, this account's devices and every invitation it sent). Re-running it after a failure is safe.
+     */
+    suspend fun eraseAccount(uid: String) {
+        val me = firestore.collection(UserDto.COLLECTION).document(uid)
+        val phone = privateRef(uid).get(Source.SERVER).await().getString(PHONE)
+        val devices = me.collection(DEVICES).get(Source.SERVER).await().documents.map { it.id }
+        val invitations = firestore.collection(InvitationDto.COLLECTION).whereEqualTo(InvitationDto.INVITED_BY, uid)
+            .get(Source.SERVER).await().documents.map { it.id }
+        // Only profiles that exist (an update of a missing doc fails the batch): both sides of each friendship.
+        val myFriends = _members.value.find { it.id == uid }?.friendIds.orEmpty()
+        val friends = _members.value.filter { it.id != uid && (it.id in myFriends || uid in it.friendIds) }.map { it.id }
+        firestore.batch().eraseAccount(firestore, uid, phone, devices, invitations, friends).commit().await()
+    }
+
+    internal companion object {
+        const val DEVICES = "devices"
         const val PRIVATE = "private"
         const val PROFILE = "profile"
         const val PHONE = "phone"
@@ -160,5 +179,27 @@ internal fun WriteBatch.linkFriends(firestore: FirebaseFirestore, userId: String
     val users = firestore.collection(UserDto.COLLECTION)
     update(users.document(userId), UserDto.FRIEND_IDS, FieldValue.arrayUnion(friendId))
     update(users.document(friendId), UserDto.FRIEND_IDS, FieldValue.arrayUnion(userId))
+    return this
+}
+
+/**
+ * The account-deletion batch for [uid]: the profile becomes a tombstone ([UserDto.tombstone]); the private phone doc and
+ * its lookup, the push [deviceIds] and the sent [invitationIds] are deleted; [uid] leaves each of [friendIds]' lists.
+ * Top-level so the rules tests commit exactly this.
+ * ponytail: one batch, so at most ~500 writes (friends are capped at 200); chunk it if someone ever hits that.
+ */
+internal fun WriteBatch.eraseAccount(
+    firestore: FirebaseFirestore, uid: String, phone: String?, deviceIds: List<String>, invitationIds: List<String>, friendIds: List<String>,
+): WriteBatch {
+    val users = firestore.collection(UserDto.COLLECTION)
+    val me = users.document(uid)
+    set(me, UserDto.tombstone(uid), SetOptions.merge())
+    phone?.let {
+        delete(me.collection(UsersSource.PRIVATE).document(UsersSource.PROFILE))
+        delete(firestore.collection(UsersSource.LOOKUP).document(PhoneNumbers.lookupKey(it)))
+    }
+    deviceIds.forEach { delete(me.collection(UsersSource.DEVICES).document(it)) }
+    invitationIds.forEach { delete(firestore.collection(InvitationDto.COLLECTION).document(it)) }
+    friendIds.forEach { update(users.document(it), UserDto.FRIEND_IDS, FieldValue.arrayRemove(uid)) }
     return this
 }

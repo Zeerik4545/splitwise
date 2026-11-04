@@ -1,8 +1,10 @@
 package com.example.splitwise.data.firebase
 
 import android.util.Log
+import com.example.splitwise.data.AccountDeletionResult
 import com.example.splitwise.data.AuthResult
 import com.example.splitwise.data.AuthenticationRepository
+import com.example.splitwise.data.Reauthentication
 import com.example.splitwise.data.SessionState
 import com.example.splitwise.data.firebase.dto.UserDto
 import com.example.splitwise.data.isPlausibleEmail
@@ -414,6 +416,49 @@ internal class FirebaseIdentitySource(
             throw e
         } catch (e: Exception) {
             PasswordChangeResult.Failure(passwordChangeError(e))
+        }
+    }
+
+    // ---- Account deletion (orchestrated by the facade; docs/PLAN.md M9) ----
+
+    /** Null once [proof] re-authenticated the signed-in user (Firebase then allows delete()); else the result to return. */
+    suspend fun reauthenticateForDeletion(proof: Reauthentication): AccountDeletionResult? {
+        val user = auth.currentUser ?: return AccountDeletionResult.Failed(PasswordChangeError.OTHER, dataRemoved = false)
+        val credential = when (proof) {
+            is Reauthentication.Password -> {
+                val email = user.email
+                if (email.isNullOrBlank() || proof.password.isEmpty()) return AccountDeletionResult.NeedsReauth
+                EmailAuthProvider.getCredential(email, proof.password)
+            }
+            is Reauthentication.Google -> GoogleAuthProvider.getCredential(proof.idToken, null)
+        }
+        return try {
+            user.reauthenticate(credential).await()
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FirebaseAuthInvalidUserException) {
+            AccountDeletionResult.NeedsReauth // a different account than the signed-in one
+        } catch (e: Exception) {
+            when (val error = passwordChangeError(e)) {
+                PasswordChangeError.WRONG_PASSWORD -> AccountDeletionResult.NeedsReauth
+                else -> AccountDeletionResult.Failed(error, dataRemoved = false)
+            }
+        }
+    }
+
+    /** Last step: deletes the Firebase Auth user and ends the session. The profile tombstone is already written. */
+    suspend fun deleteSignIn(): AccountDeletionResult {
+        val user = auth.currentUser ?: return AccountDeletionResult.Failed(PasswordChangeError.OTHER, dataRemoved = true)
+        return try {
+            user.delete().await()
+            signOut()
+            AccountDeletionResult.Done
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(LOG_TAG, "Deleting the sign-in failed", e)
+            AccountDeletionResult.Failed(passwordChangeError(e), dataRemoved = true)
         }
     }
 

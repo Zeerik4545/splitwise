@@ -14,6 +14,7 @@ rules_version = '2';
 //   - friendIds: list of strings (required, max 200 items, each item <= 128 chars)
 //   - createdAt: number (optional, timestamp in milliseconds)
 //   - creatorId: string (optional, 1-128 chars, auth UID of user who created placeholder friend)
+//   - deleted: true (optional): an account-deletion tombstone; see isTombstone
 //
 // Collections: groups, expenses, settlements -> schema v2.
 //   docs/FIRESTORE_SCHEMA.md is the contract; the exact field lists live in
@@ -92,10 +93,18 @@ service cloud.firestore {
     // Domain Validators
     // ===============================================================
 
+    // Account deletion (docs/PLAN.md M9): the owner replaces their profile with this, so other members' shared history
+    // still has a name. It carries nothing personal: no email, friends or currency (and users docs never hold a phone).
+    function isTombstone(data) {
+      return data.deleted == true && data.name == 'Deleted user' && data.email == '' &&
+        data.friendIds.size() == 0 && !('defaultCurrency' in data);
+    }
+
     // User document validation
     function isValidUser(data, userId) {
       return hasRequiredFields(data, ['id', 'name', 'email', 'avatarColorHex', 'friendIds']) &&
-        hasOnlyAllowedFields(data, ['id', 'name', 'email', 'avatarColorHex', 'friendIds', 'createdAt', 'creatorId', 'defaultCurrency']) &&
+        hasOnlyAllowedFields(data, ['id', 'name', 'email', 'avatarColorHex', 'friendIds', 'createdAt', 'creatorId', 'defaultCurrency', 'deleted']) &&
+        (!('deleted' in data) || isTombstone(data)) &&
         data.id is string && data.id == userId && data.id.size() >= 1 && data.id.size() <= 128 &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
         data.email is string && data.email.size() <= 100 &&
@@ -604,8 +613,10 @@ service cloud.firestore {
       // Owner (or placeholder creator): any valid edit. Anyone else: only add their own UID to
       // this user's friendIds (mutual friendship) or remove it (unfriending), nothing else, no
       // duplicate padding.
+      // A tombstone is final: it stays one (isValidUser keeps it empty, so nobody can befriend it either).
       allow update: if isAuthenticated() &&
         isValidUser(request.resource.data, userId) &&
+        (!('deleted' in resource.data) || 'deleted' in request.resource.data) &&
         (
           (isUserAuthorizedToUpdate(userId) &&
             areImmutableFieldsUnchanged(['id', 'createdAt', 'creatorId'])) ||

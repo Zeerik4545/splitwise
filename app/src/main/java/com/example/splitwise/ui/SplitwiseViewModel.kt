@@ -6,6 +6,7 @@ import com.example.splitwise.data.AuthenticationRepository
 import com.example.splitwise.data.JoinPreview
 import com.example.splitwise.data.LedgerRepository
 import com.example.splitwise.data.PhoneNumbers
+import com.example.splitwise.data.Reauthentication
 import com.example.splitwise.data.SplitwiseRepository
 import com.example.splitwise.data.SyncState
 import com.example.splitwise.data.model.Debt
@@ -286,6 +287,7 @@ class SplitwiseViewModel(
     suspend fun updateDefaultCurrency(code: String) = authenticationRepository.updateDefaultCurrency(code)
     fun securityInfo() = authenticationRepository.securityInfo()
     suspend fun changePassword(current: String, new: String) = authenticationRepository.changePassword(current, new)
+    suspend fun deleteAccount(proof: Reauthentication) = authenticationRepository.deleteAccount(proof)
 
     // ---- Phone lookup ----
     suspend fun loadPhone() = authenticationRepository.loadPhone()
