@@ -276,8 +276,9 @@ service cloud.firestore {
 
     // Owner: leave = memberIds minus exactly their own UID, and createdBy becomes another member
     // (isValidGroupV2 keeps createdBy in memberIds). Account deletion does this (docs/PLAN.md M9).
-    // Any owner may, not only a deleting one: it is strictly less than isGroupOwnerUpdate already
-    // allows (rewrite memberIds, delete the group), and the heir is an existing member.
+    // Any owner may, not only a deleting one. It is the one way createdBy can change (isGroupOwnerUpdate
+    // keeps it immutable), so it hands ownership to an existing member without their consent; low risk,
+    // since the owner could already remove everyone or delete the group. No screen offers it outside deletion.
     function isGroupOwnerHandover() {
       return resource.data.get('createdBy', null) == request.auth.uid &&
         areImmutableFieldsUnchanged(['id', 'createdAt', 'currency', 'schemaVersion']) &&

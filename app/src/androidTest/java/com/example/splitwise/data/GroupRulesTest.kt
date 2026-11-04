@@ -142,8 +142,13 @@ class GroupRulesTest {
         signIn(a)
         ref.update("memberIds", FieldValue.arrayRemove(c.uid)).awaitWithin()
         ref.update("guests", FieldValue.arrayRemove(g1)).awaitWithin()
-        ref.update("memberIds", FieldValue.arrayUnion(b.uid, uniqueId("new"))).awaitWithin()
+        ref.update("memberIds", FieldValue.arrayUnion(b.uid)).awaitWithin()
+        ref.update("memberIds", FieldValue.arrayUnion(uniqueId("new"))).awaitWithin()
         assertAllDenied("owner updates", mapOf(
+            // One add per write (every app path; addsNoDeletedMember reads the one newcomer).
+            "owner adds two members at once" to {
+                ref.update("memberIds", FieldValue.arrayUnion(uniqueId("x"), uniqueId("y"))).awaitWithin()
+            },
             "owner removes themselves" to { ref.update("memberIds", FieldValue.arrayRemove(a.uid)).awaitWithin() },
             "owner sets bad guest" to { ref.update("guests", listOf(guest(id = "nope"))).awaitWithin() },
         ))

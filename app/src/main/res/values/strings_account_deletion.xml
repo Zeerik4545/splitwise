@@ -31,7 +31,7 @@
 
     <string name="delete_account_err_password">The password is incorrect</string>
     <string name="delete_account_err_google">Confirm with the Google account you use for this app</string>
-    <string name="delete_account_err_not_synced">Your balances are still syncing. Try again in a moment.</string>
+    <string name="delete_account_err_not_synced">Your balances haven\'t finished syncing. Check your connection, then try again.</string>
     <string name="delete_account_err_offline">You\'re offline. Check your connection and try again.</string>
     <string name="delete_account_err_too_many">Too many attempts. Wait a moment and try again.</string>
     <string name="delete_account_err_other">Couldn\'t delete your account. Please try again.</string>

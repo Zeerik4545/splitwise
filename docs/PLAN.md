@@ -257,9 +257,11 @@ In-app deletion is required by App Store guideline 5.1.1(v). The project is on t
   - The rules accept `deleted` only in that shape, and only from the owner.
   - A tombstone is final: it can't be revived, renamed or befriended.
   - Everyone signed in can still read it, so shared history keeps a name.
-  - Nobody can pick it again: `Member.deleted` keeps it out of the New group and Add people pickers (it can still be in
-    `uiState.members`, as a direct-expense partner, for names). A group update can't add a tombstoned uid
-    (`addsNoDeletedMember`, one read). Ceiling: group create isn't checked (up to 50 uids, past the read budget).
+  - Nobody can pick it again: `Member.deleted` keeps it out of the New group and Add people pickers, and its person
+    screen (still reachable from search, since it stays in `uiState.members` as a direct-expense partner, for names) has
+    no "+" to add an expense. A group update can't add a tombstoned uid (`addsNoDeletedMember`, one read), so every
+    member add is one uid per write, which is the only shape the app writes. Ceiling: group create isn't checked
+    (up to 50 uids, past the read budget).
 - **Kept, because it's other people's history:**
   - expenses, settlements, revisions and activity (with their name snapshots);
   - `joins` docs, and `groupLinks` the user made;
