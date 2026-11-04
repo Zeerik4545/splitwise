@@ -32,3 +32,4 @@ plugins {
 rootProject.name = "Splitwise"
 include(":app")
 include(":benchmark")
+include(":shared")

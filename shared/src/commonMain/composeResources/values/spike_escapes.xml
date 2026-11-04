@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Phase 0 spike: the other escapes app/src/main/res uses (copied lines), plus a \u escape none of them use yet. -->
+<resources>
+    <!-- strings.xml hub_no_results -->
+    <string name="spike_quote">No results for \"%1$s\"</string>
+    <!-- strings_composer.xml ecomp_percent_left -->
+    <string name="spike_percent">%%: %1$s left</string>
+    <!-- strings.xml nav_groups_people -->
+    <string name="spike_amp">Groups &amp; People</string>
+    <string name="spike_unicode">Loading… café · it\'s</string>
+</resources>
