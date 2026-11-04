@@ -10,5 +10,5 @@
     <!-- literal UTF-8, no escape -->
     <string name="spike_unicode">Loading… café · it\'s</string>
     <!-- the \u escape: should read "Loading… café" -->
-    <string name="spike_unicode_escape">Loading… café</string>
+    <string name="spike_unicode_escape">Loading\u2026 caf\u00e9</string>
 </resources>
