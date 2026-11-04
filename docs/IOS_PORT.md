@@ -211,3 +211,5 @@ Plan amendments:
 ./gradlew :shared:iosSimulatorArm64Test      # commonTest on the iOS simulator
 ./gradlew :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:assembleDebug
 ```
+
+**Release gates.** Before a Play release: `./gradlew :app:testDebugUnitTest :shared:testAndroidHostTest :app:bundleRelease` (see `docs/GOOGLE_PLAY_LAUNCH.md`). Before an App Store release, also `./gradlew :shared:iosSimulatorArm64Test`. Don't make `:app:testDebugUnitTest` depend on the shared tests: targeted `--tests <AppClass>` runs would then fail with "No tests found" in `:shared`.

@@ -4,7 +4,7 @@ This is the working launch checklist for the public Android release. The public 
 
 ## Current evidence
 
-- `./gradlew :app:testDebugUnitTest :app:bundleRelease` passes.
+- `./gradlew :app:testDebugUnitTest :shared:testAndroidHostTest :app:bundleRelease` passes. The domain tests (money, split, ledger, activity, email) live in `:shared` since the iOS port's Phase 1, so `:app:testDebugUnitTest` alone no longer runs them.
 - `tools/build_play_bundle.sh` produces an upload-signed `app/build/outputs/bundle/release/app-release.aab`.
 - Release target SDK is 36, matching the current Google Play new-app requirement for Android 16 / API 36.
 - The release bundle is 18 MB and contains 64-bit plus 32-bit native `androidx.graphics.path` libraries; APK zip alignment was checked for 16 KB pages.
