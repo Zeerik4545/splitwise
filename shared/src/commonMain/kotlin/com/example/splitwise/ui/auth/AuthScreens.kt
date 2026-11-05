@@ -17,6 +17,8 @@ import org.jetbrains.compose.resources.painterResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.material3.ButtonDefaults
 import com.example.splitwise.theme.Ink
 import com.example.splitwise.theme.Signal
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +48,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.example.splitwise.resources.Res
 import com.example.splitwise.resources.auth_back_to_sign_in
+import com.example.splitwise.resources.auth_continue_with_apple
 import com.example.splitwise.resources.auth_continue_with_google
 import com.example.splitwise.resources.auth_create_account_button
 import com.example.splitwise.resources.auth_create_account_link
@@ -76,6 +79,7 @@ import com.example.splitwise.resources.auth_verify_resend_failed
 import com.example.splitwise.resources.auth_verify_resent
 import com.example.splitwise.resources.auth_verify_title
 import com.example.splitwise.resources.auth_verify_use_different_account
+import com.example.splitwise.resources.ic_apple_logo
 import com.example.splitwise.resources.ic_google_g
 import com.example.splitwise.data.AuthResult
 import com.example.splitwise.data.SessionState
@@ -83,6 +87,7 @@ import kotlinx.coroutines.delay
 
 private const val SUBMIT = "submit"
 private const val GOOGLE = "google"
+private const val APPLE = "apple"
 private const val RESEND = "resend"
 const val RESEND_COOLDOWN_SECONDS = 60
 
@@ -125,6 +130,7 @@ fun LaunchScreen(modifier: Modifier = Modifier) {
 fun SignInScreen(
     onSignIn: suspend (email: String, password: String) -> AuthResult,
     onGoogleSignIn: suspend () -> AuthResult,
+    onAppleSignIn: suspend () -> AuthResult,
     onCreateAccount: () -> Unit,
     onForgotPassword: (email: String) -> Unit,
     modifier: Modifier = Modifier,
@@ -176,6 +182,7 @@ fun SignInScreen(
         )
         OrDivider()
         GoogleButton(busy, onGoogleSignIn) { formError = it }
+        AppleButton(busy, onAppleSignIn) { formError = it }
         LinkRow(Res.string.auth_no_account, Res.string.auth_create_account_link, enabled = !busy.isBusy, onClick = onCreateAccount)
     }
 }
@@ -184,6 +191,7 @@ fun SignInScreen(
 fun CreateAccountScreen(
     onSignUp: suspend (name: String, email: String, password: String) -> AuthResult,
     onGoogleSignIn: suspend () -> AuthResult,
+    onAppleSignIn: suspend () -> AuthResult,
     onSignInInstead: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -247,6 +255,7 @@ fun CreateAccountScreen(
         )
         OrDivider()
         GoogleButton(busy, onGoogleSignIn) { formError = it }
+        AppleButton(busy, onAppleSignIn) { formError = it }
         LinkRow(Res.string.auth_have_account, Res.string.auth_sign_in_link, enabled = !busy.isBusy, onClick = onSignInInstead)
     }
 }
@@ -384,6 +393,31 @@ private fun GoogleButton(busy: BusyState, onGoogleSignIn: suspend () -> AuthResu
             busy.launch(GOOGLE) { onError(onGoogleSignIn().errorMessage()) }
         },
         modifier = Modifier.testTag(AuthTags.GOOGLE),
+    )
+}
+
+/**
+ * Sign in with Apple, per Apple's button guidelines: the Apple logo and "Continue with Apple", black on a light card
+ * and white on a dark one, the same size and shape as the Google button.
+ */
+@Composable
+private fun AppleButton(busy: BusyState, onAppleSignIn: suspend () -> AuthResult, onError: (String?) -> Unit) {
+    val onDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    ProgressButton(
+        text = stringResource(Res.string.auth_continue_with_apple),
+        inProgress = busy.running == APPLE,
+        enabled = !busy.isBusy,
+        icon = painterResource(Res.drawable.ic_apple_logo),
+        tintIcon = true,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (onDark) Color.White else Color.Black,
+            contentColor = if (onDark) Color.Black else Color.White,
+        ),
+        onClick = {
+            onError(null)
+            busy.launch(APPLE) { onError(onAppleSignIn().errorMessage()) }
+        },
+        modifier = Modifier.testTag(AuthTags.APPLE),
     )
 }
 

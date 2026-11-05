@@ -17,7 +17,9 @@ import androidx.compose.ui.window.ComposeUIViewController
 import com.example.splitwise.data.FirestoreSplitwiseRepository
 import com.example.splitwise.data.LogLevel
 import com.example.splitwise.data.SplitwiseRepository
-import com.example.splitwise.data.auth.GoogleIdTokenProvider
+import com.example.splitwise.data.auth.GoogleTokenResult
+import com.example.splitwise.data.auth.IosAppleSignIn
+import com.example.splitwise.data.auth.IosGoogleIdTokenProvider
 import com.example.splitwise.data.defaultCountry
 import com.example.splitwise.data.log
 import com.example.splitwise.data.settings.AppPreferences
@@ -33,11 +35,12 @@ import dev.gitlive.firebase.firestore.firestore
 import kotlin.concurrent.Volatile
 import kotlin.experimental.ExperimentalNativeApi
 import kotlin.native.Platform
+import platform.Foundation.NSError
 import platform.UIKit.UIViewController
 
 /**
- * What only Swift can reach (Swift-only SDKs), implemented in iosApp (iosApp/iosApp/Bridges.swift) and handed to
- * [MainViewController]. Phase 5 step B adds the Apple sign-in slot beside [googleIdTokenProvider].
+ * What only Swift can reach (Swift-only SDKs, and UIKit presentation), implemented in iosApp
+ * (iosApp/iosApp/Bridges.swift) and handed to [MainViewController]. Each callback is called once, on the main thread.
  */
 interface IosBridges {
     /** PhoneNumberKit: a national [number] ("0300 1234567") as E.164 for [countryIso], or null when it can't exist there. */
@@ -46,8 +49,20 @@ interface IosBridges {
     /** PhoneNumberKit: [phone] grouped the way [countryIso] writes it (kept international when typed with "+"), or null. */
     fun formatPhone(phone: String, countryIso: String): String?
 
-    /** Google sign-in (GIDSignIn, step B). `NotConfiguredGoogleIdTokenProvider` until then. */
-    val googleIdTokenProvider: GoogleIdTokenProvider
+    /**
+     * Google sign-in (GIDSignIn, presented over the key window): the ID and access tokens, Cancelled, NotConfigured
+     * (no CLIENT_ID: no GoogleService-Info.plist in the bundle) or an Error.
+     */
+    fun signInWithGoogle(onResult: (GoogleTokenResult) -> Unit)
+
+    /** Whether this build may ask Apple: it is signed by an Apple team (DEVELOPMENT_TEAM) with the Sign in with Apple capability. */
+    val appleSignInAvailable: Boolean
+
+    /**
+     * Sign in with Apple (ASAuthorizationController, name and email scopes, [hashedNonce] as the request's nonce):
+     * Apple's ID token, authorization code and, on the first authorization only, the formatted name; or the NSError.
+     */
+    fun signInWithApple(hashedNonce: String, onResult: (idToken: String?, authorizationCode: String?, fullName: String?, error: NSError?) -> Unit)
 }
 
 /** Set by [MainViewController] before the first frame. Null in iosTest (no Swift): phone numbers stay as typed. */
@@ -78,10 +93,12 @@ fun MainViewController(bridges: IosBridges): UIViewController {
     iosBridges = bridges
     // Android picks it from the mobile network, then the SIM, then the region; iOS only has the region.
     Currencies.forCountry(defaultCountry())?.let { Currencies.default = it }
+    val google = IosGoogleIdTokenProvider(bridges)
+    val apple = IosAppleSignIn(bridges)
     return ComposeUIViewController {
         val repository = repository
         if (repository != null) {
-            SplitwiseRoot(repository, preferences, bridges.googleIdTokenProvider)
+            SplitwiseRoot(repository, preferences, google, apple)
         } else {
             NotConfigured()
         }

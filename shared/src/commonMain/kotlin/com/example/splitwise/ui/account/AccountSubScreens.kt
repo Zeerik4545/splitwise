@@ -62,6 +62,8 @@ import com.example.splitwise.resources.acct_appearance_title
 import com.example.splitwise.resources.acct_back
 import com.example.splitwise.resources.acct_currency_body
 import com.example.splitwise.resources.acct_currency_title
+import com.example.splitwise.resources.acct_apple_only
+import com.example.splitwise.resources.acct_apple_only_body
 import com.example.splitwise.resources.acct_google_only
 import com.example.splitwise.resources.acct_google_only_body
 import com.example.splitwise.resources.acct_language_follows_device
@@ -107,6 +109,7 @@ import com.example.splitwise.resources.acct_security_title
 import com.example.splitwise.resources.acct_sessions_heading
 import com.example.splitwise.resources.acct_sessions_last_sign_in
 import com.example.splitwise.resources.acct_sessions_method
+import com.example.splitwise.resources.acct_sessions_method_apple
 import com.example.splitwise.resources.acct_sessions_method_google
 import com.example.splitwise.resources.acct_sessions_method_password
 import com.example.splitwise.resources.acct_sessions_note
@@ -356,8 +359,8 @@ fun SecurityScreen(viewModel: SplitwiseViewModel, onBack: () -> Unit, onSignOut:
         if (info.usesPassword) {
             ChangePasswordForm(viewModel, showMessage)
         } else {
-            Text(stringResource(Res.string.acct_google_only), style = MaterialTheme.typography.bodyLarge)
-            Body(stringResource(Res.string.acct_google_only_body))
+            Text(stringResource(if (info.usesApple) Res.string.acct_apple_only else Res.string.acct_google_only), style = MaterialTheme.typography.bodyLarge)
+            Body(stringResource(if (info.usesApple) Res.string.acct_apple_only_body else Res.string.acct_google_only_body))
         }
 
         Heading(Res.string.acct_sessions_heading)
@@ -371,7 +374,13 @@ fun SecurityScreen(viewModel: SplitwiseViewModel, onBack: () -> Unit, onSignOut:
 
 @Composable
 private fun ThisDevice(info: SecurityInfo) {
-    val method = stringResource(if (info.usesPassword) Res.string.acct_sessions_method_password else Res.string.acct_sessions_method_google)
+    val method = stringResource(
+        when {
+            info.usesPassword -> Res.string.acct_sessions_method_password
+            info.usesApple -> Res.string.acct_sessions_method_apple
+            else -> Res.string.acct_sessions_method_google
+        }
+    )
     Block {
         Text(stringResource(Res.string.acct_sessions_this_device), style = MaterialTheme.typography.bodyLarge)
         Body(stringResource(Res.string.acct_sessions_method, method))

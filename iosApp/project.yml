@@ -14,6 +14,10 @@ packages:
   PhoneNumberKit:
     url: https://github.com/marmelroy/PhoneNumberKit
     minorVersion: 4.3.0
+  GoogleSignIn:
+    url: https://github.com/google/GoogleSignIn-iOS
+    # 8.0 shares GTMSessionFetcher 3, AppCheckCore 11 and GoogleUtilities 8 with Firebase 11.8.
+    minorVersion: 8.0.0
 
 targets:
   iosApp:
@@ -36,6 +40,16 @@ targets:
         # Debug talks to the local Firebase emulators over plain http.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+        # Non-empty once DEVELOPMENT_TEAM is set: Bridges.swift then offers Sign in with Apple (else "not set up").
+        OweOrbitAppleTeam: $(DEVELOPMENT_TEAM)
+        # Google sign-in's redirect: once GoogleService-Info.plist is in iosApp/, add its REVERSED_CLIENT_ID here
+        # (docs/IOS_PORT.md, Phase 5 step B), e.g.
+        #   CFBundleURLTypes:
+        #     - CFBundleURLSchemes: [com.googleusercontent.apps.123456789012-abcdefg]
+    entitlements:
+      path: iosApp/iosApp.entitlements
+      properties:
+        com.apple.developer.applesignin: [Default]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.oweorbit.ios
@@ -65,6 +79,8 @@ targets:
         product: FirebaseFirestore
       # Bridges.swift: phone numbers, as libphonenumber does on Android.
       - package: PhoneNumberKit
+      # Bridges.swift: Google sign-in.
+      - package: GoogleSignIn
 
 schemes:
   iosApp:

@@ -29,6 +29,8 @@
 	</dict>
 	<key>NSContactsUsageDescription</key>
 	<string>OweOrbit reads the contacts on this phone only to help you find people to invite. Your contacts aren't uploaded or stored.</string>
+	<key>OweOrbitAppleTeam</key>
+	<string>$(DEVELOPMENT_TEAM)</string>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

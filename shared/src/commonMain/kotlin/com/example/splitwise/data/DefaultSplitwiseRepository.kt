@@ -361,7 +361,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
     }
 
     /** Fake convention: [idToken] is the Google account's email address. */
-    override suspend fun signInWithGoogle(idToken: String): AuthResult {
+    override suspend fun signInWithGoogle(idToken: String, accessToken: String?): AuthResult {
         val cleanEmail = idToken.trim().lowercase()
         if (!isPlausibleEmail(cleanEmail)) {
             return AuthResult.Error("Google sign-in failed. Please try again.")
@@ -529,6 +529,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         val proven = when (proof) {
             is Reauthentication.Password -> reauthenticate(proof.password) == PasswordChangeResult.Success
             is Reauthentication.Google -> Invitation.normalize(proof.idToken) == Invitation.normalize(user.email)
+            is Reauthentication.Apple -> false // the fake has no Apple sign-in (signInWithApple: NotConfigured)
         }
         if (!proven) return AccountDeletionResult.NeedsReauth
         _members.value = _members.value.map { m ->

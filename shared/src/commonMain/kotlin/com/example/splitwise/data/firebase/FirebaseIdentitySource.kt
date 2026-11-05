@@ -6,6 +6,8 @@ import com.example.splitwise.data.AuthenticationRepository
 import com.example.splitwise.data.LogLevel
 import com.example.splitwise.data.Reauthentication
 import com.example.splitwise.data.SessionState
+import com.example.splitwise.data.auth.AppleSignInProvider
+import com.example.splitwise.data.auth.AppleSignInResult
 import com.example.splitwise.data.firebase.dto.UserDto
 import com.example.splitwise.data.firebase.dto.field
 import com.example.splitwise.data.firebase.dto.fieldMap
@@ -51,6 +53,7 @@ internal const val DELETED_ACCOUNT_MESSAGE = "This account was deleted."
 
 /** Firebase Auth's provider ids (GoogleAuthProvider.PROVIDER_ID / EmailAuthProvider.PROVIDER_ID on Android). */
 private const val GOOGLE_PROVIDER = "google.com"
+private const val APPLE_PROVIDER = "apple.com"
 private const val PASSWORD_PROVIDER = "password"
 
 /**
@@ -77,6 +80,8 @@ internal class FirebaseIdentitySource(
     // Main-thread scope for the auth listener's profile load; cancelled in close().
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var profileJob: Job? = null
+    // Set by an Apple re-authentication for deletion; revoked in deleteSignIn (Apple requires it, App Store 5.1.1(v)).
+    private var appleRevocationToken: String? = null
 
     val authUid: String? get() = auth.currentUser?.uid
 
@@ -136,7 +141,8 @@ internal class FirebaseIdentitySource(
     }
 
     private fun FirebaseUser.isVerified(): Boolean =
-        isEmailVerified || providerData.any { it.providerId == GOOGLE_PROVIDER }
+        // Google and Apple vouch for the address (Apple's relay address included).
+        isEmailVerified || providerData.any { it.providerId == GOOGLE_PROVIDER || it.providerId == APPLE_PROVIDER }
 
     /** Single write path for a signed-in session, so [currentUser] and [sessionState] never disagree. */
     private fun publishSignedIn(member: Member, user: FirebaseUser) {
@@ -258,14 +264,14 @@ internal class FirebaseIdentitySource(
         }
     }
 
-    override suspend fun signInWithGoogle(idToken: String): AuthResult {
+    override suspend fun signInWithGoogle(idToken: String, accessToken: String?): AuthResult {
         val failed = "Google sign-in failed. Please try again."
         if (idToken.isBlank()) {
             return AuthResult.Error(failed)
         }
 
         return try {
-            val credential = GoogleAuthProvider.credential(idToken, null)
+            val credential = GoogleAuthProvider.credential(idToken, accessToken)
             val user = auth.signInWithCredential(credential).user ?: return AuthResult.Error(failed)
             if (user.email.isNullOrBlank()) {
                 signOut()
@@ -285,6 +291,51 @@ internal class FirebaseIdentitySource(
             AuthResult.Error(OFFLINE_MESSAGE)
         } catch (e: Exception) {
             log(LogLevel.ERROR, LOG_TAG, "Google sign-in failed", e)
+            AuthResult.Error(failed)
+        }
+    }
+
+    /**
+     * Same policy as [signInWithGoogle]: one account per email, so an Apple ID with the email of an existing account gets
+     * that account (or the collision message). Apple shares the name only on the first authorization: it names a new
+     * profile (and the Auth user, as signUp does), and an existing profile keeps its name. A "Hide My Email" user's email
+     * is an @privaterelay.appleid.com address, so email invitations to their real address don't find them.
+     */
+    override suspend fun signInWithApple(apple: AppleSignInProvider): AuthResult {
+        val failed = "Apple sign-in failed. Please try again."
+        return try {
+            val result = when (val outcome = apple.signIn(auth)) {
+                is AppleSignInResult.Success -> outcome
+                AppleSignInResult.Cancelled -> return AuthResult.Cancelled
+                AppleSignInResult.NotConfigured -> return AuthResult.NotConfigured
+                is AppleSignInResult.Error -> return AuthResult.Error(outcome.message)
+            }
+            val user = auth.currentUser ?: return AuthResult.Error(failed)
+            if (user.email.isNullOrBlank()) {
+                signOut()
+                return AuthResult.Error("This Apple ID didn't share an email address. Please use a different sign-in method.")
+            }
+            val name = result.fullName?.trim()?.ifBlank { null }?.take(PROFILE_NAME_MAX)
+            if (name != null && user.displayName.isNullOrBlank()) {
+                try {
+                    user.setDisplayName(name)
+                } catch (e: Exception) {
+                    log(LogLevel.WARN, LOG_TAG, "Could not update display name in Firebase Auth", e)
+                }
+            }
+            val member = loadOrCreateProfile(user, fallbackName = name) ?: return endDeletedAccount(user)
+            publishSignedIn(member, user)
+            AuthResult.Success(member)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FirebaseAuthUserCollisionException) {
+            AuthResult.Error("An account with this email already exists with a different sign-in method. Sign in with your email and password instead.")
+        } catch (e: FirebaseAuthInvalidCredentialsException) {
+            AuthResult.Error(failed)
+        } catch (e: FirebaseNetworkException) {
+            AuthResult.Error(OFFLINE_MESSAGE)
+        } catch (e: Exception) {
+            log(LogLevel.ERROR, LOG_TAG, "Apple sign-in failed", e)
             AuthResult.Error(failed)
         }
     }
@@ -398,6 +449,7 @@ internal class FirebaseIdentitySource(
         return SecurityInfo(
             usesPassword = PASSWORD_PROVIDER in ids,
             usesGoogle = GOOGLE_PROVIDER in ids,
+            usesApple = APPLE_PROVIDER in ids,
             lastSignInAt = user?.lastSignInMillis?.takeIf { it > 0 },
         )
     }
@@ -439,17 +491,27 @@ internal class FirebaseIdentitySource(
     /** Null once [proof] re-authenticated the signed-in user (Firebase then allows delete()); else the result to return. */
     suspend fun reauthenticateForDeletion(proof: Reauthentication): AccountDeletionResult? {
         val user = auth.currentUser ?: return AccountDeletionResult.Failed(PasswordChangeError.OTHER, dataRemoved = false)
+        appleRevocationToken = null
         val credential = when (proof) {
             is Reauthentication.Password -> {
                 val email = user.email
                 if (email.isNullOrBlank() || proof.password.isEmpty()) return AccountDeletionResult.NeedsReauth
                 EmailAuthProvider.credential(email, proof.password)
             }
-            is Reauthentication.Google -> GoogleAuthProvider.credential(proof.idToken, null)
+            is Reauthentication.Google -> GoogleAuthProvider.credential(proof.idToken, proof.accessToken)
+            is Reauthentication.Apple -> null // the provider re-authenticates itself
         }
         return try {
-            user.reauthenticate(credential)
-            null
+            if (credential != null) {
+                user.reauthenticate(credential)
+                return null
+            }
+            when (val outcome = (proof as Reauthentication.Apple).provider.reauthenticate(user)) {
+                is AppleSignInResult.Success -> null.also { appleRevocationToken = outcome.revocationToken }
+                AppleSignInResult.Cancelled -> AccountDeletionResult.NeedsReauth
+                AppleSignInResult.NotConfigured, is AppleSignInResult.Error ->
+                    AccountDeletionResult.Failed(PasswordChangeError.OTHER, dataRemoved = false)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: FirebaseAuthInvalidUserException) {
@@ -479,6 +541,18 @@ internal class FirebaseIdentitySource(
     /** Last step: deletes the Firebase Auth user and ends the session. The profile tombstone is already written. */
     suspend fun deleteSignIn(): AccountDeletionResult {
         val user = auth.currentUser ?: return AccountDeletionResult.Failed(PasswordChangeError.OTHER, dataRemoved = true)
+        // Apple: revoke the app's Apple tokens first (it needs the signed-in user). A failure doesn't stop the deletion;
+        // the user can still remove OweOrbit under Apple ID > Sign in with Apple.
+        appleRevocationToken?.let { token ->
+            try {
+                auth.revokeAppleToken(token)
+                appleRevocationToken = null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log(LogLevel.WARN, LOG_TAG, "Revoking the Sign in with Apple token failed", e)
+            }
+        }
         return try {
             user.delete()
             signOut()

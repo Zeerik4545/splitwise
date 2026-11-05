@@ -13,6 +13,7 @@ import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import com.example.splitwise.data.auth.CredentialManagerGoogleIdTokenProvider
+import com.example.splitwise.data.auth.WebFlowAppleSignInProvider
 import com.example.splitwise.data.settings.AppPreferences
 import com.example.splitwise.data.sync.SharedPreferencesStore
 import com.example.splitwise.notifications.DeepLinks
@@ -30,6 +31,8 @@ class MainActivity : ComponentActivity() {
   private val pendingOpen = MutableStateFlow<NavKey?>(null)
   // Google's account picker shows over this Activity (sign-in, and re-authentication before deleting the account).
   private val googleIdTokenProvider by lazy { CredentialManagerGoogleIdTokenProvider(this) }
+  // Sign in with Apple's web flow (a Custom Tab) starts from this Activity too.
+  private val appleSignInProvider by lazy { WebFlowAppleSignInProvider(this) }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -45,6 +48,7 @@ class MainActivity : ComponentActivity() {
         repository = container.splitwiseRepository,
         preferences = preferences,
         googleIdTokenProvider = googleIdTokenProvider,
+        appleSignInProvider = appleSignInProvider,
         // testTagsAsResourceId: lets UiAutomator (:benchmark) find Compose nodes by testTag.
         modifier = Modifier.semantics { testTagsAsResourceId = true },
         joinToken = joinToken,

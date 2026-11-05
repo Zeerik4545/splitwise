@@ -51,6 +51,7 @@ import com.example.splitwise.resources.delete_account_dialog_confirm
 import com.example.splitwise.resources.delete_account_dialog_title
 import com.example.splitwise.resources.delete_account_direct
 import com.example.splitwise.resources.delete_account_done
+import com.example.splitwise.resources.delete_account_err_apple
 import com.example.splitwise.resources.delete_account_err_google
 import com.example.splitwise.resources.delete_account_err_not_synced
 import com.example.splitwise.resources.delete_account_err_offline
@@ -58,6 +59,7 @@ import com.example.splitwise.resources.delete_account_err_other
 import com.example.splitwise.resources.delete_account_err_partial
 import com.example.splitwise.resources.delete_account_err_password
 import com.example.splitwise.resources.delete_account_err_too_many
+import com.example.splitwise.resources.delete_account_apple_body
 import com.example.splitwise.resources.delete_account_google_body
 import com.example.splitwise.resources.delete_account_in_group
 import com.example.splitwise.resources.delete_account_kept_body
@@ -72,7 +74,9 @@ import com.example.splitwise.resources.delete_account_title
 import com.example.splitwise.resources.delete_account_you_owe
 import com.example.splitwise.data.AccountDeletionResult
 import com.example.splitwise.data.Reauthentication
+import com.example.splitwise.data.auth.AppleSignInProvider
 import com.example.splitwise.data.auth.GoogleIdTokenProvider
+import com.example.splitwise.data.auth.NotConfiguredAppleSignIn
 import com.example.splitwise.data.auth.GoogleTokenResult
 import com.example.splitwise.data.model.Debt
 import com.example.splitwise.data.settings.PasswordChangeError
@@ -83,9 +87,12 @@ import kotlinx.coroutines.launch
 
 /**
  * Google re-authentication before deleting an account: MainActivity provides the Activity's, UI tests a fake; without
- * one, Google says it isn't set up. Sign in with Apple joins it on iOS.
+ * one, Google says it isn't set up.
  */
 val LocalGoogleIdTokenProvider = staticCompositionLocalOf { GoogleIdTokenProvider { GoogleTokenResult.NotConfigured } }
+
+/** Apple re-authentication before deleting an Apple account (SplitwiseRoot provides the platform's). */
+val LocalAppleSignInProvider = staticCompositionLocalOf<AppleSignInProvider> { NotConfiguredAppleSignIn }
 
 /**
  * Account deletion (docs/PLAN.md M9): what goes and what stays; the open balances, if any, and nothing else; otherwise
@@ -95,6 +102,7 @@ val LocalGoogleIdTokenProvider = staticCompositionLocalOf { GoogleIdTokenProvide
 fun DeleteAccountScreen(viewModel: SplitwiseViewModel, onBack: () -> Unit) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val usesPassword = remember { viewModel.securityInfo().usesPassword }
+    val usesApple = remember { !usesPassword && viewModel.securityInfo().usesApple }
     // Plain remember, not rememberSaveable: the password must not land in saved instance state.
     var password by remember { mutableStateOf("") }
     var confirming by remember { mutableStateOf(false) }
@@ -107,22 +115,23 @@ fun DeleteAccountScreen(viewModel: SplitwiseViewModel, onBack: () -> Unit) {
     var visited by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) { if (!visited) { visited = true; viewModel.clearDeletionResult() } }
     val busy = fetchingToken || deleting
-    val error = tokenError ?: result?.let { errorText(it, usesPassword) }?.let { stringResource(it) }
+    val error = tokenError ?: result?.let { errorText(it, usesPassword, usesApple) }?.let { stringResource(it) }
     val scope = rememberCoroutineScope()
     val actions = LocalPlatformActions.current
     val google = LocalGoogleIdTokenProvider.current
+    val apple = LocalAppleSignInProvider.current
     val openBalances = (result as? AccountDeletionResult.Blocked)?.openBalances ?: uiState.overallDebts
     val back = { if (!busy) onBack() }
     BackHandler(onBack = back)
 
     fun delete() = scope.launch {
         tokenError = null
-        val proof = if (usesPassword) Reauthentication.Password(password) else {
+        val proof = if (usesPassword) Reauthentication.Password(password) else if (usesApple) Reauthentication.Apple(apple) else {
             fetchingToken = true
             val token = google.getIdToken()
             fetchingToken = false
             when (token) {
-                is GoogleTokenResult.Success -> Reauthentication.Google(token.idToken)
+                is GoogleTokenResult.Success -> Reauthentication.Google(token.idToken, token.accessToken)
                 GoogleTokenResult.Cancelled -> null
                 GoogleTokenResult.NotConfigured -> null.also { tokenError = getString(Res.string.auth_google_not_configured) }
                 is GoogleTokenResult.Error -> null.also { tokenError = token.message }
@@ -167,7 +176,7 @@ fun DeleteAccountScreen(viewModel: SplitwiseViewModel, onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
             )
         } else {
-            Body(stringResource(Res.string.delete_account_google_body))
+            Body(stringResource(if (usesApple) Res.string.delete_account_apple_body else Res.string.delete_account_google_body))
         }
         error?.let {
             Text(
@@ -215,10 +224,14 @@ fun DeleteAccountScreen(viewModel: SplitwiseViewModel, onBack: () -> Unit) {
     }
 }
 
-private fun errorText(result: AccountDeletionResult, usesPassword: Boolean): StringResource? = when (result) {
+private fun errorText(result: AccountDeletionResult, usesPassword: Boolean, usesApple: Boolean): StringResource? = when (result) {
     AccountDeletionResult.Done, is AccountDeletionResult.Blocked -> null
     AccountDeletionResult.NotSynced -> Res.string.delete_account_err_not_synced
-    AccountDeletionResult.NeedsReauth -> if (usesPassword) Res.string.delete_account_err_password else Res.string.delete_account_err_google
+    AccountDeletionResult.NeedsReauth -> when {
+        usesPassword -> Res.string.delete_account_err_password
+        usesApple -> Res.string.delete_account_err_apple
+        else -> Res.string.delete_account_err_google
+    }
     is AccountDeletionResult.Failed -> when {
         result.dataRemoved -> Res.string.delete_account_err_partial
         result.error == PasswordChangeError.OFFLINE -> Res.string.delete_account_err_offline

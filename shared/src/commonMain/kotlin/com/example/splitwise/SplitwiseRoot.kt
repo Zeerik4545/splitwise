@@ -11,11 +11,13 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import com.example.splitwise.data.SplitwiseRepository
+import com.example.splitwise.data.auth.AppleSignInProvider
 import com.example.splitwise.data.auth.GoogleIdTokenProvider
 import com.example.splitwise.data.settings.AppPreferences
 import com.example.splitwise.notifications.NotificationPermissionPrompt
 import com.example.splitwise.theme.SplitwiseTheme
 import com.example.splitwise.ui.account.LocalAppPreferences
+import com.example.splitwise.ui.account.LocalAppleSignInProvider
 import com.example.splitwise.ui.account.LocalGoogleIdTokenProvider
 
 /**
@@ -30,6 +32,7 @@ fun SplitwiseRoot(
     repository: SplitwiseRepository,
     preferences: AppPreferences,
     googleIdTokenProvider: GoogleIdTokenProvider,
+    appleSignInProvider: AppleSignInProvider,
     modifier: Modifier = Modifier,
     joinToken: String? = null,
     onJoinHandled: () -> Unit = {},
@@ -41,10 +44,15 @@ fun SplitwiseRoot(
     val themeMode by preferences.themeMode.collectAsStateWithLifecycle()
     SplitwiseTheme(darkTheme = themeMode.useDark(isSystemInDarkTheme())) {
         Surface(modifier = Modifier.fillMaxSize().then(modifier), color = MaterialTheme.colorScheme.background) {
-            CompositionLocalProvider(LocalAppPreferences provides preferences, LocalGoogleIdTokenProvider provides googleIdTokenProvider) {
+            CompositionLocalProvider(
+                LocalAppPreferences provides preferences,
+                LocalGoogleIdTokenProvider provides googleIdTokenProvider,
+                LocalAppleSignInProvider provides appleSignInProvider,
+            ) {
                 MainNavigation(
                     repository = repository,
                     googleIdTokenProvider = googleIdTokenProvider,
+                    appleSignInProvider = appleSignInProvider,
                     joinToken = joinToken,
                     onJoinHandled = onJoinHandled,
                     openLink = openLink,

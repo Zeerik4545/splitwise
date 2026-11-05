@@ -6,7 +6,9 @@ import com.example.splitwise.resources.auth_error_email_required
 import com.example.splitwise.data.AuthResult
 import com.example.splitwise.data.AuthenticationRepository
 import com.example.splitwise.data.SessionState
+import com.example.splitwise.data.auth.AppleSignInProvider
 import com.example.splitwise.data.auth.GoogleTokenResult
+import com.example.splitwise.data.auth.NotConfiguredAppleSignIn
 import com.example.splitwise.data.model.Member
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,9 +38,15 @@ class AuthViewModelTest {
             return if (password == "right") AuthResult.Success(member) else AuthResult.Error("Wrong password")
         }
 
-        override suspend fun signInWithGoogle(idToken: String): AuthResult {
-            calls += "google:$idToken"
+        override suspend fun signInWithGoogle(idToken: String, accessToken: String?): AuthResult {
+            calls += "google:$idToken" + (accessToken?.let { ":$it" } ?: "")
             return AuthResult.Success(member)
+        }
+
+        var appleResult: AuthResult = AuthResult.NotConfigured
+        override suspend fun signInWithApple(apple: AppleSignInProvider): AuthResult {
+            calls += "apple"
+            return appleResult
         }
 
         override suspend fun sendPasswordReset(email: String): Result<Unit> {
@@ -119,6 +127,22 @@ class AuthViewModelTest {
             viewModel.signInWithGoogle(GoogleTokenResult.Error("Network down"), "not set up"),
         )
         assertTrue(repo.calls.isEmpty())
+    }
+
+    @Test
+    fun google_iosAccessToken_isPassedOn() = runTest {
+        viewModel.signInWithGoogle(GoogleTokenResult.Success("id-1", accessToken = "access-1"), "not set up")
+        assertEquals(listOf("google:id-1:access-1"), repo.calls)
+    }
+
+    @Test
+    fun apple_notConfigured_showsTheGivenText_otherResultsPassThrough() = runTest {
+        assertEquals(AuthResult.Error("Apple not set up"), viewModel.signInWithApple(NotConfiguredAppleSignIn, "Apple not set up"))
+        repo.appleResult = AuthResult.Cancelled
+        assertSame(AuthResult.Cancelled, viewModel.signInWithApple(NotConfiguredAppleSignIn, "Apple not set up"))
+        repo.appleResult = AuthResult.Success(member)
+        assertEquals(AuthResult.Success(member), viewModel.signInWithApple(NotConfiguredAppleSignIn, "Apple not set up"))
+        assertEquals(listOf("apple", "apple", "apple"), repo.calls)
     }
 
     @Test

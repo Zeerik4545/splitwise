@@ -140,8 +140,8 @@ class ScreenshotSuiteTest {
         val synced = SyncState.Synced(fromCache = false, lastSyncedAt = null)
         val ok = AuthResult.Success(me)
         when (mode) {
-            Mode.SIGN_IN -> SignInScreen({ _, _ -> ok }, { ok }, {}, {})
-            Mode.CREATE -> CreateAccountScreen({ _, _, _ -> ok }, { ok }, {})
+            Mode.SIGN_IN -> SignInScreen({ _, _ -> ok }, { ok }, { ok }, {}, {})
+            Mode.CREATE -> CreateAccountScreen({ _, _, _ -> ok }, { ok }, { ok }, {})
             Mode.VERIFY -> VerifyEmailScreen("alex@example.com", { Result.success(false) }, { Result.success(Unit) }, {})
             Mode.EMPTY_OVERVIEW -> OverviewScreen(empty, me.id, synced, {}, {}, {}, {}, {})
             Mode.EMPTY_GROUPS -> GroupsAndPeopleScreen(

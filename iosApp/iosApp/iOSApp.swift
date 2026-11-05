@@ -1,3 +1,4 @@
+import GoogleSignIn
 import Shared
 import SwiftUI
 
@@ -10,6 +11,8 @@ struct iOSApp: App {
     var body: some Scene {
         WindowGroup {
             ComposeView().ignoresSafeArea()
+                // Google sign-in returns through the reversed client id URL scheme (project.yml CFBundleURLTypes).
+                .onOpenURL { GIDSignIn.sharedInstance.handle($0) }
         }
     }
 }

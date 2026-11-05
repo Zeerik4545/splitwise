@@ -3,6 +3,7 @@ package com.example.splitwise.data.firebase
 import com.example.splitwise.data.settings.PasswordChangeError
 import dev.gitlive.firebase.FirebaseNetworkException
 import dev.gitlive.firebase.FirebaseTooManyRequestsException
+import dev.gitlive.firebase.auth.FirebaseAuth
 import dev.gitlive.firebase.auth.FirebaseAuthInvalidCredentialsException
 import dev.gitlive.firebase.auth.FirebaseAuthWeakPasswordException
 import dev.gitlive.firebase.auth.FirebaseUser
@@ -30,3 +31,10 @@ internal expect val FirebaseUser.lastSignInMillis: Long?
  * The log still gets the exception itself.
  */
 internal expect val Exception.userMessage: String?
+
+/**
+ * Revokes the signed-in user's Sign in with Apple tokens, which Apple requires when the account is deleted. [token]:
+ * Apple's authorization code on iOS (`revokeTokenWithAuthorizationCode`), the web flow credential's access token on
+ * Android (`revokeAccessToken`). GitLive doesn't wrap either. Throws on failure. The Auth emulator has no revoke endpoint.
+ */
+internal expect suspend fun FirebaseAuth.revokeAppleToken(token: String)
