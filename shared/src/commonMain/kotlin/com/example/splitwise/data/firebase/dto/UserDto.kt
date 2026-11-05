@@ -3,8 +3,8 @@ package com.example.splitwise.data.firebase.dto
 import com.example.splitwise.data.DELETED_USER_COLOR
 import com.example.splitwise.data.DELETED_USER_NAME
 import com.example.splitwise.data.model.Member
-import com.google.firebase.firestore.DocumentSnapshot
-import com.google.firebase.firestore.FieldValue
+import dev.gitlive.firebase.firestore.DocumentSnapshot
+import dev.gitlive.firebase.firestore.FieldValue
 
 /** `users/{uid}` (schema v1, unchanged in v2) <-> [Member]. */
 internal object UserDto {
@@ -60,7 +60,7 @@ internal object UserDto {
         EMAIL to "",
         AVATAR_COLOR to DELETED_USER_COLOR,
         FRIEND_IDS to emptyList<String>(),
-        DEFAULT_CURRENCY to FieldValue.delete(),
+        DEFAULT_CURRENCY to FieldValue.delete,
         DELETED to true,
     )
 

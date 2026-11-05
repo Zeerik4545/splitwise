@@ -1,13 +1,16 @@
 package com.example.splitwise.data.firebase
 
-import android.util.Log
 import com.example.splitwise.data.AddFriendResult
+import com.example.splitwise.data.LogLevel
 import com.example.splitwise.data.PhoneNumbers
 import com.example.splitwise.data.PhoneTakenException
 import com.example.splitwise.data.firebase.dto.GroupDto
 import com.example.splitwise.data.firebase.dto.InvitationDto
 import com.example.splitwise.data.firebase.dto.UserDto
+import com.example.splitwise.data.firebase.dto.fieldMap
+import com.example.splitwise.data.firebase.dto.string
 import com.example.splitwise.data.isPlausibleEmail
+import com.example.splitwise.data.log
 import com.example.splitwise.data.model.Group
 import com.example.splitwise.data.model.Invitation
 import com.example.splitwise.data.model.Expense
@@ -17,15 +20,13 @@ import com.example.splitwise.data.model.Settlement
 import com.example.splitwise.data.sync.PendingWrites
 import com.example.splitwise.data.sync.QueuedWrite
 import com.example.splitwise.domain.ledger.MembershipPolicy
-import com.google.firebase.firestore.FieldValue
-import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.SetOptions
-import com.google.firebase.firestore.Source
-import com.google.firebase.firestore.WriteBatch
+import dev.gitlive.firebase.firestore.FieldValue
+import dev.gitlive.firebase.firestore.FirebaseFirestore
+import dev.gitlive.firebase.firestore.Source
+import dev.gitlive.firebase.firestore.WriteBatch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.tasks.await
 
 /** User profiles (members) plus friend writes. Unknown emails become friend invitations, never placeholder users. */
 internal class UsersSource(
@@ -79,7 +80,7 @@ internal class UsersSource(
                 existing.id in current.friendIds -> AddFriendResult.AlreadyFriends(existing)
                 else -> {
                     writes.submit(QueuedWrite(QueuedWrite.Kind.FRIEND, existing.id, existing.name)) {
-                        firestore.batch().linkFriends(firestore, current.id, existing.id).commit().await()
+                        firestore.batch().linkFriends(firestore, current.id, existing.id).commit()
                     }
                     val updated = current.copy(friendIds = (current.friendIds + existing.id).distinct())
                     identity.setCurrentUser(updated)
@@ -88,8 +89,8 @@ internal class UsersSource(
                 }
             }
         } catch (e: Exception) {
-            Log.e(LOG_TAG, "Failed to add friend by email", e)
-            AddFriendResult.Error(e.localizedMessage ?: "Failed to add friend")
+            log(LogLevel.ERROR, LOG_TAG, "Failed to add friend by email", e)
+            AddFriendResult.Error(e.message ?: "Failed to add friend")
         }
     }
 
@@ -100,9 +101,9 @@ internal class UsersSource(
         MembershipPolicy.requireCanUnfriend(current.id, friend, expenses, settlements)
         val users = firestore.collection(UserDto.COLLECTION)
         firestore.batch()
-            .update(users.document(current.id), UserDto.FRIEND_IDS, FieldValue.arrayRemove(friendId))
-            .update(users.document(friendId), UserDto.FRIEND_IDS, FieldValue.arrayRemove(current.id))
-            .commit().await()
+            .update(users.document(current.id), mapOf(UserDto.FRIEND_IDS to FieldValue.arrayRemove(friendId)))
+            .update(users.document(friendId), mapOf(UserDto.FRIEND_IDS to FieldValue.arrayRemove(current.id)))
+            .commit()
         val updated = current.copy(friendIds = current.friendIds - friendId)
         identity.setCurrentUser(updated)
         _members.value = _members.value.map { if (it.id == current.id) updated else it }
@@ -116,7 +117,7 @@ internal class UsersSource(
     private fun lookupRef(e164: String) = firestore.collection(LOOKUP).document(PhoneNumbers.lookupKey(e164))
 
     suspend fun phone(): Result<String?> = runCatching {
-        privateRef(requireNotNull(identity.authUid) { "No user logged in" }).get().await().getString(PHONE)
+        privateRef(requireNotNull(identity.authUid) { "No user logged in" }).get().fieldMap().string(PHONE)
     }
 
     /**
@@ -126,25 +127,25 @@ internal class UsersSource(
     suspend fun setPhone(raw: String): Result<String?> = runCatching {
         val uid = requireNotNull(identity.authUid) { "No user logged in" }
         val new = if (raw.isBlank()) null else requireNotNull(PhoneNumbers.toE164(raw)) { INVALID_PHONE }
-        val old = privateRef(uid).get(Source.SERVER).await().getString(PHONE)
+        val old = privateRef(uid).get(Source.SERVER).fieldMap().string(PHONE)
         if (new == old) return@runCatching new
-        if (new != null && lookupRef(new).get(Source.SERVER).await().getString(UID).let { it != null && it != uid }) {
+        if (new != null && lookupRef(new).get(Source.SERVER).fieldMap().string(UID).let { it != null && it != uid }) {
             throw PhoneTakenException()
         }
         val batch = firestore.batch()
         if (new == null) batch.delete(privateRef(uid)) else batch.set(privateRef(uid), mapOf(PHONE to new))
         old?.let { batch.delete(lookupRef(it)) }
         new?.let { batch.set(lookupRef(it), mapOf(UID to uid)) }
-        batch.commit().await()
+        batch.commit()
         new
     }
 
     /** `userLookup/{hash}` -> uid -> the synced profile (read from the server for an account newer than the snapshot). */
     suspend fun findByPhone(raw: String): Result<Member?> = runCatching {
         val e164 = requireNotNull(PhoneNumbers.toE164(raw)) { INVALID_PHONE }
-        val uid = lookupRef(e164).get(Source.SERVER).await().getString(UID) ?: return@runCatching null
+        val uid = lookupRef(e164).get(Source.SERVER).fieldMap().string(UID) ?: return@runCatching null
         _members.value.find { it.id == uid }
-            ?: UserDto.fromSnapshot(firestore.collection(UserDto.COLLECTION).document(uid).get().await())
+            ?: UserDto.fromSnapshot(firestore.collection(UserDto.COLLECTION).document(uid).get())
                 // Listed until the next snapshot, so adding them as a friend by their email finds them.
                 ?.also { found -> _members.value = _members.value + found }
     }
@@ -156,16 +157,16 @@ internal class UsersSource(
      */
     suspend fun eraseAccount(uid: String) {
         val me = firestore.collection(UserDto.COLLECTION).document(uid)
-        val phone = privateRef(uid).get(Source.SERVER).await().getString(PHONE)
-        val devices = me.collection(DEVICES).get(Source.SERVER).await().documents.map { it.id }
-        val invitations = firestore.collection(InvitationDto.COLLECTION).whereEqualTo(InvitationDto.INVITED_BY, uid)
-            .get(Source.SERVER).await().documents.map { it.id }
-        val groups = firestore.collection(GroupDto.COLLECTION).whereArrayContains(GroupDto.MEMBER_IDS, uid)
-            .get(Source.SERVER).await().documents.mapNotNull(GroupDto::fromSnapshot)
+        val phone = privateRef(uid).get(Source.SERVER).fieldMap().string(PHONE)
+        val devices = me.collection(DEVICES).get(Source.SERVER).documents.map { it.id }
+        val invitations = firestore.collection(InvitationDto.COLLECTION).where { InvitationDto.INVITED_BY equalTo uid }
+            .get(Source.SERVER).documents.map { it.id }
+        val groups = firestore.collection(GroupDto.COLLECTION).where { GroupDto.MEMBER_IDS contains uid }
+            .get(Source.SERVER).documents.mapNotNull(GroupDto::fromSnapshot)
         // Only profiles that exist (an update of a missing doc fails the batch): both sides of each friendship.
         val myFriends = _members.value.find { it.id == uid }?.friendIds.orEmpty()
         val friends = _members.value.filter { it.id != uid && (it.id in myFriends || uid in it.friendIds) }.map { it.id }
-        firestore.batch().eraseAccount(firestore, uid, phone, devices, invitations, friends, groups).commit().await()
+        firestore.batch().eraseAccount(firestore, uid, phone, devices, invitations, friends, groups).commit()
     }
 
     internal companion object {
@@ -182,8 +183,8 @@ internal class UsersSource(
 /** Adds each user to the other's `friendIds` (the rules let you add your own uid to another user's list). */
 internal fun WriteBatch.linkFriends(firestore: FirebaseFirestore, userId: String, friendId: String): WriteBatch {
     val users = firestore.collection(UserDto.COLLECTION)
-    update(users.document(userId), UserDto.FRIEND_IDS, FieldValue.arrayUnion(friendId))
-    update(users.document(friendId), UserDto.FRIEND_IDS, FieldValue.arrayUnion(userId))
+    update(users.document(userId), mapOf(UserDto.FRIEND_IDS to FieldValue.arrayUnion(friendId)))
+    update(users.document(friendId), mapOf(UserDto.FRIEND_IDS to FieldValue.arrayUnion(userId)))
     return this
 }
 
@@ -196,27 +197,27 @@ internal fun WriteBatch.linkFriends(firestore: FirebaseFirestore, userId: String
  * Top-level so the rules tests commit exactly this.
  * ponytail: one batch, so at most 500 writes (friends are capped at 200); chunk it if someone ever hits that.
  */
-internal fun WriteBatch.eraseAccount(
+fun WriteBatch.eraseAccount(
     firestore: FirebaseFirestore, uid: String, phone: String?, deviceIds: List<String>, invitationIds: List<String>, friendIds: List<String>,
     groups: List<Group> = emptyList(),
 ): WriteBatch {
     val users = firestore.collection(UserDto.COLLECTION)
     val me = users.document(uid)
-    set(me, UserDto.tombstone(uid), SetOptions.merge())
+    set(me, UserDto.tombstone(uid), merge = true)
     phone?.let {
         delete(me.collection(UsersSource.PRIVATE).document(UsersSource.PROFILE))
         delete(firestore.collection(UsersSource.LOOKUP).document(PhoneNumbers.lookupKey(it)))
     }
     deviceIds.forEach { delete(me.collection(UsersSource.DEVICES).document(it)) }
     invitationIds.forEach { delete(firestore.collection(InvitationDto.COLLECTION).document(it)) }
-    friendIds.forEach { update(users.document(it), UserDto.FRIEND_IDS, FieldValue.arrayRemove(uid)) }
+    friendIds.forEach { update(users.document(it), mapOf(UserDto.FRIEND_IDS to FieldValue.arrayRemove(uid))) }
     for (group in groups) {
         val ref = firestore.collection(GroupDto.COLLECTION).document(group.id)
         if (group.createdBy != uid) {
-            update(ref, GroupDto.MEMBER_IDS, FieldValue.arrayRemove(uid))
+            update(ref, mapOf(GroupDto.MEMBER_IDS to FieldValue.arrayRemove(uid)))
         } else {
             val heir = group.memberIds.firstOrNull { it != uid } ?: continue
-            update(ref, GroupDto.MEMBER_IDS, FieldValue.arrayRemove(uid), GroupDto.CREATED_BY, heir)
+            update(ref, mapOf(GroupDto.MEMBER_IDS to FieldValue.arrayRemove(uid), GroupDto.CREATED_BY to heir))
         }
     }
     return this

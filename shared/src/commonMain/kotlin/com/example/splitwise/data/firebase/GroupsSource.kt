@@ -18,13 +18,12 @@ import com.example.splitwise.data.sync.PendingWrites
 import com.example.splitwise.data.sync.QueuedWrite
 import com.example.splitwise.domain.ledger.LedgerValidation
 import com.example.splitwise.domain.ledger.MembershipPolicy
-import com.google.firebase.firestore.FieldValue
-import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.Query
+import dev.gitlive.firebase.firestore.Direction
+import dev.gitlive.firebase.firestore.FieldValue
+import dev.gitlive.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.tasks.await
 
 /**
  * Groups the signed-in user is a member of and each one's activity log, plus group and membership
@@ -48,11 +47,11 @@ internal class GroupsSource(private val firestore: FirebaseFirestore, private va
     /** [onChanged] runs when the groups or their confirmed set change, so group-scoped listeners can follow membership. */
     fun liveQuery(userId: String, onChanged: () -> Unit) = LiveQuery(
         GroupDto.COLLECTION,
-        firestore.collection(GroupDto.COLLECTION).whereArrayContains(GroupDto.MEMBER_IDS, userId),
+        firestore.collection(GroupDto.COLLECTION).where { GroupDto.MEMBER_IDS contains userId },
         includeMetadataChanges = true
     ) { snapshot ->
         val groups = snapshot.documents.mapNotNull(GroupDto::fromSnapshot)
-        val confirmed = snapshot.documents.filterNot { it.metadata.hasPendingWrites() }.map { it.id }.toSet()
+        val confirmed = snapshot.documents.filterNot { it.metadata.hasPendingWrites }.map { it.id }.toSet()
         if (groups == _groups.value && confirmed == confirmedGroupIds) return@LiveQuery
         _groups.value = groups
         confirmedGroupIds = confirmed
@@ -67,7 +66,7 @@ internal class GroupsSource(private val firestore: FirebaseFirestore, private va
     fun eventQueries(groupIds: Collection<String>): List<LiveQuery> = groupIds.map { groupId ->
         val key = "${GroupEventDto.COLLECTION}/group/$groupId"
         val query = ref(groupId).collection(GroupEventDto.COLLECTION)
-            .orderBy(GroupEventDto.CREATED_AT, Query.Direction.DESCENDING).limit(EVENT_LIMIT)
+            .orderBy(GroupEventDto.CREATED_AT, Direction.DESCENDING).limit(EVENT_LIMIT)
         LiveQuery(key, query, dropOnDenied = true, onRemoved = { eventResults.remove(key) }) { snapshot ->
             eventResults.put(key, snapshot.documents.mapNotNull { GroupEventDto.fromSnapshot(groupId, it) })
         }
@@ -82,7 +81,7 @@ internal class GroupsSource(private val firestore: FirebaseFirestore, private va
     /** The loaded group, else a one-off read (e.g. right after creating it, before the listener caught up). */
     suspend fun find(groupId: String): Group =
         _groups.value.find { it.id == groupId }
-            ?: runCatching { GroupDto.fromSnapshot(ref(groupId).get().await()) }.getOrNull()
+            ?: runCatching { GroupDto.fromSnapshot(ref(groupId).get()) }.getOrNull()
             ?: throw IllegalArgumentException("This group isn't available. You may no longer be a member.")
 
     /**
@@ -112,7 +111,7 @@ internal class GroupsSource(private val firestore: FirebaseFirestore, private va
         if (changes.isEmpty()) return@runCatching
         firestore.batch().update(ref(groupId), GroupDto.detailsUpdate(updated.name, category))
             .logGroupEvent(firestore, groupEvent(groupId, GroupEventType.GROUP_UPDATED, userId, userName, details = changes))
-            .commit().await()
+            .commit()
     }
 
     suspend fun addGuest(groupId: String, name: String, userId: String?, userName: String): Result<Guest> = runCatching {
@@ -121,9 +120,9 @@ internal class GroupsSource(private val firestore: FirebaseFirestore, private va
         require(group.guests.size < MembershipPolicy.MAX_GUESTS) { "A group can have at most ${MembershipPolicy.MAX_GUESTS} guests" }
         val guest = Guest(Guest.ID_PREFIX + newId(), name.trim())
         requireValidGuests(group.guests + guest)
-        firestore.batch().update(ref(groupId), GroupDto.GUESTS, FieldValue.arrayUnion(GroupDto.guestToMap(guest)))
+        firestore.batch().update(ref(groupId), mapOf(GroupDto.GUESTS to FieldValue.arrayUnion(GroupDto.guestToMap(guest))))
             .logGroupEvent(firestore, groupEvent(groupId, GroupEventType.GUEST_ADDED, userId, userName, guest.id, guest.name))
-            .commit().await()
+            .commit()
         guest
     }
 
@@ -136,9 +135,9 @@ internal class GroupsSource(private val firestore: FirebaseFirestore, private va
             "A group can have at most ${LedgerValidation.MAX_GROUP_MEMBERS} members"
         }
         val name = memberName?.trim()?.take(LedgerValidation.MAX_NAME_LENGTH)?.ifEmpty { null }
-        firestore.batch().update(ref(groupId), GroupDto.MEMBER_IDS, FieldValue.arrayUnion(memberId))
+        firestore.batch().update(ref(groupId), mapOf(GroupDto.MEMBER_IDS to FieldValue.arrayUnion(memberId)))
             .logGroupEvent(firestore, groupEvent(groupId, GroupEventType.MEMBER_ADDED, userId, userName, memberId, name))
-            .commit().await()
+            .commit()
     }
 
     /**
@@ -160,12 +159,12 @@ internal class GroupsSource(private val firestore: FirebaseFirestore, private va
         MembershipPolicy.requireCanLeave(memberOrGuestId, group, expenses, settlements)
         val guest = group.guests.find { it.id == memberOrGuestId }
         val batch = if (guest != null) {
-            firestore.batch().update(ref(groupId), GroupDto.GUESTS, FieldValue.arrayRemove(GroupDto.guestToMap(guest)))
+            firestore.batch().update(ref(groupId), mapOf(GroupDto.GUESTS to FieldValue.arrayRemove(GroupDto.guestToMap(guest))))
         } else {
-            firestore.batch().update(ref(groupId), GroupDto.MEMBER_IDS, FieldValue.arrayRemove(memberOrGuestId))
+            firestore.batch().update(ref(groupId), mapOf(GroupDto.MEMBER_IDS to FieldValue.arrayRemove(memberOrGuestId)))
         }
         val event = groupEvent(groupId, GroupEventType.MEMBER_REMOVED, userId, userName, memberOrGuestId, guest?.name ?: memberName)
-        batch.logGroupEvent(firestore, event).commit().await()
+        batch.logGroupEvent(firestore, event).commit()
     }
 
     /** Removes [userId] from the group; blocked for the owner and while they have an open balance. */
@@ -175,9 +174,9 @@ internal class GroupsSource(private val firestore: FirebaseFirestore, private va
         requireNotNull(userId) { "No user logged in" }
         val group = find(groupId)
         MembershipPolicy.requireCanLeave(userId, group, expenses, settlements)
-        firestore.batch().update(ref(groupId), GroupDto.MEMBER_IDS, FieldValue.arrayRemove(userId))
+        firestore.batch().update(ref(groupId), mapOf(GroupDto.MEMBER_IDS to FieldValue.arrayRemove(userId)))
             .logGroupEvent(firestore, groupEvent(groupId, GroupEventType.MEMBER_LEFT, userId, userName))
-            .commit().await()
+            .commit()
     }
 
     /** See [com.example.splitwise.data.LedgerRepository.deleteGroup]. [invitationIds]: the owner's invitations to it. */
@@ -190,7 +189,7 @@ internal class GroupsSource(private val firestore: FirebaseFirestore, private va
         val batch = firestore.batch().delete(ref(groupId))
         group.joinToken?.let { batch.delete(firestore.collection(GroupLinksSource.COLLECTION).document(it)) }
         invitationIds.forEach { batch.delete(firestore.collection(InvitationDto.COLLECTION).document(it)) }
-        batch.commit().await()
+        batch.commit()
     }
 
     private fun requireValidGuests(guests: List<Guest>) {

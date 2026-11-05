@@ -13,6 +13,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.splitwise.MainActivity
 import com.example.splitwise.R
+import com.example.splitwise.data.sync.QueuedWrite
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -39,7 +40,7 @@ class Push(
     private val auth: FirebaseAuth,
     private val firestore: FirebaseFirestore,
     private val relayUrl: String,
-) {
+) : PushNotifier {
     private val messaging get() = FirebaseMessaging.getInstance()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     /** This install's id, kept by [register] so sign-out can delete the doc at once. */
@@ -60,8 +61,10 @@ class Push(
     private fun device(uid: String, id: String) =
         firestore.collection("users").document(uid).collection("devices").document(id)
 
+    override fun register(uid: String) = register(uid, null)
+
     /** A session started (sign-in, app start) or FCM rotated the [token]: this device's doc holds the current one. */
-    fun register(uid: String, token: String? = null) {
+    private fun register(uid: String, token: String?) {
         scope.launch {
             runCatching {
                 val id = FirebaseInstallations.getInstance().id.await().also { deviceId = it }
@@ -81,7 +84,7 @@ class Push(
      * user only goes out at their next sign-in, so when [online] this waits (briefly) for the server. The FCM token is
      * deleted too, so a doc that survives offline points at a dead token the relay prunes; what's on screen is cleared.
      */
-    suspend fun unregister(uid: String, online: Boolean) {
+    override suspend fun unregister(uid: String, online: Boolean) {
         NotificationManagerCompat.from(context).cancelAll()
         deviceId?.let { id ->
             val delete = device(uid, id).delete()
@@ -89,6 +92,10 @@ class Push(
         }
         messaging.deleteToken() // runs on its own; needs no signed-in user
     }
+
+    override fun confirmed(write: QueuedWrite) = notify(RelayEvent.confirmed(write))
+    override fun expenseChanged(expenseId: String) = notify(RelayEvent.expenseChanged(expenseId))
+    override fun memberAdded(groupId: String, memberId: String) = notify(RelayEvent.memberAdded(groupId, memberId))
 
     /**
      * Tells the relay what the signed-in user just did (after the server confirmed it); the relay works out who

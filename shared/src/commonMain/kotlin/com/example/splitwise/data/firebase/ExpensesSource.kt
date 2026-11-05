@@ -12,13 +12,16 @@ import com.example.splitwise.data.sync.PendingWrites
 import com.example.splitwise.data.sync.QueuedWrite
 import com.example.splitwise.domain.ledger.ExpensePolicy
 import com.example.splitwise.domain.ledger.MembershipPolicy
-import com.google.firebase.firestore.DocumentReference
-import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.FirebaseFirestoreException
-import com.google.firebase.firestore.Query
-import com.google.firebase.firestore.Transaction
+import dev.gitlive.firebase.firestore.Direction
+import dev.gitlive.firebase.firestore.DocumentReference
+import dev.gitlive.firebase.firestore.FirebaseFirestore
+import dev.gitlive.firebase.firestore.FirebaseFirestoreException
+import dev.gitlive.firebase.firestore.FirestoreExceptionCode
+import dev.gitlive.firebase.firestore.Query
+import dev.gitlive.firebase.firestore.Transaction
+import dev.gitlive.firebase.firestore.code
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.tasks.await
+import kotlin.time.Clock
 
 /**
  * Expenses the signed-in user participates in, plus every expense of each group they belong to
@@ -35,8 +38,8 @@ internal class ExpensesSource(private val firestore: FirebaseFirestore, private 
     private val collection get() = firestore.collection(ExpenseDto.COLLECTION)
 
     fun liveQueries(userId: String, groupIds: Collection<String>): List<LiveQuery> =
-        listOf(live(ExpenseDto.COLLECTION, collection.whereArrayContains(ExpenseDto.PARTICIPANT_IDS, userId))) +
-            groupIds.map { live("${ExpenseDto.COLLECTION}/group/$it", collection.whereEqualTo(ExpenseDto.GROUP_ID, it), dropOnDenied = true) }
+        listOf(live(ExpenseDto.COLLECTION, collection.where { ExpenseDto.PARTICIPANT_IDS contains userId })) +
+            groupIds.map { live("${ExpenseDto.COLLECTION}/group/$it", collection.where { ExpenseDto.GROUP_ID equalTo it }, dropOnDenied = true) }
 
     private fun live(key: String, query: Query, dropOnDenied: Boolean = false) =
         LiveQuery(key, query, dropOnDenied, onRemoved = { results.remove(key) }) { snapshot ->
@@ -71,7 +74,7 @@ internal class ExpensesSource(private val firestore: FirebaseFirestore, private 
             version = before.version + 1,
             deleted = false,
             updatedBy = uid,
-            updatedAt = System.currentTimeMillis() // the listener delivers the server time
+            updatedAt = Clock.System.now().toEpochMilliseconds() // the listener delivers the server time
         )
         ExpensePolicy.requireValidEdit(before, after, group, uid, cleanReason)
         tx.update(ref, ExpenseDto.editMap(after, uid))
@@ -103,8 +106,8 @@ internal class ExpensesSource(private val firestore: FirebaseFirestore, private 
     suspend fun revisions(expenseId: String): Result<List<ExpenseRevision>> = runCatching {
         val ref = collection.document(expenseId)
         val parent = read(ref)
-        ref.collection(ExpenseRevisionDto.COLLECTION).orderBy(ExpenseRevisionDto.VERSION, Query.Direction.DESCENDING)
-            .get().await().documents.mapNotNull { ExpenseRevisionDto.fromSnapshot(it, parent) }
+        ref.collection(ExpenseRevisionDto.COLLECTION).orderBy(ExpenseRevisionDto.VERSION, Direction.DESCENDING)
+            .get().documents.mapNotNull { ExpenseRevisionDto.fromSnapshot(it, parent) }
     }.readable(denied = "You can't see this expense's history")
 
     /**
@@ -119,17 +122,17 @@ internal class ExpensesSource(private val firestore: FirebaseFirestore, private 
     ): Result<T> = runCatching {
         val uid = requireNotNull(userId) { "No user logged in" }
         val ref = collection.document(expenseId)
-        // groupId never changes, so the group is resolved up front (the transaction body can't suspend).
+        // groupId never changes, so the group is resolved up front (outside the transaction, which may run more than once).
         val groupId = (expenses.value.find { it.id == expenseId } ?: read(ref)).groupId
         val group = groupId?.let { findGroup(it) }
-        firestore.runTransaction { tx ->
-            val snapshot = tx.get(ref)
-            runCatching { block(tx, ref, ExpenseDto.fromSnapshot(snapshot) ?: throw unavailable(), group, uid) }
-        }.await().getOrThrow()
+        firestore.runTransaction {
+            val snapshot = get(ref)
+            runCatching { block(this, ref, ExpenseDto.fromSnapshot(snapshot) ?: throw unavailable(), group, uid) }
+        }.getOrThrow()
     }.readable(denied = "You can't change this expense")
 
     /** Reads the expense directly: the listeners hide deleted ones. */
-    private suspend fun read(ref: DocumentReference): Expense = ExpenseDto.fromSnapshot(ref.get().await()) ?: throw unavailable()
+    private suspend fun read(ref: DocumentReference): Expense = ExpenseDto.fromSnapshot(ref.get()) ?: throw unavailable()
 
     private fun unavailable() = IllegalArgumentException("This expense isn't available")
 
@@ -140,8 +143,8 @@ internal class ExpensesSource(private val firestore: FirebaseFirestore, private 
 /** Readable messages for permission and connectivity failures; anything else (e.g. a conflict) passes through. */
 private fun <T> Result<T>.readable(denied: String): Result<T> = recoverCatching { e ->
     throw when ((e as? FirebaseFirestoreException)?.code) {
-        FirebaseFirestoreException.Code.PERMISSION_DENIED -> Exception(denied, e)
-        FirebaseFirestoreException.Code.UNAVAILABLE -> Exception(OFFLINE_MESSAGE, e)
+        FirestoreExceptionCode.PERMISSION_DENIED -> Exception(denied, e)
+        FirestoreExceptionCode.UNAVAILABLE -> Exception(OFFLINE_MESSAGE, e)
         else -> e
     }
 }

@@ -2,9 +2,9 @@ package com.example.splitwise.data.firebase
 
 import com.example.splitwise.data.model.Group
 import com.example.splitwise.data.model.InvitationStatus
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertThrows
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 class ListenerHelpersTest {
 
@@ -46,7 +46,7 @@ class ListenerHelpersTest {
             listOf("bea@x.io", "cy@x.io"),
             normalizeInviteEmails(listOf(" Bea@X.io", "bea@x.io", "", "  ", "me@x.io", "CY@x.io", "al@x.io"), excluded = setOf("me@x.io", "al@x.io"))
         )
-        val error = assertThrows(IllegalArgumentException::class.java) { normalizeInviteEmails(listOf("not-an-email"), emptySet()) }
+        val error = assertFailsWith<IllegalArgumentException> { normalizeInviteEmails(listOf("not-an-email"), emptySet()) }
         assertEquals("not-an-email isn't a valid email address", error.message)
     }
 

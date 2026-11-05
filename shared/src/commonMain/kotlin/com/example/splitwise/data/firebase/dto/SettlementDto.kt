@@ -3,8 +3,8 @@ package com.example.splitwise.data.firebase.dto
 import com.example.splitwise.data.model.Settlement
 import com.example.splitwise.domain.ledger.LedgerValidation
 import com.example.splitwise.domain.money.Money
-import com.google.firebase.firestore.DocumentSnapshot
-import com.google.firebase.firestore.FieldValue
+import dev.gitlive.firebase.firestore.DocumentSnapshot
+import dev.gitlive.firebase.firestore.FieldValue
 
 /** `settlements/{settlementId}` (schema v2, docs/FIRESTORE_SCHEMA.md) <-> [Settlement]. */
 internal object SettlementDto {
@@ -62,7 +62,7 @@ internal object SettlementDto {
         PARTICIPANT_IDS to listOf(settlement.fromMemberId, settlement.toMemberId),
         TIMESTAMP to settlement.timestamp,
         CREATED_BY to settlement.createdBy,
-        CREATED_AT to FieldValue.serverTimestamp(),
+        CREATED_AT to FieldValue.serverTimestamp,
         SCHEMA_VERSION to CURRENT_SCHEMA_VERSION,
         NOTE to settlement.note
     ) + settlement.reversalOf?.let { mapOf(REVERSAL_OF to it, REASON to settlement.reason) }.orEmpty()

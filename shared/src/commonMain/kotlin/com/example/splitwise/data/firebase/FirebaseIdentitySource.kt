@@ -1,17 +1,18 @@
 package com.example.splitwise.data.firebase
 
-import android.util.Log
 import com.example.splitwise.data.AccountDeletionResult
 import com.example.splitwise.data.AuthResult
 import com.example.splitwise.data.AuthenticationRepository
+import com.example.splitwise.data.LogLevel
 import com.example.splitwise.data.Reauthentication
 import com.example.splitwise.data.SessionState
 import com.example.splitwise.data.firebase.dto.UserDto
+import com.example.splitwise.data.firebase.dto.field
+import com.example.splitwise.data.firebase.dto.fieldMap
 import com.example.splitwise.data.isPlausibleEmail
+import com.example.splitwise.data.log
 import com.example.splitwise.data.model.Invitation
 import com.example.splitwise.data.model.Member
-import com.google.firebase.FirebaseNetworkException
-import com.google.firebase.FirebaseTooManyRequestsException
 import com.example.splitwise.data.settings.MIN_PASSWORD_LENGTH
 import com.example.splitwise.data.settings.PROFILE_NAME_MAX
 import com.example.splitwise.data.settings.PasswordChangeError
@@ -19,16 +20,17 @@ import com.example.splitwise.data.settings.PasswordChangeResult
 import com.example.splitwise.data.settings.SecurityInfo
 import com.example.splitwise.data.settings.cleanProfileName
 import com.example.splitwise.domain.money.Currencies
-import com.google.firebase.auth.EmailAuthProvider
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
-import com.google.firebase.auth.FirebaseAuthInvalidUserException
-import com.google.firebase.auth.FirebaseAuthUserCollisionException
-import com.google.firebase.auth.FirebaseAuthWeakPasswordException
-import com.google.firebase.auth.FirebaseUser
-import com.google.firebase.auth.GoogleAuthProvider
-import com.google.firebase.auth.UserProfileChangeRequest
-import com.google.firebase.firestore.FirebaseFirestore
+import dev.gitlive.firebase.FirebaseNetworkException
+import dev.gitlive.firebase.FirebaseTooManyRequestsException
+import dev.gitlive.firebase.auth.EmailAuthProvider
+import dev.gitlive.firebase.auth.FirebaseAuth
+import dev.gitlive.firebase.auth.FirebaseAuthInvalidCredentialsException
+import dev.gitlive.firebase.auth.FirebaseAuthInvalidUserException
+import dev.gitlive.firebase.auth.FirebaseAuthUserCollisionException
+import dev.gitlive.firebase.auth.FirebaseAuthWeakPasswordException
+import dev.gitlive.firebase.auth.FirebaseUser
+import dev.gitlive.firebase.auth.GoogleAuthProvider
+import dev.gitlive.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,11 +42,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlin.time.Clock
 
 internal const val OFFLINE_MESSAGE = "You're offline. Check your connection and try again."
 internal const val DELETED_ACCOUNT_MESSAGE = "This account was deleted."
+
+/** Firebase Auth's provider ids (GoogleAuthProvider.PROVIDER_ID / EmailAuthProvider.PROVIDER_ID on Android). */
+private const val GOOGLE_PROVIDER = "google.com"
+private const val PASSWORD_PROVIDER = "password"
 
 /**
  * Firebase Auth session plus the signed-in user's profile (users/{uid}): sign-in/up/out, password
@@ -129,7 +136,7 @@ internal class FirebaseIdentitySource(
     }
 
     private fun FirebaseUser.isVerified(): Boolean =
-        isEmailVerified || providerData.any { it.providerId == GoogleAuthProvider.PROVIDER_ID }
+        isEmailVerified || providerData.any { it.providerId == GOOGLE_PROVIDER }
 
     /** Single write path for a signed-in session, so [currentUser] and [sessionState] never disagree. */
     private fun publishSignedIn(member: Member, user: FirebaseUser) {
@@ -158,19 +165,20 @@ internal class FirebaseIdentitySource(
         )
         return try {
             val ref = firestore.collection(UserDto.COLLECTION).document(user.uid)
-            val doc = ref.get().await()
-            if (doc.getBoolean(UserDto.DELETED) == true) {
+            val doc = ref.get()
+            val data = doc.fieldMap()
+            if (data.field<Boolean>(UserDto.DELETED) == true) {
                 null
-            } else if (doc.exists()) {
-                UserDto.mergeProfile(fallback, doc.data.orEmpty())
+            } else if (doc.exists) {
+                UserDto.mergeProfile(fallback, data)
             } else {
-                if (create) ref.set(UserDto.toMap(fallback, createdAt = System.currentTimeMillis())).await()
+                if (create) ref.set(UserDto.toMap(fallback, createdAt = Clock.System.now().toEpochMilliseconds()))
                 fallback
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e(LOG_TAG, "Unable to load or create profile for ${user.uid}", e)
+            log(LogLevel.ERROR, LOG_TAG, "Unable to load or create profile for ${user.uid}", e)
             fallback
         }
     }
@@ -189,23 +197,20 @@ internal class FirebaseIdentitySource(
         }
 
         return try {
-            val authResult = auth.createUserWithEmailAndPassword(cleanEmail, password).await()
+            val authResult = auth.createUserWithEmailAndPassword(cleanEmail, password)
             val user = authResult.user ?: return AuthResult.Error("Failed to create user account")
 
             try {
-                val profileUpdates = UserProfileChangeRequest.Builder()
-                    .setDisplayName(cleanName)
-                    .build()
-                user.updateProfile(profileUpdates).await()
+                user.setDisplayName(cleanName)
             } catch (e: Exception) {
-                Log.w(LOG_TAG, "Could not update display name in Firebase Auth", e)
+                log(LogLevel.WARN, LOG_TAG, "Could not update display name in Firebase Auth", e)
             }
 
             try {
-                user.sendEmailVerification().await()
+                user.sendEmailVerification()
             } catch (e: Exception) {
                 // Not fatal: the verify screen offers a resend.
-                Log.w(LOG_TAG, "Could not send verification email", e)
+                log(LogLevel.WARN, LOG_TAG, "Could not send verification email", e)
             }
 
             val member = loadOrCreateProfile(user, fallbackName = cleanName) ?: return endDeletedAccount(user)
@@ -220,8 +225,8 @@ internal class FirebaseIdentitySource(
         } catch (e: FirebaseNetworkException) {
             AuthResult.Error(OFFLINE_MESSAGE)
         } catch (e: Exception) {
-            Log.e(LOG_TAG, "Signup failed", e)
-            AuthResult.Error(e.localizedMessage ?: "Failed to create account. Please try again.")
+            log(LogLevel.ERROR, LOG_TAG, "Signup failed", e)
+            AuthResult.Error(e.message ?: "Failed to create account. Please try again.")
         }
     }
 
@@ -235,7 +240,7 @@ internal class FirebaseIdentitySource(
         }
 
         return try {
-            val authResult = auth.signInWithEmailAndPassword(cleanEmail, password).await()
+            val authResult = auth.signInWithEmailAndPassword(cleanEmail, password)
             val user = authResult.user ?: return AuthResult.Error("Authentication failed")
 
             val member = loadOrCreateProfile(user, fallbackName = null) ?: return endDeletedAccount(user)
@@ -248,8 +253,8 @@ internal class FirebaseIdentitySource(
         } catch (e: FirebaseNetworkException) {
             AuthResult.Error(OFFLINE_MESSAGE)
         } catch (e: Exception) {
-            Log.e(LOG_TAG, "Sign-in failed", e)
-            AuthResult.Error(e.localizedMessage ?: "Failed to log in. Please check your credentials.")
+            log(LogLevel.ERROR, LOG_TAG, "Sign-in failed", e)
+            AuthResult.Error(e.message ?: "Failed to log in. Please check your credentials.")
         }
     }
 
@@ -260,8 +265,8 @@ internal class FirebaseIdentitySource(
         }
 
         return try {
-            val credential = GoogleAuthProvider.getCredential(idToken, null)
-            val user = auth.signInWithCredential(credential).await().user ?: return AuthResult.Error(failed)
+            val credential = GoogleAuthProvider.credential(idToken, null)
+            val user = auth.signInWithCredential(credential).user ?: return AuthResult.Error(failed)
             if (user.email.isNullOrBlank()) {
                 signOut()
                 return AuthResult.Error("This Google account has no email address. Please use a different account.")
@@ -279,7 +284,7 @@ internal class FirebaseIdentitySource(
         } catch (e: FirebaseNetworkException) {
             AuthResult.Error(OFFLINE_MESSAGE)
         } catch (e: Exception) {
-            Log.e(LOG_TAG, "Google sign-in failed", e)
+            log(LogLevel.ERROR, LOG_TAG, "Google sign-in failed", e)
             AuthResult.Error(failed)
         }
     }
@@ -290,7 +295,7 @@ internal class FirebaseIdentitySource(
             return Result.failure(IllegalArgumentException("Please enter a valid email address"))
         }
         return try {
-            auth.sendPasswordResetEmail(cleanEmail).await()
+            auth.sendPasswordResetEmail(cleanEmail)
             Result.success(Unit)
         } catch (e: FirebaseAuthInvalidUserException) {
             // Never reveal whether an account exists for this email.
@@ -298,7 +303,7 @@ internal class FirebaseIdentitySource(
         } catch (e: FirebaseNetworkException) {
             offline(e)
         } catch (e: Exception) {
-            Log.e(LOG_TAG, "Password reset failed", e)
+            log(LogLevel.ERROR, LOG_TAG, "Password reset failed", e)
             Result.failure(Exception("Couldn't send the reset email. Please try again.", e))
         }
     }
@@ -306,14 +311,14 @@ internal class FirebaseIdentitySource(
     override suspend fun resendVerificationEmail(): Result<Unit> {
         val user = auth.currentUser ?: return Result.failure(IllegalStateException("No user logged in"))
         return try {
-            user.sendEmailVerification().await()
+            user.sendEmailVerification()
             Result.success(Unit)
         } catch (e: FirebaseTooManyRequestsException) {
             Result.failure(Exception("Too many requests. Please wait a moment and try again.", e))
         } catch (e: FirebaseNetworkException) {
             offline(e)
         } catch (e: Exception) {
-            Log.e(LOG_TAG, "Resending verification email failed", e)
+            log(LogLevel.ERROR, LOG_TAG, "Resending verification email failed", e)
             Result.failure(Exception("Couldn't send the verification email. Please try again.", e))
         }
     }
@@ -321,10 +326,10 @@ internal class FirebaseIdentitySource(
     override suspend fun refreshEmailVerification(): Result<Boolean> {
         val user = auth.currentUser ?: return Result.failure(IllegalStateException("No user logged in"))
         return try {
-            user.reload().await()
+            user.reload()
             val verified = user.isVerified()
             // The cached ID token still says email_verified=false; refresh it so security rules see the change.
-            if (verified) user.getIdToken(true).await()
+            if (verified) user.getIdToken(true)
             val session = _sessionState.value
             if (session is SessionState.SignedIn && session.member.id == user.uid) {
                 _sessionState.value = session.copy(isEmailVerified = verified)
@@ -333,7 +338,7 @@ internal class FirebaseIdentitySource(
         } catch (e: FirebaseNetworkException) {
             offline(e)
         } catch (e: Exception) {
-            Log.e(LOG_TAG, "Refreshing email verification failed", e)
+            log(LogLevel.ERROR, LOG_TAG, "Refreshing email verification failed", e)
             Result.failure(e)
         }
     }
@@ -342,9 +347,10 @@ internal class FirebaseIdentitySource(
         // Cancel any in-flight profile load so a stale SignedIn can't land after this.
         profileJob?.cancel()
         try {
-            auth.signOut()
+            // GitLive's signOut is a suspend fun that never suspends (Android's and iOS's signOut are synchronous).
+            runBlocking { auth.signOut() }
         } catch (e: Exception) {
-            Log.e(LOG_TAG, "Error signing out", e)
+            log(LogLevel.ERROR, LOG_TAG, "Error signing out", e)
         }
         _currentUser.value = null
         _sessionState.value = SessionState.SignedOut
@@ -356,7 +362,7 @@ internal class FirebaseIdentitySource(
     private suspend fun updateOwnField(field: String, value: String, apply: (Member) -> Member): Result<Member> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("No user logged in"))
         return try {
-            firestore.collection(UserDto.COLLECTION).document(uid).update(field, value).await()
+            firestore.collection(UserDto.COLLECTION).document(uid).update(mapOf(field to value))
             val me = apply(_currentUser.value ?: return Result.failure(IllegalStateException("No user logged in")))
             _currentUser.value = me
             val session = _sessionState.value
@@ -367,7 +373,7 @@ internal class FirebaseIdentitySource(
         } catch (e: FirebaseNetworkException) {
             offline(e)
         } catch (e: Exception) {
-            Log.e(LOG_TAG, "Updating $field failed", e)
+            log(LogLevel.ERROR, LOG_TAG, "Updating $field failed", e)
             Result.failure(Exception("Couldn't save your change. Please try again.", e))
         }
     }
@@ -376,7 +382,7 @@ internal class FirebaseIdentitySource(
         val clean = cleanProfileName(name) ?: return Result.failure(IllegalArgumentException("Enter a name of 1 to $PROFILE_NAME_MAX characters"))
         return updateOwnField(UserDto.NAME_FIELD, clean) { it.copy(name = clean) }.also {
             if (it.isSuccess) runCatching {
-                auth.currentUser?.updateProfile(UserProfileChangeRequest.Builder().setDisplayName(clean).build())?.await()
+                auth.currentUser?.setDisplayName(clean)
             }
         }
     }
@@ -390,9 +396,9 @@ internal class FirebaseIdentitySource(
         val user = auth.currentUser
         val ids = user?.providerData?.map { it.providerId }.orEmpty()
         return SecurityInfo(
-            usesPassword = EmailAuthProvider.PROVIDER_ID in ids,
-            usesGoogle = GoogleAuthProvider.PROVIDER_ID in ids,
-            lastSignInAt = user?.metadata?.lastSignInTimestamp?.takeIf { it > 0 },
+            usesPassword = PASSWORD_PROVIDER in ids,
+            usesGoogle = GOOGLE_PROVIDER in ids,
+            lastSignInAt = user?.lastSignInMillis?.takeIf { it > 0 },
         )
     }
 
@@ -405,7 +411,7 @@ internal class FirebaseIdentitySource(
         }
         if (currentPassword.isEmpty()) return PasswordChangeResult.Failure(PasswordChangeError.WRONG_PASSWORD)
         return try {
-            user.reauthenticate(EmailAuthProvider.getCredential(email, currentPassword)).await()
+            user.reauthenticate(EmailAuthProvider.credential(email, currentPassword))
             PasswordChangeResult.Success
         } catch (e: CancellationException) {
             throw e
@@ -419,7 +425,7 @@ internal class FirebaseIdentitySource(
         val reauth = reauthenticate(currentPassword)
         if (reauth !is PasswordChangeResult.Success) return reauth
         return try {
-            auth.currentUser!!.updatePassword(newPassword).await()
+            auth.currentUser!!.updatePassword(newPassword)
             PasswordChangeResult.Success
         } catch (e: CancellationException) {
             throw e
@@ -437,12 +443,12 @@ internal class FirebaseIdentitySource(
             is Reauthentication.Password -> {
                 val email = user.email
                 if (email.isNullOrBlank() || proof.password.isEmpty()) return AccountDeletionResult.NeedsReauth
-                EmailAuthProvider.getCredential(email, proof.password)
+                EmailAuthProvider.credential(email, proof.password)
             }
-            is Reauthentication.Google -> GoogleAuthProvider.getCredential(proof.idToken, null)
+            is Reauthentication.Google -> GoogleAuthProvider.credential(proof.idToken, null)
         }
         return try {
-            user.reauthenticate(credential).await()
+            user.reauthenticate(credential)
             null
         } catch (e: CancellationException) {
             throw e
@@ -464,7 +470,7 @@ internal class FirebaseIdentitySource(
     private suspend fun endDeletedAccount(user: FirebaseUser): AuthResult {
         withContext(NonCancellable) {
             runCatching { onDeletedAccount(user.uid) }
-            runCatching { user.delete().await() }.onFailure { Log.w(LOG_TAG, "Deleting a tombstoned sign-in failed; the next sign-in retries", it) }
+            runCatching { user.delete() }.onFailure { log(LogLevel.WARN, LOG_TAG, "Deleting a tombstoned sign-in failed; the next sign-in retries", it) }
             signOut()
         }
         return AuthResult.Error(DELETED_ACCOUNT_MESSAGE)
@@ -474,16 +480,22 @@ internal class FirebaseIdentitySource(
     suspend fun deleteSignIn(): AccountDeletionResult {
         val user = auth.currentUser ?: return AccountDeletionResult.Failed(PasswordChangeError.OTHER, dataRemoved = true)
         return try {
-            user.delete().await()
+            user.delete()
             signOut()
             AccountDeletionResult.Done
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e(LOG_TAG, "Deleting the sign-in failed", e)
+            log(LogLevel.ERROR, LOG_TAG, "Deleting the sign-in failed", e)
             AccountDeletionResult.Failed(passwordChangeError(e), dataRemoved = true)
         }
     }
 
     private fun <T> offline(cause: Exception): Result<T> = Result.failure(Exception(OFFLINE_MESSAGE, cause))
+
+    /**
+     * Sets only the display name. GitLive's updateProfile also sets the photo (null clears it), so the current photo goes
+     * back unchanged, as the Android UserProfileChangeRequest with only a display name left it.
+     */
+    private suspend fun FirebaseUser.setDisplayName(name: String) = updateProfile(displayName = name, photoUrl = photoURL)
 }

@@ -1,5 +1,8 @@
 package com.example.splitwise.data
 
+import dev.gitlive.firebase.Firebase
+import dev.gitlive.firebase.auth.auth
+import dev.gitlive.firebase.firestore.firestore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.Split
@@ -47,7 +50,7 @@ class FirestoreOfflineTest {
             // Emulators already configured in process
         }
         auth.signOut()
-        repo = FirestoreSplitwiseRepository(auth, firestore, isOnline = online)
+        repo = FirestoreSplitwiseRepository(Firebase.auth, Firebase.firestore, isOnline = online)
     }
 
     @After

@@ -1,13 +1,19 @@
 package com.example.splitwise.data.firebase
 
-import android.util.Log
+import com.example.splitwise.data.LogLevel
 import com.example.splitwise.data.SyncState
+import com.example.splitwise.data.log
 import com.example.splitwise.data.sync.SyncStore
-import com.google.firebase.firestore.FirebaseFirestoreException
-import com.google.firebase.firestore.ListenerRegistration
-import com.google.firebase.firestore.MetadataChanges
-import com.google.firebase.firestore.Query
-import com.google.firebase.firestore.QuerySnapshot
+import dev.gitlive.firebase.firestore.FirebaseFirestoreException
+import dev.gitlive.firebase.firestore.FirestoreExceptionCode
+import dev.gitlive.firebase.firestore.Query
+import dev.gitlive.firebase.firestore.QuerySnapshot
+import dev.gitlive.firebase.firestore.code
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -69,7 +75,10 @@ internal class LedgerListeners(
         savedLastSync = at
     }
 
-    private class Active(val spec: LiveQuery, var registration: ListenerRegistration?)
+    // A listener is a collection of the query's snapshots on the main thread; cancelling the job removes the listener.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    private class Active(val spec: LiveQuery, var registration: Job?)
 
     // Wanted queries by key. A stopped (failed) listener stays here with no registration, so its
     // data is kept until retry() re-attaches it.
@@ -107,7 +116,7 @@ internal class LedgerListeners(
     }
 
     fun stop() {
-        active.values.forEach { it.registration?.remove(); it.registration = null }
+        active.values.forEach { it.registration?.cancel(); it.registration = null }
     }
 
     /** Signed out / closed: no active user, no listeners. */
@@ -127,7 +136,7 @@ internal class LedgerListeners(
 
     private fun remove(key: String) {
         val removed = active.remove(key) ?: return
-        removed.registration?.remove()
+        removed.registration?.cancel()
         removed.spec.onRemoved()
         setPending(key, null)
         publish(tracker.remove(key))
@@ -137,31 +146,32 @@ internal class LedgerListeners(
      * [LiveQuery.onSnapshot] is skipped on metadata-only callbacks (cache -> server confirmation)
      * after the first snapshot. Every snapshot feeds [tracker].
      */
-    private fun listen(spec: LiveQuery): ListenerRegistration {
+    private fun listen(spec: LiveQuery): Job {
         var first = true
-        return spec.query.addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
-            if (error != null) {
-                val denied = error.code == FirebaseFirestoreException.Code.PERMISSION_DENIED
-                if (denied && spec.dropOnDenied) {
-                    Log.w(LOG_TAG, "Access to ${spec.key} ended; detaching it")
-                    remove(spec.key)
-                    return@addSnapshotListener
+        return scope.launch {
+            try {
+                spec.query.snapshots(includeMetadataChanges = true).collect { snapshot ->
+                    // documentChanges excludes metadata-only changes, so an empty list means nothing to re-map.
+                    if (first || spec.includeMetadataChanges || snapshot.documentChanges.isNotEmpty()) spec.onSnapshot(snapshot)
+                    first = false
+                    setPending(spec.key, snapshot.documents.filter { it.metadata.hasPendingWrites }.mapTo(HashSet()) { it.id })
+                    publish(tracker.onSnapshot(spec.key, snapshot.metadata.isFromCache))
                 }
-                Log.e(LOG_TAG, "Error listening to ${spec.key}", error)
+            } catch (error: FirebaseFirestoreException) {
+                val denied = error.code == FirestoreExceptionCode.PERMISSION_DENIED
+                if (denied && spec.dropOnDenied) {
+                    log(LogLevel.WARN, LOG_TAG, "Access to ${spec.key} ended; detaching it")
+                    remove(spec.key)
+                    return@launch
+                }
+                log(LogLevel.ERROR, LOG_TAG, "Error listening to ${spec.key}", error)
                 // Firestore has already detached this listener; stop the rest so retry() starts clean.
                 stop()
                 _syncState.value = tracker.onError(
                     permissionDenied = denied,
-                    offline = error.code == FirebaseFirestoreException.Code.UNAVAILABLE
+                    offline = error.code == FirestoreExceptionCode.UNAVAILABLE
                 )
-                return@addSnapshotListener
             }
-            if (snapshot == null) return@addSnapshotListener
-            // documentChanges excludes metadata-only changes, so an empty list means nothing to re-map.
-            if (first || spec.includeMetadataChanges || snapshot.documentChanges.isNotEmpty()) spec.onSnapshot(snapshot)
-            first = false
-            setPending(spec.key, snapshot.documents.filter { it.metadata.hasPendingWrites() }.mapTo(HashSet()) { it.id })
-            publish(tracker.onSnapshot(spec.key, snapshot.metadata.isFromCache))
         }
     }
 }

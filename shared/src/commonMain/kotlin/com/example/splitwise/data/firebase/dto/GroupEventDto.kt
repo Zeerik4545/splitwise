@@ -2,10 +2,11 @@ package com.example.splitwise.data.firebase.dto
 
 import com.example.splitwise.data.model.GroupEvent
 import com.example.splitwise.data.model.GroupEventType
-import com.google.firebase.firestore.DocumentSnapshot
-import com.google.firebase.firestore.FieldValue
-import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.WriteBatch
+import dev.gitlive.firebase.firestore.DocumentSnapshot
+import dev.gitlive.firebase.firestore.FieldValue
+import dev.gitlive.firebase.firestore.FirebaseFirestore
+import dev.gitlive.firebase.firestore.ServerTimestampBehavior
+import dev.gitlive.firebase.firestore.WriteBatch
 
 /** `groups/{groupId}/activity/{eventId}` (docs/FIRESTORE_SCHEMA.md "Group activity") <-> [GroupEvent]. */
 internal object GroupEventDto {
@@ -21,7 +22,7 @@ internal object GroupEventDto {
 
     /** A just-written event's server time is still pending locally: use the estimate so it sorts and shows at once. */
     fun fromSnapshot(groupId: String, doc: DocumentSnapshot): GroupEvent? =
-        fromMap(groupId, doc.id, doc.getData(DocumentSnapshot.ServerTimestampBehavior.ESTIMATE).orEmpty())
+        fromMap(groupId, doc.id, doc.fieldMap(ServerTimestampBehavior.ESTIMATE))
 
     /** Null for malformed documents or a type this app version doesn't know. */
     fun fromMap(groupId: String, docId: String, data: Map<String, Any?>): GroupEvent? = try {
@@ -48,7 +49,7 @@ internal object GroupEventDto {
         event.subjectId?.let { put(SUBJECT_ID, it) }
         event.subjectName?.let { put(SUBJECT_NAME, it) }
         put(DETAILS, event.details)
-        put(CREATED_AT, FieldValue.serverTimestamp())
+        put(CREATED_AT, FieldValue.serverTimestamp)
         put(SCHEMA_VERSION, CURRENT_SCHEMA_VERSION)
     }
 }

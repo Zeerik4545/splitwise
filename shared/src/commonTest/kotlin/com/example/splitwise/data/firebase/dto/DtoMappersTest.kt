@@ -17,12 +17,13 @@ import com.example.splitwise.data.model.Settlement
 import com.example.splitwise.data.model.Split
 import com.example.splitwise.domain.money.Currencies
 import com.example.splitwise.domain.money.Money
-import com.google.firebase.Timestamp
-import com.google.firebase.firestore.FieldValue
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Test
+import dev.gitlive.firebase.firestore.FieldValue
+import dev.gitlive.firebase.firestore.Timestamp
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 
 class DtoMappersTest {
 
@@ -65,9 +66,9 @@ class DtoMappersTest {
         assertEquals(fallback.copy(name = "Stored", friendIds = listOf("u2")), merged)
     }
 
-    @Test(expected = IllegalArgumentException::class)
+    @Test
     fun mergeProfileThrowsOnWrongType() {
-        UserDto.mergeProfile(member, mapOf("name" to 1L))
+        assertFailsWith<IllegalArgumentException> { UserDto.mergeProfile(member, mapOf("name" to 1L)) }
     }
 
     // --- schema v2 ---
@@ -93,7 +94,7 @@ class DtoMappersTest {
         assertEquals("EUR", e["currency"])
         assertEquals(listOf(mapOf("memberId" to "u1", "amountMinor" to 1_501L), mapOf("memberId" to "u2", "amountMinor" to 1_500L)), e["splits"])
         assertEquals(2L, e["schemaVersion"])
-        assertEquals(FieldValue.serverTimestamp(), e["createdAt"])
+        assertEquals(FieldValue.serverTimestamp, e["createdAt"])
         assertEquals(
             setOf(
                 "id", "groupId", "currency", "amountMinor", "fromMemberId", "toMemberId", "participantIds",
@@ -124,7 +125,7 @@ class DtoMappersTest {
             "e1", "g1", GroupEventType.MEMBER_REMOVED, "u1", "Ada", subjectId = "guest_1", subjectName = "Sam", createdAt = 1_700_000_000_000,
         )
         val written = GroupEventDto.toMap(event)
-        assertEquals(FieldValue.serverTimestamp(), written["createdAt"])
+        assertEquals(FieldValue.serverTimestamp, written["createdAt"])
         val stored = written + ("createdAt" to Timestamp(1_700_000_000, 0))
         assertEquals(event, GroupEventDto.fromMap("g1", "e1", stored))
 
@@ -153,7 +154,7 @@ class DtoMappersTest {
         assertNull(GroupDto.fromMap("g1", valid + ("guests" to "Sam")))
         assertNull(GroupDto.fromMap("g1", valid + ("guests" to listOf("Sam"))))
         assertNull(GroupDto.fromMap("g1", valid + ("guests" to listOf(mapOf("id" to "guest_1")))))
-        assertNull("guest id needs the prefix", GroupDto.fromMap("g1", valid + ("guests" to listOf(mapOf("id" to "u2", "name" to "Sam")))))
+        assertNull(GroupDto.fromMap("g1", valid + ("guests" to listOf(mapOf("id" to "u2", "name" to "Sam")))), "guest id needs the prefix")
     }
 
     @Test
@@ -167,15 +168,15 @@ class DtoMappersTest {
     @Test
     fun legacyOrMalformedGroupIsNull() {
         val valid = GroupDto.toMap(group)
-        assertNull("v1: no schemaVersion", GroupDto.fromMap("g1", mapOf("id" to "g1", "name" to "G", "memberIds" to listOf("u1"))))
+        assertNull(GroupDto.fromMap("g1", mapOf("id" to "g1", "name" to "G", "memberIds" to listOf("u1"))), "v1: no schemaVersion")
         assertNull(GroupDto.fromMap("g1", valid + ("schemaVersion" to 1L)))
         assertNull(GroupDto.fromMap("g1", valid + ("schemaVersion" to 2.0)))
         assertNull(GroupDto.fromMap("g1", valid - "name"))
         assertNull(GroupDto.fromMap("g1", valid + ("currency" to "JPY")))
         assertNull(GroupDto.fromMap("g1", valid - "currency"))
         assertNull(GroupDto.fromMap("g1", valid - "createdBy"))
-        assertNull("creator must be a member", GroupDto.fromMap("g1", valid + ("createdBy" to "u9")))
-        assertNull("id must match the document", GroupDto.fromMap("other", valid))
+        assertNull(GroupDto.fromMap("g1", valid + ("createdBy" to "u9")), "creator must be a member")
+        assertNull(GroupDto.fromMap("other", valid), "id must match the document")
     }
 
     // --- expenses ---
@@ -224,26 +225,20 @@ class DtoMappersTest {
             "splits" to listOf(mapOf("memberId" to "u1", "amount" to 30.0)), "participantIds" to listOf("u1"),
             "category" to "OTHER", "timestamp" to 1L, "notes" to ""
         )
-        assertNull("v1 document", ExpenseDto.fromMap("e1", v1))
+        assertNull(ExpenseDto.fromMap("e1", v1), "v1 document")
         assertNull(ExpenseDto.fromMap("e1", valid - "schemaVersion"))
         assertNull(ExpenseDto.fromMap("e1", valid - "title"))
         assertNull(ExpenseDto.fromMap("e1", valid - "paidById"))
-        assertNull("unsupported currency", ExpenseDto.fromMap("e1", valid + ("currency" to "JPY")))
-        assertNull("float total", ExpenseDto.fromMap("e1", valid + ("totalMinor" to 3_001.0)))
-        assertNull("string total", ExpenseDto.fromMap("e1", valid + ("totalMinor" to "3001")))
-        assertNull(
-            "float split",
-            ExpenseDto.fromMap("e1", valid + ("splits" to listOf(mapOf("memberId" to "u1", "amountMinor" to 3_001.0))))
-        )
-        assertNull(
-            "splits don't sum to total",
-            ExpenseDto.fromMap("e1", valid + ("splits" to listOf(mapOf("memberId" to "u1", "amountMinor" to 3_000L))))
-        )
-        assertNull("split not a map", ExpenseDto.fromMap("e1", valid + ("splits" to listOf("not a map"))))
+        assertNull(ExpenseDto.fromMap("e1", valid + ("currency" to "JPY")), "unsupported currency")
+        assertNull(ExpenseDto.fromMap("e1", valid + ("totalMinor" to 3_001.0)), "float total")
+        assertNull(ExpenseDto.fromMap("e1", valid + ("totalMinor" to "3001")), "string total")
+        assertNull(ExpenseDto.fromMap("e1", valid + ("splits" to listOf(mapOf("memberId" to "u1", "amountMinor" to 3_001.0)))), "float split")
+        assertNull(ExpenseDto.fromMap("e1", valid + ("splits" to listOf(mapOf("memberId" to "u1", "amountMinor" to 3_000L)))), "splits don't sum to total")
+        assertNull(ExpenseDto.fromMap("e1", valid + ("splits" to listOf("not a map"))), "split not a map")
         assertNull(ExpenseDto.fromMap("e1", valid - "createdBy"))
         assertNull(ExpenseDto.fromMap("other", valid))
-        assertNull("float split input", ExpenseDto.fromMap("e1", valid + ("splitInputs" to mapOf("u1" to 1.5))))
-        assertNull("deleted not a bool", ExpenseDto.fromMap("e1", valid + ("deleted" to "yes")))
+        assertNull(ExpenseDto.fromMap("e1", valid + ("splitInputs" to mapOf("u1" to 1.5))), "float split input")
+        assertNull(ExpenseDto.fromMap("e1", valid + ("deleted" to "yes")), "deleted not a bool")
     }
 
     @Test
@@ -303,9 +298,9 @@ class DtoMappersTest {
         )
         assertEquals(2L, edit["version"])
         assertEquals("u2", edit["updatedBy"])
-        assertEquals(FieldValue.serverTimestamp(), edit["updatedAt"])
+        assertEquals(FieldValue.serverTimestamp, edit["updatedAt"])
         assertEquals(
-            mapOf("deleted" to true, "version" to 4L, "updatedBy" to "u1", "updatedAt" to FieldValue.serverTimestamp()),
+            mapOf("deleted" to true, "version" to 4L, "updatedBy" to "u1", "updatedAt" to FieldValue.serverTimestamp),
             ExpenseDto.deletedMap(true, 4, "u1")
         )
     }
@@ -319,7 +314,7 @@ class DtoMappersTest {
             map.keys
         )
         assertEquals(2L, map["version"])
-        assertEquals(FieldValue.serverTimestamp(), map["editedAt"])
+        assertEquals(FieldValue.serverTimestamp, map["editedAt"])
         @Suppress("UNCHECKED_CAST")
         assertEquals(
             setOf(
@@ -335,9 +330,9 @@ class DtoMappersTest {
             ExpenseRevision("e1", 2, RevisionKind.EDITED, "u2", 1_700_000_000_000L, "Wrong total", before),
             ExpenseRevisionDto.fromMap(stored, parent)
         )
-        assertNull("other expense", ExpenseRevisionDto.fromMap(map, parent.copy(id = "e2")))
-        assertNull("unknown kind", ExpenseRevisionDto.fromMap(map + ("kind" to "PURGED"), parent))
-        assertNull("no before", ExpenseRevisionDto.fromMap(map - "before", parent))
+        assertNull(ExpenseRevisionDto.fromMap(map, parent.copy(id = "e2")), "other expense")
+        assertNull(ExpenseRevisionDto.fromMap(map + ("kind" to "PURGED"), parent), "unknown kind")
+        assertNull(ExpenseRevisionDto.fromMap(map - "before", parent), "no before")
     }
 
     // --- settlements ---
@@ -356,7 +351,7 @@ class DtoMappersTest {
     fun legacyOrMalformedSettlementIsNull() {
         val valid = SettlementDto.toMap(settlement)
         val v1 = mapOf("id" to "s1", "groupId" to "", "fromMemberId" to "u1", "toMemberId" to "u2", "amount" to 12.5, "timestamp" to 3L)
-        assertNull("v1 document", SettlementDto.fromMap("s1", v1))
+        assertNull(SettlementDto.fromMap("s1", v1), "v1 document")
         assertNull(SettlementDto.fromMap("s1", valid - "fromMemberId"))
         assertNull(SettlementDto.fromMap("s1", valid - "toMemberId"))
         assertNull(SettlementDto.fromMap("s1", valid + ("timestamp" to "today")))
@@ -374,7 +369,7 @@ class DtoMappersTest {
         val withNote = settlement.copy(note = "Cash at lunch")
         val map = SettlementDto.toMap(withNote)
         assertEquals("Cash at lunch", map["note"])
-        assertFalse("plain payments carry no reversal fields", map.containsKey("reversalOf") || map.containsKey("reason"))
+        assertFalse(map.containsKey("reversalOf") || map.containsKey("reason"), "plain payments carry no reversal fields")
         assertEquals(withNote, SettlementDto.fromMap("s1", map))
 
         val reversal = Settlement("reversal__s1", null, "u2", "u1", usd(1_250), 4L, "u1", reversalOf = "s1", reason = "Wrong person")
@@ -390,13 +385,10 @@ class DtoMappersTest {
         val preM6 = SettlementDto.toMap(settlement) - "note"
         assertEquals(settlement.copy(note = ""), SettlementDto.fromMap("s1", preM6))
         val valid = SettlementDto.toMap(settlement)
-        assertNull("note too long", SettlementDto.fromMap("s1", valid + ("note" to "x".repeat(501))))
-        assertNull("reason without reversalOf", SettlementDto.fromMap("s1", valid + ("reason" to "why")))
-        assertNull("reversal id doesn't match", SettlementDto.fromMap("s1", valid + mapOf("reversalOf" to "s0", "reason" to "why")))
-        assertNull(
-            "reversal without reason",
-            SettlementDto.fromMap("reversal__s0", valid + mapOf("id" to "reversal__s0", "reversalOf" to "s0")),
-        )
+        assertNull(SettlementDto.fromMap("s1", valid + ("note" to "x".repeat(501))), "note too long")
+        assertNull(SettlementDto.fromMap("s1", valid + ("reason" to "why")), "reason without reversalOf")
+        assertNull(SettlementDto.fromMap("s1", valid + mapOf("reversalOf" to "s0", "reason" to "why")), "reversal id doesn't match")
+        assertNull(SettlementDto.fromMap("reversal__s0", valid + mapOf("id" to "reversal__s0", "reversalOf" to "s0")), "reversal without reason")
     }
 
     // --- invitations ---
@@ -419,7 +411,7 @@ class DtoMappersTest {
         )
         assertEquals("PENDING", map["status"])
         assertEquals(2L, map["schemaVersion"])
-        assertEquals(FieldValue.serverTimestamp(), map["createdAt"])
+        assertEquals(FieldValue.serverTimestamp, map["createdAt"])
         assertEquals(groupInvite, InvitationDto.fromMap(groupInvite.id, map))
 
         val friendMap = InvitationDto.toMap(friendInvite)
@@ -431,13 +423,13 @@ class DtoMappersTest {
     @Test
     fun legacyOrMalformedInvitationIsNull() {
         val valid = InvitationDto.toMap(groupInvite)
-        assertNull("no schemaVersion", InvitationDto.fromMap(groupInvite.id, valid - "schemaVersion"))
+        assertNull(InvitationDto.fromMap(groupInvite.id, valid - "schemaVersion"), "no schemaVersion")
         assertNull(InvitationDto.fromMap(groupInvite.id, valid - "email"))
         assertNull(InvitationDto.fromMap(groupInvite.id, valid - "invitedBy"))
-        assertNull("unknown status", InvitationDto.fromMap(groupInvite.id, valid + ("status" to "EXPIRED")))
-        assertNull("id must match the document", InvitationDto.fromMap("other", valid))
-        assertNull("id must match group + email", InvitationDto.fromMap(groupInvite.id, valid + ("groupId" to "g2")))
-        assertNull("email must be lowercased", InvitationDto.fromMap("g1__Bea@x.io", valid + mapOf("id" to "g1__Bea@x.io", "email" to "Bea@x.io")))
+        assertNull(InvitationDto.fromMap(groupInvite.id, valid + ("status" to "EXPIRED")), "unknown status")
+        assertNull(InvitationDto.fromMap("other", valid), "id must match the document")
+        assertNull(InvitationDto.fromMap(groupInvite.id, valid + ("groupId" to "g2")), "id must match group + email")
+        assertNull(InvitationDto.fromMap("g1__Bea@x.io", valid + mapOf("id" to "g1__Bea@x.io", "email" to "Bea@x.io")), "email must be lowercased")
         assertNull(InvitationDto.fromMap(groupInvite.id, valid + ("inviterName" to 7L)))
     }
 }

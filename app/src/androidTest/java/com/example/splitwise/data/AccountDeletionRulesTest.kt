@@ -3,8 +3,12 @@ package com.example.splitwise.data
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.splitwise.data.firebase.dto.GroupDto
 import com.example.splitwise.data.firebase.eraseAccount
+import com.example.splitwise.data.model.Group
 import com.google.firebase.firestore.FieldValue
+import dev.gitlive.firebase.Firebase
+import dev.gitlive.firebase.firestore.firestore
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -27,6 +31,11 @@ class AccountDeletionRulesTest {
     private fun privateRef(uid: String) = user(uid).collection("private").document("profile")
     private fun lookupRef(phone: String) = db.collection("userLookup").document(PhoneNumbers.lookupKey(phone))
     private fun deviceRef(uid: String, id: String) = user(uid).collection("devices").document(id)
+
+    /** The app's account-deletion batch ([eraseAccount], on the shared module's GitLive types, over the same [db]), committed. */
+    private suspend fun erase(
+        uid: String, phone: String?, devices: List<String>, invites: List<String>, friends: List<String>, groups: List<Group> = emptyList(),
+    ) = withTimeout(15_000) { Firebase.firestore.let { it.batch().eraseAccount(it, uid, phone, devices, invites, friends, groups).commit() } }
 
     /** A number no earlier run has claimed (the emulator keeps data between runs). */
     private fun newPhone() = "+1" + (2_000_000_000L + Random.nextLong(7_000_000_000L))
@@ -64,9 +73,9 @@ class AccountDeletionRulesTest {
             .update(user(friend.uid), "friendIds", FieldValue.arrayUnion(owner.uid))
             .commit().awaitWithin()
 
-        db.batch().eraseAccount(db, owner.uid, phone, listOf(device), listOf(invite), listOf(friend.uid)).commit().awaitWithin()
+        erase(owner.uid, phone, listOf(device), listOf(invite), listOf(friend.uid))
         // A retry after a later step failed re-reads and finds only the tombstone left to write: allowed.
-        db.batch().eraseAccount(db, owner.uid, null, emptyList(), emptyList(), emptyList()).commit().awaitWithin()
+        erase(owner.uid, null, emptyList(), emptyList(), emptyList())
 
         assertFalse(privateRef(owner.uid).get().awaitWithin().exists())
         assertFalse(lookupRef(phone).get().awaitWithin().exists())
@@ -106,14 +115,14 @@ class AccountDeletionRulesTest {
         val other = newUser()
         user(other.uid).set(userDoc(other)).awaitWithin()
         assertAllDenied("another user erasing the owner", mapOf(
-            "tombstone them" to { db.batch().eraseAccount(db, owner.uid, null, emptyList(), emptyList(), emptyList()).commit().awaitWithin() },
+            "tombstone them" to { erase(owner.uid, null, emptyList(), emptyList(), emptyList()) },
             "delete their phone" to { db.batch().delete(privateRef(owner.uid)).delete(lookupRef(phone)).commit().awaitWithin() },
             "delete their device" to { deviceRef(owner.uid, device).delete().awaitWithin() },
             "delete their invitation" to { db.collection(INVITATIONS).document(invite).delete().awaitWithin() },
         ))
 
         signIn(owner)
-        db.batch().eraseAccount(db, owner.uid, phone, listOf(device), listOf(invite), emptyList()).commit().awaitWithin()
+        erase(owner.uid, phone, listOf(device), listOf(invite), emptyList())
         assertUpdatesDenied(user(owner.uid), mapOf(
             "revive it" to mapOf("deleted" to FieldValue.delete()),
             "rename it" to mapOf("name" to "Alex"),
@@ -149,10 +158,10 @@ class AccountDeletionRulesTest {
             "to a non-member" to { ownedRef.update("memberIds", FieldValue.arrayRemove(owner.uid), "createdBy", stranger.uid).awaitWithin() },
             "but stay" to { ownedRef.update("createdBy", heir.uid).awaitWithin() },
         ))
-        val groups = db.collection(GROUPS).whereArrayContains("memberIds", owner.uid).get().awaitWithin()
+        val groups = Firebase.firestore.collection(GROUPS).where { "memberIds" contains owner.uid }.get()
             .documents.mapNotNull(GroupDto::fromSnapshot)
         assertEquals(setOf(owned, alone, joined), groups.map { it.id }.toSet())
-        db.batch().eraseAccount(db, owner.uid, null, emptyList(), emptyList(), emptyList(), groups).commit().awaitWithin()
+        erase(owner.uid, null, emptyList(), emptyList(), emptyList(), groups)
         // Alone in it: kept, and still theirs.
         assertEquals(listOf(owner.uid), db.collection(GROUPS).document(alone).get().awaitWithin().get("memberIds"))
 
@@ -167,7 +176,7 @@ class AccountDeletionRulesTest {
     fun aDeletedAccount_cantBeAddedToAGroup() = runBlocking<Unit> {
         val deleted = newUser()
         user(deleted.uid).set(userDoc(deleted)).awaitWithin()
-        db.batch().eraseAccount(db, deleted.uid, null, emptyList(), emptyList(), emptyList()).commit().awaitWithin()
+        erase(deleted.uid, null, emptyList(), emptyList(), emptyList())
         val live = newUser()
         user(live.uid).set(userDoc(live)).awaitWithin()
         val noProfile = uniqueId("u") // a UID without a users doc isn't a tombstone

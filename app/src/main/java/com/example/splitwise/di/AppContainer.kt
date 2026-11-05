@@ -1,7 +1,6 @@
 package com.example.splitwise.di
 
 import android.content.Context
-import android.util.Log
 import com.example.splitwise.BuildConfig
 import com.example.splitwise.data.DefaultSplitwiseRepository
 import com.example.splitwise.data.FirestoreSplitwiseRepository
@@ -11,8 +10,13 @@ import com.example.splitwise.data.auth.GoogleIdTokenProvider
 import com.example.splitwise.data.sync.ConnectivityMonitor
 import com.example.splitwise.data.sync.SharedPreferencesStore
 import com.example.splitwise.notifications.Push
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
+import dev.gitlive.firebase.Firebase
+import dev.gitlive.firebase.auth.FirebaseAuth
+import dev.gitlive.firebase.auth.android
+import dev.gitlive.firebase.auth.auth
+import dev.gitlive.firebase.firestore.FirebaseFirestore
+import dev.gitlive.firebase.firestore.android
+import dev.gitlive.firebase.firestore.firestore
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -32,24 +36,17 @@ interface AppContainer : AutoCloseable {
 class DefaultAppContainer(
     // ---- M8: connectivity + persisted sync records ----
     private val context: Context,
-    private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
-    private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
+    // GitLive's wrappers of FirebaseAuth.getInstance() / FirebaseFirestore.getInstance() (the shared Firebase layer's types)
+    private val auth: FirebaseAuth = Firebase.auth,
+    private val firestore: FirebaseFirestore = Firebase.firestore,
     connectEmulators: Boolean = true
 ) : AppContainer {
 
     init {
-        if (connectEmulators) {
-            try {
-                auth.useEmulator("10.0.2.2", 9099)
-                firestore.useEmulator("10.0.2.2", 8080)
-                Log.i("DefaultAppContainer", "Successfully pointed FirebaseAuth & Firestore to 10.0.2.2 emulators!")
-            } catch (e: Exception) {
-                Log.w("DefaultAppContainer", "Failed to connect to Firebase emulators: ${e.message}")
-            }
-        }
+        if (connectEmulators) useFirebaseEmulators(auth, firestore)
     }
 
-    override val push: Push = Push(context, auth, firestore, BuildConfig.RELAY_URL)
+    override val push: Push = Push(context, auth.android, firestore.android, BuildConfig.RELAY_URL)
 
     private val repositoryDelegate = lazy {
         FirestoreSplitwiseRepository(

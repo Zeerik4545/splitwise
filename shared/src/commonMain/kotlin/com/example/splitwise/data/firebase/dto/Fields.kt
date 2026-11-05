@@ -1,11 +1,12 @@
 package com.example.splitwise.data.firebase.dto
 
-import android.util.Log
+import com.example.splitwise.data.LogLevel
 import com.example.splitwise.data.firebase.LOG_TAG
+import com.example.splitwise.data.log
 import com.example.splitwise.domain.money.Currencies
 import com.example.splitwise.domain.money.CurrencyCode
-import com.google.firebase.Timestamp
-import com.google.firebase.firestore.DocumentSnapshot
+import dev.gitlive.firebase.firestore.DocumentSnapshot
+import dev.gitlive.firebase.firestore.Timestamp
 
 // Typed reads over a document's field map, matching DocumentSnapshot.getString/getLong:
 // null when the field is absent, an exception when it holds the wrong type (the mappers turn that
@@ -21,7 +22,8 @@ internal fun Map<String, Any?>.string(key: String): String? = field<String>(key)
 internal fun Map<String, Any?>.long(key: String): Long? = field<Number>(key)?.toLong()
 
 /** A Firestore timestamp as epoch millis; null when absent or still a pending server timestamp. */
-internal fun Map<String, Any?>.millis(key: String): Long? = (this[key] as? Timestamp)?.toDate()?.time
+internal fun Map<String, Any?>.millis(key: String): Long? =
+    (this[key] as? Timestamp)?.let { it.seconds * 1000 + it.nanoseconds / 1_000_000 } // = Timestamp.toDate().time on Android
 
 @Suppress("UNCHECKED_CAST")
 internal fun Map<String, Any?>.stringList(key: String): List<String> = (this[key] as? List<String>) ?: emptyList()
@@ -59,10 +61,10 @@ internal inline fun <T> DocumentSnapshot.mapOrSkip(
     collection: String,
     fromMap: (id: String, data: Map<String, Any?>) -> T?
 ): T? {
-    val fields = data.orEmpty()
+    val fields = fieldMap()
     return fromMap(id, fields) ?: run {
         val kind = if (collection == UserDto.COLLECTION || fields.isSchemaV2()) "malformed" else "legacy (pre-v2)"
-        Log.w(LOG_TAG, "Skipping $kind $collection document $id")
+        log(LogLevel.WARN, LOG_TAG, "Skipping $kind $collection document $id")
         null
     }
 }

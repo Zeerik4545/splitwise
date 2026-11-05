@@ -4,11 +4,11 @@ import com.example.splitwise.data.model.Group
 import com.example.splitwise.data.model.GroupCategory
 import com.example.splitwise.data.model.Guest
 import com.example.splitwise.domain.ledger.LedgerValidation
-import com.google.firebase.firestore.DocumentSnapshot
-import com.google.firebase.firestore.FieldValue
+import dev.gitlive.firebase.firestore.DocumentSnapshot
+import dev.gitlive.firebase.firestore.FieldValue
 
 /** `groups/{groupId}` (schema v2 + M4 guests, docs/FIRESTORE_SCHEMA.md) <-> [Group]. */
-internal object GroupDto {
+object GroupDto {
     const val COLLECTION = "groups"
     const val MEMBER_IDS = "memberIds"
     const val GUESTS = "guests"
@@ -60,7 +60,7 @@ internal object GroupDto {
         MEMBER_IDS to group.memberIds,
         GUESTS to group.guests.map(::guestToMap),
         CREATED_BY to group.createdBy,
-        CREATED_AT to FieldValue.serverTimestamp(),
+        CREATED_AT to FieldValue.serverTimestamp,
         SCHEMA_VERSION to CURRENT_SCHEMA_VERSION
     )
 

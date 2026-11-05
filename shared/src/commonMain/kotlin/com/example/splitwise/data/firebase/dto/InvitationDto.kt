@@ -2,8 +2,8 @@ package com.example.splitwise.data.firebase.dto
 
 import com.example.splitwise.data.model.Invitation
 import com.example.splitwise.data.model.InvitationStatus
-import com.google.firebase.firestore.DocumentSnapshot
-import com.google.firebase.firestore.FieldValue
+import dev.gitlive.firebase.firestore.DocumentSnapshot
+import dev.gitlive.firebase.firestore.FieldValue
 
 /** `invitations/{invitationId}` (schema "M4 additions", docs/FIRESTORE_SCHEMA.md) <-> [Invitation]. */
 internal object InvitationDto {
@@ -49,7 +49,7 @@ internal object InvitationDto {
         INVITED_BY to invitation.invitedBy,
         INVITER_NAME to invitation.inviterName,
         STATUS to invitation.status.name,
-        CREATED_AT to FieldValue.serverTimestamp(),
+        CREATED_AT to FieldValue.serverTimestamp,
         SCHEMA_VERSION to CURRENT_SCHEMA_VERSION
     )
 

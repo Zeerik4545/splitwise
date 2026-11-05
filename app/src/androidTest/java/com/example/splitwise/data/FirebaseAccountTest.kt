@@ -1,5 +1,8 @@
 package com.example.splitwise.data
 
+import dev.gitlive.firebase.Firebase
+import dev.gitlive.firebase.auth.auth
+import dev.gitlive.firebase.firestore.firestore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.splitwise.data.settings.PasswordChangeError
 import com.example.splitwise.data.settings.PasswordChangeResult
@@ -39,7 +42,7 @@ class FirebaseAccountTest {
             // Already configured in this process
         }
         auth.signOut()
-        repo = FirestoreSplitwiseRepository(auth, firestore)
+        repo = FirestoreSplitwiseRepository(Firebase.auth, Firebase.firestore)
     }
 
     @After

@@ -8,8 +8,8 @@ import com.example.splitwise.data.model.SplitMethodKind
 import com.example.splitwise.data.model.Split
 import com.example.splitwise.domain.ledger.LedgerValidation
 import com.example.splitwise.domain.money.Money
-import com.google.firebase.firestore.DocumentSnapshot
-import com.google.firebase.firestore.FieldValue
+import dev.gitlive.firebase.firestore.DocumentSnapshot
+import dev.gitlive.firebase.firestore.FieldValue
 
 /** `expenses/{expenseId}` (schema v2 + M5 fields, docs/FIRESTORE_SCHEMA.md) <-> [Expense]. */
 internal object ExpenseDto {
@@ -111,7 +111,7 @@ internal object ExpenseDto {
         CURRENCY to expense.total.currency.code,
         PARTICIPANT_IDS to expense.participantIds,
         CREATED_BY to expense.createdBy,
-        CREATED_AT to FieldValue.serverTimestamp(),
+        CREATED_AT to FieldValue.serverTimestamp,
         VERSION to 1L,
         DELETED to false,
         SCHEMA_VERSION to CURRENT_SCHEMA_VERSION
@@ -128,7 +128,7 @@ internal object ExpenseDto {
     private fun stamp(newVersion: Int, editorId: String) = mapOf(
         VERSION to newVersion.toLong(),
         UPDATED_BY to editorId,
-        UPDATED_AT to FieldValue.serverTimestamp()
+        UPDATED_AT to FieldValue.serverTimestamp
     )
 
     /** A revision's `before`: the content fields plus `currency` and `deleted`. */
@@ -154,7 +154,7 @@ internal object ExpenseRevisionDto {
         VERSION to newVersion.toLong(),
         KIND to kind.name,
         EDITED_BY to editorId,
-        EDITED_AT to FieldValue.serverTimestamp(),
+        EDITED_AT to FieldValue.serverTimestamp,
         REASON to reason,
         BEFORE to ExpenseDto.beforeMap(before),
         SCHEMA_VERSION to CURRENT_SCHEMA_VERSION
