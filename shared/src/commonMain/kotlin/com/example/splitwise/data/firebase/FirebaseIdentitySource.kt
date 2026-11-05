@@ -82,6 +82,8 @@ internal class FirebaseIdentitySource(
     private var profileJob: Job? = null
     // Set by an Apple re-authentication for deletion; revoked in deleteSignIn (Apple requires it, App Store 5.1.1(v)).
     private var appleRevocationToken: String? = null
+    // The uid a successful Apple re-authentication proved, consumed by reauthenticateForDeletion(Apple): the proof itself carries nothing.
+    private var appleReauthUid: String? = null
 
     val authUid: String? get() = auth.currentUser?.uid
 
@@ -498,9 +500,12 @@ internal class FirebaseIdentitySource(
                 EmailAuthProvider.credential(email, proof.password)
             }
             is Reauthentication.Google -> GoogleAuthProvider.credential(proof.idToken, proof.accessToken)
-            Reauthentication.Apple -> return null // reauthenticateWithApple did it (and kept the revocation token)
+            // reauthenticateWithApple proved it for this user (and kept the revocation token); otherwise nothing did.
+            Reauthentication.Apple ->
+                return if (appleReauthUid == user.uid) null.also { appleReauthUid = null } else AccountDeletionResult.NeedsReauth
         }
         appleRevocationToken = null
+        appleReauthUid = null
         return reauthFailure { user.reauthenticate(credential); null }
     }
 
@@ -508,9 +513,10 @@ internal class FirebaseIdentitySource(
     override suspend fun reauthenticateWithApple(apple: AppleSignInProvider): AccountDeletionResult? {
         val user = auth.currentUser ?: return AccountDeletionResult.Failed(PasswordChangeError.OTHER, dataRemoved = false)
         appleRevocationToken = null
+        appleReauthUid = null
         return reauthFailure {
             when (val outcome = apple.reauthenticate(user)) {
-                is AppleSignInResult.Success -> null.also { appleRevocationToken = outcome.revocationToken }
+                is AppleSignInResult.Success -> null.also { appleRevocationToken = outcome.revocationToken; appleReauthUid = user.uid }
                 AppleSignInResult.Cancelled -> AccountDeletionResult.NeedsReauth
                 AppleSignInResult.NotConfigured, is AppleSignInResult.Error ->
                     AccountDeletionResult.Failed(PasswordChangeError.OTHER, dataRemoved = false)

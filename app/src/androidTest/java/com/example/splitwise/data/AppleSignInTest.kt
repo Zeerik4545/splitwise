@@ -252,4 +252,21 @@ class AppleSignInTest {
         assertEquals(uid, auth.currentUser?.uid)
         assertEquals("Ada Lovelace", profileName(uid))
     }
+
+    @Test
+    fun deleteAccount_appleProofWithoutAppleReauth_isRefused_andChangesNothing() = runBlocking {
+        val apple = newAppleId()
+        assertTrue(repo.signInWithApple(apple) is AuthResult.Success)
+        val uid = auth.currentUser!!.uid
+        awaitServerConfirmed()
+
+        // No reauthenticateWithApple first: the Apple proof alone proves nothing.
+        assertEquals(AccountDeletionResult.NeedsReauth, repo.deleteAccount(Reauthentication.Apple))
+
+        assertEquals(uid, auth.currentUser?.uid)
+        assertEquals("Ada Lovelace", profileName(uid))
+        // And a proven re-authentication is used once.
+        assertNull(repo.reauthenticateWithApple(apple))
+        assertEquals(AccountDeletionResult.Done, repo.deleteAccount(Reauthentication.Apple))
+    }
 }
