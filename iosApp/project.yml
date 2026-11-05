@@ -42,10 +42,9 @@ targets:
           NSAllowsLocalNetworking: true
         # Non-empty once DEVELOPMENT_TEAM is set: Bridges.swift then offers Sign in with Apple (else "not set up").
         OweOrbitAppleTeam: $(DEVELOPMENT_TEAM)
-        # Google sign-in's redirect: once GoogleService-Info.plist is in iosApp/, add its REVERSED_CLIENT_ID here
-        # (docs/IOS_PORT.md, Phase 5 step B), e.g.
-        #   CFBundleURLTypes:
-        #     - CFBundleURLSchemes: [com.googleusercontent.apps.123456789012-abcdefg]
+        # Google sign-in's redirect: REVERSED_CLIENT_ID of the iOS app's GoogleService-Info.plist (project splitwise-9d8c08).
+        CFBundleURLTypes:
+          - CFBundleURLSchemes: [com.googleusercontent.apps.53410438047-i7kbog77bo8d2j7b4hrhpknqvi2e8bf2]
     entitlements:
       path: iosApp/iosApp.entitlements
       properties:
