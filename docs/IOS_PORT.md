@@ -575,7 +575,7 @@ What they show: Figtree, every string (apostrophes, `&`, curly quotes, emoji), t
 
   The bridge sits in an `@Volatile internal var iosBridges`, set before the first frame. It is null in `iosTest`, where national numbers stay unread as before.
 - **SPM:** PhoneNumberKit 4.3.0 (`minorVersion: 4.3.0`, pinned in `Package.resolved`).
-- **iOS auth error text:** the three catch-alls that showed `e.message` (`signUp`, `signIn` in `FirebaseIdentitySource`, `addFriend` in `UsersSource`) now use `e.userMessage ?: <generic text>`. `internal expect val Exception.userMessage` lives in `PasswordErrors.kt`. Android: `message`, so the text is identical. iOS: `null`, so the generic English fallback shows instead of raw NSError text. The `log(…, e)` calls still get the exception.
+- **iOS auth error text:** the three catch-alls that showed `e.message` (`signUp`, `signIn` in `FirebaseIdentitySource`, `addFriend` in `UsersSource`) now use `e.userMessage ?: <generic text>`. `internal expect val Exception.userMessage` lives in `PasswordErrors.kt`. Android: `message`, so the text is identical. iOS: `null` for GitLive's `FirebaseException` family (auth and firestore errors, whose message is the NSError description), so the generic English fallback shows; the app's own exceptions keep their text (e.g. `InvitationsSource.send`'s "already accepted an earlier invitation" reaches the Add friend error on both platforms). `UserMessageIosTest` (iosTest, 2 tests) pins both branches. The `log(…, e)` calls still get the exception.
 - **`project.yml`:**
   - `NSContactsUsageDescription` is `contacts_disclosure_body` word for word.
   - `UIViewControllerBasedStatusBarAppearance: false`, so `SystemBarStyle`'s `setStatusBarStyle` takes effect.
