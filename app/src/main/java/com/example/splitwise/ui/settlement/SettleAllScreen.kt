@@ -225,7 +225,7 @@ fun SettleAllScreen(
                         value = note,
                         onValueChange = { if (it.length <= SettlementPolicy.MAX_NOTE_LENGTH) note = it },
                         label = { Text(stringResource(Res.string.pay_note)) },
-                        supportingText = { Text(stringResource(Res.string.pay_char_count, note.length, SettlementPolicy.MAX_NOTE_LENGTH)) },
+                        supportingText = { Text(stringResource(Res.string.pay_char_count, Formatters.count(note.length), Formatters.count(SettlementPolicy.MAX_NOTE_LENGTH))) },
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     )
                 }

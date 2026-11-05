@@ -1,5 +1,6 @@
 package com.example.splitwise.ui.contacts
 
+import com.example.splitwise.ui.format.Formatters
 import com.example.splitwise.ui.main.GlassIconButton
 import android.Manifest
 import android.content.Intent
@@ -160,7 +161,7 @@ fun ContactPickerDialog(
         actions = {
             if (state.access == ContactsAccess.Granted && !single) {
                 val n = selected.size
-                val description = if (n > 0) pluralStringResource(Res.plurals.contacts_add_description, n, n) else stringResource(Res.string.contacts_add)
+                val description = if (n > 0) pluralStringResource(Res.plurals.contacts_add_description, n, Formatters.count(n)) else stringResource(Res.string.contacts_add)
                 TextButton(
                     onClick = { onPicked(contacts.orEmpty().filter { it.key in selected }) },
                     enabled = n > 0,
@@ -170,7 +171,7 @@ fun ContactPickerDialog(
                         liveRegion = LiveRegionMode.Polite
                     },
                 ) {
-                    Text(if (n > 0) stringResource(Res.string.contacts_add_count, n) else stringResource(Res.string.contacts_add))
+                    Text(if (n > 0) stringResource(Res.string.contacts_add_count, Formatters.count(n)) else stringResource(Res.string.contacts_add))
                 }
             }
         },
@@ -197,7 +198,7 @@ fun ContactPickerDialog(
                         if (hidden > 0) {
                             item(key = "hidden") {
                                 Text(
-                                    pluralStringResource(Res.plurals.contacts_hidden_no_email, hidden, hidden),
+                                    pluralStringResource(Res.plurals.contacts_hidden_no_email, hidden, Formatters.count(hidden)),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(vertical = 8.dp),

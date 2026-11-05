@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import com.example.splitwise.ui.format.Formatters
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -212,7 +213,7 @@ internal fun AddPeopleScreen(
                     .padding(horizontal = 16.dp, vertical = 8.dp),
             )
             val n = picks.size
-            val description = if (n > 0) pluralStringResource(Res.plurals.add_people_add_description, n, n) else null
+            val description = if (n > 0) pluralStringResource(Res.plurals.add_people_add_description, n, Formatters.count(n)) else null
             GlassButton(
                 onClick = {
                     scope.launch {
@@ -236,7 +237,7 @@ internal fun AddPeopleScreen(
                 if (busy) {
                     CircularProgressIndicator(Modifier.size(18.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
                 } else {
-                    Text(if (n > 0) stringResource(Res.string.contacts_add_count, n) else stringResource(Res.string.contacts_add))
+                    Text(if (n > 0) stringResource(Res.string.contacts_add_count, Formatters.count(n)) else stringResource(Res.string.contacts_add))
                 }
             }
         }

@@ -334,7 +334,7 @@ private fun SettlementDetailContent(
                         },
                         label = { Text(stringResource(Res.string.sdetail_reason)) },
                         isError = errorText != null,
-                        supportingText = { Text(errorText ?: stringResource(Res.string.pay_char_count, reason.length, SettlementPolicy.MAX_REASON_LENGTH)) },
+                        supportingText = { Text(errorText ?: stringResource(Res.string.pay_char_count, Formatters.count(reason.length), Formatters.count(SettlementPolicy.MAX_REASON_LENGTH))) },
                         modifier = Modifier.fillMaxWidth().semantics { errorText?.let { error(it) } },
                     )
                 }

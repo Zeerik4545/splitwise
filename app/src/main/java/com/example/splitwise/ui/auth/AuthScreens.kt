@@ -1,5 +1,6 @@
 package com.example.splitwise.ui.auth
 
+import com.example.splitwise.ui.format.Formatters
 import org.jetbrains.compose.resources.StringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -342,7 +343,7 @@ fun VerifyEmailScreen(
         )
         ProgressButton(
             text = if (cooldown > 0) {
-                stringResource(Res.string.auth_verify_resend_cooldown, cooldown)
+                stringResource(Res.string.auth_verify_resend_cooldown, Formatters.count(cooldown))
             } else {
                 stringResource(Res.string.auth_verify_resend_button)
             },

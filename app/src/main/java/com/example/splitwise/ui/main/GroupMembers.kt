@@ -339,7 +339,7 @@ fun GroupMemberDialogs(
         plan.memberIds.forEach { actions.addMember(it).ok() }
         val invited = plan.inviteEmails.filter { actions.invite(it).ok() }
         val phoned = plan.guests.filter { (name, _) -> actions.addGuest(name).ok() }.mapNotNull { (name, phone) -> phone?.let { name to it } }
-        actions.showMessage(failure?.let(failed) ?: getPluralString(Res.plurals.add_people_done, plan.size, plan.size))
+        actions.showMessage(failure?.let(failed) ?: getPluralString(Res.plurals.add_people_done, plan.size, Formatters.count(plan.size)))
         if (invited.isNotEmpty() || phoned.isNotEmpty()) letThemKnow = LetThemKnow(invited + phoned.map { it.first }, invited, phoned.map { it.second })
     }
 

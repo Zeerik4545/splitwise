@@ -193,7 +193,7 @@ fun GroupDetailScreen(
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         val people = groupUi.members.size
-                        GlassCapsule(pluralStringResource(Res.plurals.group_people_count, people, people), Icons.Outlined.Group, { onOpenSettings(true) })
+                        GlassCapsule(pluralStringResource(Res.plurals.group_people_count, people, Formatters.count(people)), Icons.Outlined.Group, { onOpenSettings(true) })
                         GlassCapsule(
                             label = stringResource(Res.string.group_settle_up),
                             icon = Icons.Outlined.Handshake,

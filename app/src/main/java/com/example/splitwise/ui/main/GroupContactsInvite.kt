@@ -27,6 +27,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import com.example.splitwise.ui.format.Formatters
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -61,7 +62,7 @@ internal fun SendGroupLinkDialog(
 ) {
     SendInviteDialog(
         body = to.singleOrNull()?.let { stringResource(Res.string.invite_send_group_one, it, groupName) }
-            ?: pluralStringResource(Res.plurals.invite_send_group_many, to.size, to.size, groupName),
+            ?: pluralStringResource(Res.plurals.invite_send_group_many, to.size, Formatters.count(to.size), groupName),
         subject = stringResource(Res.string.invite_send_group_subject, groupName, stringResource(Res.string.app_name)),
         emails = emails,
         phones = phones,

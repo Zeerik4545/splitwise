@@ -274,7 +274,7 @@ internal fun ComposerFormSections(
             value = form.notes,
             onValueChange = { if (it.length <= LedgerValidation.MAX_NOTES_LENGTH) onChange(form.copy(notes = it)) },
             label = { Text(stringResource(Res.string.ecomp_notes)) },
-            supportingText = { Text(stringResource(Res.string.ecomp_char_count, form.notes.length, LedgerValidation.MAX_NOTES_LENGTH)) },
+            supportingText = { Text(stringResource(Res.string.ecomp_char_count, Formatters.count(form.notes.length), Formatters.count(LedgerValidation.MAX_NOTES_LENGTH))) },
             minLines = 2,
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         )
@@ -287,7 +287,7 @@ internal fun ComposerFormSections(
                 label = { Text(stringResource(Res.string.ecomp_reason)) },
                 isError = reasonError != null,
                 supportingText = {
-                    SupportingText(reasonError, stringResource(Res.string.ecomp_char_count, draft.reason.length, ExpensePolicy.MAX_REASON_LENGTH))
+                    SupportingText(reasonError, stringResource(Res.string.ecomp_char_count, Formatters.count(draft.reason.length), Formatters.count(ExpensePolicy.MAX_REASON_LENGTH)))
                 },
                 modifier = Modifier.fillMaxWidth().semantics { reasonError?.let { error(it) } },
             )
@@ -572,7 +572,7 @@ private fun HeroPanel(
             supportingText = {
                 Text(
                     if (form.title.isBlank()) stringResource(Res.string.ecomp_description_optional, form.category.displayName)
-                    else stringResource(Res.string.ecomp_char_count, form.title.length, LedgerValidation.MAX_TITLE_LENGTH),
+                    else stringResource(Res.string.ecomp_char_count, Formatters.count(form.title.length), Formatters.count(LedgerValidation.MAX_TITLE_LENGTH)),
                 )
             },
             textStyle = MaterialTheme.typography.titleMedium,

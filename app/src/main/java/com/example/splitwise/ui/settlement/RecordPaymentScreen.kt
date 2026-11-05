@@ -468,7 +468,7 @@ private fun PaymentForm(
             value = draft.note,
             onValueChange = { if (it.length <= SettlementPolicy.MAX_NOTE_LENGTH) onChange(draft.copy(note = it)) },
             label = { Text(stringResource(Res.string.pay_note)) },
-            supportingText = { Text(stringResource(Res.string.pay_char_count, draft.note.length, SettlementPolicy.MAX_NOTE_LENGTH)) },
+            supportingText = { Text(stringResource(Res.string.pay_char_count, Formatters.count(draft.note.length), Formatters.count(SettlementPolicy.MAX_NOTE_LENGTH))) },
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         )
     }

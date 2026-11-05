@@ -144,4 +144,10 @@ class FormattersTest {
         assertTrue(s, s.contains("03:37"))
         assertTrue(s, s.contains("21"))
     }
+
+    @Test
+    fun count_usesTheLocaleDigits() {
+        assertEquals("12", Formatters.count(12, Locale.US))
+        assertEquals("\u06F1\u06F2", Formatters.count(12, Locale.forLanguageTag("fa-IR")))
+    }
 }

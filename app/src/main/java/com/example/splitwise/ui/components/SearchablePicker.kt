@@ -34,6 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.example.splitwise.ui.format.Formatters
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -201,7 +202,7 @@ fun SearchablePickerDialog(
                 ) {
                     if (multiSelect) {
                         Text(
-                            text = stringResource(Res.string.picker_selected_count, selection.size),
+                            text = stringResource(Res.string.picker_selected_count, Formatters.count(selection.size)),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

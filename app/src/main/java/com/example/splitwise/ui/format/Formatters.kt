@@ -32,6 +32,13 @@ object Formatters {
     private val LetterThenDigit = Regex("(?<=\\p{L})(?=\\p{Nd})")
 
     /**
+     * A count for a `%N$d` argument of a Compose resource string, e.g. 5 → "5" (en), "٥" (ar-EG).
+     * Compose resources insert `arg.toString()` (ASCII digits); Android's `getString(id, n)` used
+     * `String.format(locale, …)`, so callers pass this to keep the locale's digits.
+     */
+    fun count(n: Int, locale: Locale = Locale.getDefault()): String = String.format(locale, "%d", n)
+
+    /**
      * The bare amount as a user would type it in [locale], e.g. "1234.50" (en-US) or "1234,50" (de-DE):
      * no symbol, no grouping, so [com.example.splitwise.domain.money.MoneyParser] reads it back exactly.
      */
