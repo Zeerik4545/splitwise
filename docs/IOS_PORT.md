@@ -406,3 +406,34 @@ The UI code is still in `:app`, but it no longer calls Android or the JVM for an
 - All pass: `:app:testDebugUnitTest` (119 with testDebug), `:shared:testAndroidHostTest` (212) and `:shared:iosSimulatorArm64Test` (207). `:app:compileDebugAndroidTestKotlin` is green.
 - The iOS app builds (`xcodebuild build`, iPhone 17 / iOS 26.5). The release runtime classpath resolves the same 240 artifacts as step A (diffed `:app:dependencies --configuration releaseRuntimeClasspath`).
 - Not run here: connected androidTests on a device. The ones to run before merging are `AppShellTest`, `DeleteAccountFlowTest`, `PeopleTest` and the contact-picker and composer UI tests.
+
+## Phase 4 log, step C (2026-11-05): the UI in commonMain, the real app on iOS
+
+**What moved** (`git mv` in a move-only commit, then edited; same packages): all of `ui/**` (with `SplitwiseViewModel` and `AuthViewModel`), `theme/**`, `Navigation.kt` and `notifications/NotificationPermission.kt` → `shared/src/commonMain`. `rememberShellNavState()` joined `ShellNavState` in `shared/.../ui/main/ShellNavState.kt` (the facade class is still `ShellNavStateKt`).
+
+**Left in `:app`:** `MainActivity`, `SplitwiseApp`, debug `DemoDataActivity`, `CredentialManagerGoogleIdTokenProvider` (Credential Manager), `Push`/`PushService`/`PushChannels` (FCM, `R` strings) and the Firebase layer and `di/` (Phase 3's). `MainActivity` and `SplitwiseApp` are unchanged.
+
+**Edits beyond the move:**
+- **Nav3:** `NavKeys` (`NavigationKeys.kt`) is the one `SavedStateConfiguration`, with all 23 keys in its `polymorphic(NavKey::class)` module. The shell's stacks and the auth flow use `rememberNavBackStack(NavKeys, …)` on both platforms. On Android this replaces the reflective overload, which encodes each key with `NavKeySerializer` (class name + reflection). The configured one uses `PolymorphicSerializer(NavKey::class)` with the module. Both survive rotation and process death within one install, but the Bundle formats differ. An app update force-stops the package, so a Bundle saved by the old APK shouldn't reach the new one. This wasn't tested. `NavigationKeysTest` (common) round-trips every key through the module, with Json, because a `SavedState` is a `Bundle`, which host tests don't have.
+- **JVM-only calls:**
+  - `System.currentTimeMillis()` (7 sites) → `Clock.System.now().toEpochMilliseconds()`.
+  - `Math.floorMod(h, n)` (`lineColorFor`, `AvatarBadge`) → `h.mod(n)`. Same result. `String.hashCode`/`Long.hashCode` are the same algorithm on K/N, so colours match across platforms.
+  - `toSortedMap()` (`ComposerState`) → `entries.sortedBy { key }`.
+  - `Character.toChars(codePointAt(0))` (`ContactPicker.initialsOf`) → the first char, or the surrogate pair when it is one.
+  - `System.identityHashCode(this)` (`LiquidPress`) → `super.hashCode()`, which is Any's identity hash.
+- **One new seam:** `edgeToEdgeDialogProperties()` (`ui/platform/Platform.kt`). Android: the old `DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)`. iOS: `usePlatformInsets = false, useSoftwareKeyboardInset = false`, because `FullScreenDialog` pads for the bars and the IME itself.
+- **Visibility:** 23 `internal` declarations that `:app`'s unit and UI tests use are public now (`AuthTags`, `emailError`, `SwipeSettle`, `liquidSwell`, `TabBarMinimize`, `GlassSegmentedRow`, `AddPeopleScreen`, the `LiquidSelection` maths, …). The other 108 stay `internal`.
+- **Gradle:** `:app` drops `implementation(libs.haze)`, which now comes through `:shared`. The release runtime classpath is still the same 240 artifacts as step B.
+- **iOS root:** `MainViewController` hosts `MainNavigation` in `SplitwiseTheme`, the same root `MainActivity` composes, with `LocalAppPreferences` on `UserDefaultsStore("settings")` and `NotConfiguredGoogleIdTokenProvider`. It runs on the in-memory `DefaultSplitwiseRepository`, which starts signed in as Alex (`alex@example.com` / `secret123`). Phase 5 swaps in the Firebase repository and a real composition root. The SwiftUI host already `ignoresSafeArea()`, so `ComposeUIViewController` is full screen and the screens' `WindowInsets` code does the insets. There's no notification prompt and no deep links on iOS yet (Phase 5).
+
+**Screenshots** (`docs/screenshots/ios-phase4/`, iPhone 17 / iOS 26.5, light mode): `1-sign-in` (after Sign out), `2-overview` (after signing in again), `3-groups`, `4-group-detail` (Trip to Tokyo), `5-expense-composer` (its FAB), `6-activity` and `7-account`. They were taken by a throwaway XCUITest bundle in a scratch Xcode project, which drives `app.oweorbit.ios` with `XCUIApplication(bundleIdentifier:)`. That leaves `iosApp/project.yml` alone. Compose's a11y tree is enough to drive it: tabs are `app.buttons["Overview"]`, the auth fields are `TextView`s with the `auth_email`/`auth_password` test tags as identifiers, and the FAB is labelled "Add expense…".
+
+What they show: Figtree, every string (apostrophes, `&`, curly quotes, emoji), the Google G, the brand mark and the metro backdrop, Material icons, and the haze glass tab bar blurring the rows under it (`3-groups`, `6-activity`). The status-bar icons are dark on light pages and light on the auth backdrop, and nothing sits under the Dynamic Island or the home indicator. The search button's 4 pt right gutter (`2-overview`) comes from `TopAppBar` actions and isn't iOS-specific.
+
+**Open issues:**
+- Dark mode, the contact picker (`FullScreenDialog` on iOS), swipe-back on the shell and the keyboard were not checked on iOS. The simulator had a hardware keyboard, so `1-sign-in` → filled shows the card lifted without a visible keyboard.
+- The glass on iOS is haze without the lens (as decided in step B). Compare it with Android side by side before release.
+- The shell's `NavDisplay` back stacks on iOS: re-check the swipe-back gesture through `AppShell` (the spike only proved a 2-key stack).
+- From step B, still open: the status bar style needs `UIViewControllerBasedStatusBarAppearance = NO`, `NSContactsUsageDescription` is missing, and `AppContainer.googleIdTokenProvider` should be dropped.
+
+**Tests** (`@Test` methods): `app/src/test` 118, `app/src/testDebug` 1 and `app/src/androidTest` 240, all unchanged. `shared/commonTest` 207 → 208 (`NavigationKeysTest`), and `shared/androidHostTest` stays at 5. `:app:testDebugUnitTest` (119), `:shared:testAndroidHostTest` (213) and `:shared:iosSimulatorArm64Test` (208) are green. So are `:app:assembleDebug`, `:app:compileDebugAndroidTestKotlin` and the iOS `xcodebuild build`.
