@@ -44,7 +44,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import com.example.splitwise.AccountAppearance
@@ -52,7 +53,16 @@ import com.example.splitwise.AccountCurrency
 import com.example.splitwise.AccountPrivacy
 import com.example.splitwise.AccountProfile
 import com.example.splitwise.AccountSecurity
-import com.example.splitwise.R
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.account_sign_out
+import com.example.splitwise.resources.acct_notifications_off
+import com.example.splitwise.resources.acct_notifications_on
+import com.example.splitwise.resources.acct_row_appearance
+import com.example.splitwise.resources.acct_row_currency
+import com.example.splitwise.resources.acct_row_notifications
+import com.example.splitwise.resources.acct_row_privacy
+import com.example.splitwise.resources.acct_row_profile
+import com.example.splitwise.resources.acct_row_security
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.settings.preferredCurrency
 import com.example.splitwise.notifications.notificationsEnabled
@@ -93,12 +103,12 @@ fun AccountScreen(
         Column(
             Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainerLow),
         ) {
-            HubRow(Icons.Outlined.Person, R.string.acct_row_profile, null) { onOpen(AccountProfile) }
-            HubRow(Icons.Outlined.Payments, R.string.acct_row_currency, member.preferredCurrency.code) { onOpen(AccountCurrency) }
-            HubRow(Icons.Outlined.Palette, R.string.acct_row_appearance, null) { onOpen(AccountAppearance) }
+            HubRow(Icons.Outlined.Person, Res.string.acct_row_profile, null) { onOpen(AccountProfile) }
+            HubRow(Icons.Outlined.Payments, Res.string.acct_row_currency, member.preferredCurrency.code) { onOpen(AccountCurrency) }
+            HubRow(Icons.Outlined.Palette, Res.string.acct_row_appearance, null) { onOpen(AccountAppearance) }
             NotificationsRow()
-            HubRow(Icons.Outlined.Lock, R.string.acct_row_security, null) { onOpen(AccountSecurity) }
-            HubRow(Icons.Outlined.PrivacyTip, R.string.acct_row_privacy, null, divider = false) { onOpen(AccountPrivacy) }
+            HubRow(Icons.Outlined.Lock, Res.string.acct_row_security, null) { onOpen(AccountSecurity) }
+            HubRow(Icons.Outlined.PrivacyTip, Res.string.acct_row_privacy, null, divider = false) { onOpen(AccountPrivacy) }
         }
 
         OutlinedButton(
@@ -107,7 +117,7 @@ fun AccountScreen(
             shape = MaterialTheme.shapes.small,
             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
         ) {
-            Text(stringResource(R.string.account_sign_out))
+            Text(stringResource(Res.string.account_sign_out))
         }
     }
 }
@@ -121,12 +131,12 @@ private fun NotificationsRow() {
         on = notificationsEnabled(context)
         onPauseOrDispose {}
     }
-    val state = stringResource(if (on) R.string.acct_notifications_on else R.string.acct_notifications_off)
-    HubRow(Icons.Outlined.Notifications, R.string.acct_row_notifications, state) { openNotificationSettings(context) }
+    val state = stringResource(if (on) Res.string.acct_notifications_on else Res.string.acct_notifications_off)
+    HubRow(Icons.Outlined.Notifications, Res.string.acct_row_notifications, state) { openNotificationSettings(context) }
 }
 
 @Composable
-private fun HubRow(icon: ImageVector, label: Int, value: String?, divider: Boolean = true, onClick: () -> Unit) {
+private fun HubRow(icon: ImageVector, label: StringResource, value: String?, divider: Boolean = true, onClick: () -> Unit) {
     ListItem(
         headlineContent = { Text(stringResource(label)) },
         leadingContent = { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },

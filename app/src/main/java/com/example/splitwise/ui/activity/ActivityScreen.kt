@@ -43,11 +43,41 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
 import com.example.splitwise.ui.main.LocalBottomGlassPadding
 import com.example.splitwise.ui.main.SectionHeader
 import androidx.compose.ui.unit.dp
-import com.example.splitwise.R
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.action_cancel
+import com.example.splitwise.resources.activity_badge_group
+import com.example.splitwise.resources.activity_badge_person
+import com.example.splitwise.resources.activity_dates_title
+import com.example.splitwise.resources.activity_day_today
+import com.example.splitwise.resources.activity_day_yesterday
+import com.example.splitwise.resources.activity_empty_body
+import com.example.splitwise.resources.activity_empty_title
+import com.example.splitwise.resources.activity_filter_clear
+import com.example.splitwise.resources.activity_filter_context
+import com.example.splitwise.resources.activity_filter_currency
+import com.example.splitwise.resources.activity_filter_dates
+import com.example.splitwise.resources.activity_filter_dates_range
+import com.example.splitwise.resources.activity_filter_deleted
+import com.example.splitwise.resources.activity_filter_expenses
+import com.example.splitwise.resources.activity_filter_members
+import com.example.splitwise.resources.activity_filter_payments
+import com.example.splitwise.resources.activity_load_more
+import com.example.splitwise.resources.activity_no_matches_body
+import com.example.splitwise.resources.activity_no_matches_title
+import com.example.splitwise.resources.activity_pick_all_context
+import com.example.splitwise.resources.activity_pick_all_currencies
+import com.example.splitwise.resources.activity_pick_context
+import com.example.splitwise.resources.activity_pick_currency
+import com.example.splitwise.resources.activity_search_hint
+import com.example.splitwise.resources.illus_empty_activity
+import com.example.splitwise.resources.picker_done
+import com.example.splitwise.resources.search_clear
+import com.example.splitwise.resources.shell_add_expense
 import com.example.splitwise.data.SyncState
 import com.example.splitwise.data.model.Expense
 import com.example.splitwise.domain.activity.ActivityEvent
@@ -111,11 +141,11 @@ fun ActivityScreen(
         modifier = modifier.fillMaxSize(),
         empty = {
             EmptyState(
-                title = stringResource(R.string.activity_empty_title),
-                body = stringResource(R.string.activity_empty_body),
-                actionLabel = stringResource(R.string.shell_add_expense),
+                title = stringResource(Res.string.activity_empty_title),
+                body = stringResource(Res.string.activity_empty_body),
+                actionLabel = stringResource(Res.string.shell_add_expense),
                 onAction = onAddExpense,
-                illustration = R.drawable.illus_empty_activity,
+                illustration = Res.drawable.illus_empty_activity,
             )
         },
     ) {
@@ -126,12 +156,12 @@ fun ActivityScreen(
             OutlinedTextField(
                 value = query,
                 onValueChange = ::changeQuery,
-                label = { Text(stringResource(R.string.activity_search_hint)) },
+                label = { Text(stringResource(Res.string.activity_search_hint)) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
                         IconButton(onClick = { changeQuery("") }) {
-                            Icon(Icons.Default.Clear, contentDescription = stringResource(R.string.search_clear))
+                            Icon(Icons.Default.Clear, contentDescription = stringResource(Res.string.search_clear))
                         }
                     }
                 },
@@ -147,9 +177,9 @@ fun ActivityScreen(
             )
             if (matches.isEmpty()) {
                 EmptyState(
-                    title = stringResource(R.string.activity_no_matches_title),
-                    body = stringResource(R.string.activity_no_matches_body),
-                    actionLabel = stringResource(R.string.activity_filter_clear),
+                    title = stringResource(Res.string.activity_no_matches_title),
+                    body = stringResource(Res.string.activity_no_matches_body),
+                    actionLabel = stringResource(Res.string.activity_filter_clear),
                     onAction = { changeFilter(ActivityFilter()); changeQuery("") },
                 )
             } else {
@@ -184,7 +214,7 @@ fun ActivityScreen(
                                 shape = MaterialTheme.shapes.small,
                                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
                             ) {
-                                Text(stringResource(R.string.activity_load_more))
+                                Text(stringResource(Res.string.activity_load_more))
                             }
                         }
                     }
@@ -195,15 +225,15 @@ fun ActivityScreen(
 
     when (dialog) {
         FilterDialog.CONTEXT -> {
-            val all = stringResource(R.string.activity_pick_all_context)
-            val groupBadge = stringResource(R.string.activity_badge_group)
-            val personBadge = stringResource(R.string.activity_badge_person)
+            val all = stringResource(Res.string.activity_pick_all_context)
+            val groupBadge = stringResource(Res.string.activity_badge_group)
+            val personBadge = stringResource(Res.string.activity_badge_person)
             val options = listOf(PickerOption("", all)) +
                 uiState.groups.map { PickerOption("g:${it.group.id}", it.group.name, badge = groupBadge) } +
                 uiState.members.filter { it.id != me }.map { PickerOption("p:${it.id}", it.name, it.email.ifBlank { null }, personBadge) }
             val selected = filter.groupId?.let { "g:$it" } ?: filter.personId?.let { "p:$it" } ?: ""
             SearchablePickerDialog(
-                title = stringResource(R.string.activity_pick_context),
+                title = stringResource(Res.string.activity_pick_context),
                 options = options,
                 selectedIds = setOf(selected),
                 multiSelect = false,
@@ -221,10 +251,10 @@ fun ActivityScreen(
             )
         }
         FilterDialog.CURRENCY -> {
-            val options = listOf(PickerOption("", stringResource(R.string.activity_pick_all_currencies))) +
+            val options = listOf(PickerOption("", stringResource(Res.string.activity_pick_all_currencies))) +
                 events.mapNotNull { it.currency }.distinct().sorted().map { PickerOption(it, it) }
             SearchablePickerDialog(
-                title = stringResource(R.string.activity_pick_currency),
+                title = stringResource(Res.string.activity_pick_currency),
                 options = options,
                 selectedIds = setOf(filter.currency.orEmpty()),
                 multiSelect = false,
@@ -254,8 +284,8 @@ fun ActivityScreen(
 @Composable
 private fun DayHeader(daysAgo: Int, dayStartMillis: Long) {
     val label = when (daysAgo) {
-        0 -> stringResource(R.string.activity_day_today)
-        1 -> stringResource(R.string.activity_day_yesterday)
+        0 -> stringResource(Res.string.activity_day_today)
+        1 -> stringResource(Res.string.activity_day_yesterday)
         else -> Formatters.shortDate(dayStartMillis)
     }
     // Opaque, so rows scrolling under the sticky header don't show through.
@@ -279,7 +309,7 @@ private fun FilterRow(
     val to = filter.toMillis
     val datesLabel = if (from != null && to != null) {
         stringResource(
-            R.string.activity_filter_dates_range,
+            Res.string.activity_filter_dates_range,
             Formatters.shortDate(from), Formatters.shortDate(to - 1),
         )
     } else null
@@ -288,7 +318,7 @@ private fun FilterRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         @Composable
-        fun TypeChip(type: ActivityType, label: Int) {
+        fun TypeChip(type: ActivityType, label: StringResource) {
             val on = type in filter.types
             FilterChip(
                 selected = on,
@@ -307,14 +337,14 @@ private fun FilterRow(
             trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) },
         )
 
-        TypeChip(ActivityType.EXPENSES, R.string.activity_filter_expenses)
-        TypeChip(ActivityType.PAYMENTS, R.string.activity_filter_payments)
-        TypeChip(ActivityType.DELETED, R.string.activity_filter_deleted)
-        TypeChip(ActivityType.MEMBERS, R.string.activity_filter_members)
-        PickerChip(contextLabel != null, contextLabel ?: stringResource(R.string.activity_filter_context), FilterDialog.CONTEXT)
-        PickerChip(filter.currency != null, filter.currency ?: stringResource(R.string.activity_filter_currency), FilterDialog.CURRENCY)
-        PickerChip(datesLabel != null, datesLabel ?: stringResource(R.string.activity_filter_dates), FilterDialog.DATES)
-        if (clearable) TextButton(onClick = { onChange(ActivityFilter()) }) { Text(stringResource(R.string.activity_filter_clear)) }
+        TypeChip(ActivityType.EXPENSES, Res.string.activity_filter_expenses)
+        TypeChip(ActivityType.PAYMENTS, Res.string.activity_filter_payments)
+        TypeChip(ActivityType.DELETED, Res.string.activity_filter_deleted)
+        TypeChip(ActivityType.MEMBERS, Res.string.activity_filter_members)
+        PickerChip(contextLabel != null, contextLabel ?: stringResource(Res.string.activity_filter_context), FilterDialog.CONTEXT)
+        PickerChip(filter.currency != null, filter.currency ?: stringResource(Res.string.activity_filter_currency), FilterDialog.CURRENCY)
+        PickerChip(datesLabel != null, datesLabel ?: stringResource(Res.string.activity_filter_dates), FilterDialog.DATES)
+        if (clearable) TextButton(onClick = { onChange(ActivityFilter()) }) { Text(stringResource(Res.string.activity_filter_clear)) }
     }
 }
 
@@ -331,13 +361,13 @@ private fun DateRangeDialog(onDismiss: () -> Unit, onConfirm: (fromUtc: Long, to
                     val from = state.selectedStartDateMillis ?: return@TextButton
                     onConfirm(from, state.selectedEndDateMillis ?: from)
                 },
-            ) { Text(stringResource(R.string.picker_done)) }
+            ) { Text(stringResource(Res.string.picker_done)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_cancel)) } },
     ) {
         DateRangePicker(
             state = state,
-            title = { Text(stringResource(R.string.activity_dates_title), Modifier.padding(16.dp)) },
+            title = { Text(stringResource(Res.string.activity_dates_title), Modifier.padding(16.dp)) },
             modifier = Modifier.height(500.dp),
         )
     }

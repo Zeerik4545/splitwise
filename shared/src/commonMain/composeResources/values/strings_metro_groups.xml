@@ -22,7 +22,7 @@
     <string name="group_reset_link_detail">Links already shared stop working</string>
     <!-- Group balances. %1$s and %2$s are formatted amounts. -->
     <string name="balances_you_paid_spent">You paid %1$s · your share %2$s</string>
-    <string name="balances_you_settled">You\'re settled up in this group.</string>
+    <string name="balances_you_settled">You're settled up in this group.</string>
     <string name="balances_all_settled">Everyone in this group is settled up.</string>
     <string name="balances_spending">Spending</string>
     <!-- %1$s is a currency code -->

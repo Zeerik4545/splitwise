@@ -40,14 +40,34 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.example.splitwise.R
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.add_people
+import com.example.splitwise.resources.add_people_add_description
+import com.example.splitwise.resources.add_people_contacts
+import com.example.splitwise.resources.add_people_guest
+import com.example.splitwise.resources.add_people_guest_detail
+import com.example.splitwise.resources.add_people_invite
+import com.example.splitwise.resources.add_people_invite_detail
+import com.example.splitwise.resources.add_people_name_taken
+import com.example.splitwise.resources.add_people_no_friends
+import com.example.splitwise.resources.add_people_on_splitwise
+import com.example.splitwise.resources.add_people_search
+import com.example.splitwise.resources.add_people_share_detail
+import com.example.splitwise.resources.composer_remove_item
+import com.example.splitwise.resources.contacts_add
+import com.example.splitwise.resources.contacts_add_count
+import com.example.splitwise.resources.contacts_empty_body
+import com.example.splitwise.resources.invite_error_duplicate
+import com.example.splitwise.resources.invite_error_invalid
+import com.example.splitwise.resources.invite_error_self
+import com.example.splitwise.resources.join_share_link
 import com.example.splitwise.data.PhoneNumbers
 import com.example.splitwise.data.contacts.filterContacts
 import com.example.splitwise.data.isPlausibleEmail
@@ -150,7 +170,7 @@ internal fun AddPeopleScreen(
         picks = if (on) picks + pick else picks.filterNot { it.isSame(pick) }
     }
 
-    FullScreenDialog(title = stringResource(R.string.add_people), onDismiss = { if (!busy) onDismiss() }) {
+    FullScreenDialog(title = stringResource(Res.string.add_people), onDismiss = { if (!busy) onDismiss() }) {
         val list = addPeopleItems(query, { query = it }, people, myEmail, takenEmails, takenGuestNames, picks, ::toggle, contactsState)
         // The list scrolls under the search field and the Add button, which floats on Liquid Glass.
         val backdrop = rememberGlassBackdrop()
@@ -175,7 +195,7 @@ internal fun AddPeopleScreen(
                 }
                 if (onShareLink != null) {
                     item(key = "share") {
-                        PickRow(stringResource(R.string.join_share_link), stringResource(R.string.add_people_share_detail), null, { onShareLink() }) {
+                        PickRow(stringResource(Res.string.join_share_link), stringResource(Res.string.add_people_share_detail), null, { onShareLink() }) {
                             RowIcon(Icons.Outlined.Share)
                         }
                     }
@@ -185,14 +205,14 @@ internal fun AddPeopleScreen(
             GlassSearchField(
                 query,
                 { query = it },
-                stringResource(R.string.add_people_search),
+                stringResource(Res.string.add_people_search),
                 Modifier
                     .scrollEdge()
                     .onSizeChanged { headerHeight = with(density) { it.height.toDp() } }
                     .padding(horizontal = 16.dp, vertical = 8.dp),
             )
             val n = picks.size
-            val description = if (n > 0) pluralStringResource(R.plurals.add_people_add_description, n, n) else null
+            val description = if (n > 0) pluralStringResource(Res.plurals.add_people_add_description, n, n) else null
             GlassButton(
                 onClick = {
                     scope.launch {
@@ -216,7 +236,7 @@ internal fun AddPeopleScreen(
                 if (busy) {
                     CircularProgressIndicator(Modifier.size(18.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
                 } else {
-                    Text(if (n > 0) stringResource(R.string.contacts_add_count, n) else stringResource(R.string.contacts_add))
+                    Text(if (n > 0) stringResource(Res.string.contacts_add_count, n) else stringResource(Res.string.contacts_add))
                 }
             }
         }
@@ -293,7 +313,7 @@ internal fun addPeopleItems(
             }
         }
         if (friends.isNotEmpty()) {
-            item(key = "friends_header") { SectionHeader(stringResource(R.string.add_people_on_splitwise)) }
+            item(key = "friends_header") { SectionHeader(stringResource(Res.string.add_people_on_splitwise)) }
             itemsIndexed(friends, key = { _, it -> "m:" + it.id }) { index, member ->
                 if (index > 0) RowDivider()
                 val pick = PersonPick("m:" + member.id, member.name, memberId = member.id, email = member.email.ifBlank { null })
@@ -305,10 +325,10 @@ internal fun addPeopleItems(
             }
         } else if (contacts == null && q.isEmpty()) {
             // The composer's friends view with no one to list yet.
-            item(key = "no_people") { Hint(stringResource(R.string.add_people_no_friends)) }
+            item(key = "no_people") { Hint(stringResource(Res.string.add_people_no_friends)) }
         }
         if (contacts != null) {
-            item(key = "contacts_header") { SectionHeader(stringResource(R.string.add_people_contacts)) }
+            item(key = "contacts_header") { SectionHeader(stringResource(Res.string.add_people_contacts)) }
             when {
                 contacts.access != ContactsAccess.Granted -> item(key = "contacts_access") {
                     ContactsAccessMessage(
@@ -320,7 +340,7 @@ internal fun addPeopleItems(
                     Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 }
                 contactRows.isEmpty() -> item(key = "contacts_empty") {
-                    if (q.isEmpty()) Hint(stringResource(R.string.contacts_empty_body)) else NoMatches(q)
+                    if (q.isEmpty()) Hint(stringResource(Res.string.contacts_empty_body)) else NoMatches(q)
                 }
                 else -> itemsIndexed(contactRows, key = { _, it -> it.key }) { index, contact ->
                     if (index > 0) RowDivider()
@@ -347,7 +367,7 @@ private fun TypedEntry(
     val email = Invitation.normalize(query)
     when {
         '@' in query && emailError == null -> Column {
-            PickRow(stringResource(R.string.add_people_invite, email), stringResource(R.string.add_people_invite_detail), null, {
+            PickRow(stringResource(Res.string.add_people_invite, email), stringResource(Res.string.add_people_invite_detail), null, {
                 onPick(PersonPick("invite:$email", email, email = email))
             }) { RowIcon(Icons.Outlined.Email) }
             EmailWarning(rememberEmailIssue(query), onUseSuggestion = onUseSuggestion)
@@ -356,15 +376,15 @@ private fun TypedEntry(
             FieldError(
                 stringResource(
                     when (emailError) {
-                        InviteEmailError.INVALID -> R.string.invite_error_invalid
-                        InviteEmailError.SELF -> R.string.invite_error_self
-                        InviteEmailError.DUPLICATE -> R.string.invite_error_duplicate
+                        InviteEmailError.INVALID -> Res.string.invite_error_invalid
+                        InviteEmailError.SELF -> Res.string.invite_error_self
+                        InviteEmailError.DUPLICATE -> Res.string.invite_error_duplicate
                     },
                 ),
             )
         }
-        nameTaken -> Box(Modifier.padding(vertical = 12.dp)) { FieldError(stringResource(R.string.add_people_name_taken, query)) }
-        else -> PickRow(stringResource(R.string.add_people_guest, query), stringResource(R.string.add_people_guest_detail), null, {
+        nameTaken -> Box(Modifier.padding(vertical = 12.dp)) { FieldError(stringResource(Res.string.add_people_name_taken, query)) }
+        else -> PickRow(stringResource(Res.string.add_people_guest, query), stringResource(Res.string.add_people_guest_detail), null, {
             onPick(PersonPick("guest:" + query.lowercase(), query))
         }) { RowIcon(Icons.Outlined.PersonAddAlt) }
     }
@@ -396,6 +416,6 @@ internal fun PersonChip(label: String, onRemove: () -> Unit, badge: String? = nu
         // Measured last, so a long address wraps instead of pushing the remove icon out.
         Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f, fill = false))
         badge?.let { RoleBadge(it) }
-        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.composer_remove_item, label), modifier = Modifier.size(18.dp))
+        Icon(Icons.Default.Close, contentDescription = stringResource(Res.string.composer_remove_item, label), modifier = Modifier.size(18.dp))
     }
 }

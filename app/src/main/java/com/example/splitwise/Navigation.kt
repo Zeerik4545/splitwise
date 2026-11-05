@@ -6,7 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
@@ -25,6 +25,8 @@ import com.example.splitwise.ui.auth.SessionGate
 import com.example.splitwise.ui.auth.SignInScreen
 import com.example.splitwise.ui.auth.VerifyEmailScreen
 import com.example.splitwise.ui.main.AppShell
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.auth_google_not_configured
 
 /**
  * [joinToken]: a group join link to answer once signed in; [onJoinHandled] clears it.
@@ -42,7 +44,7 @@ fun MainNavigation(
   val authViewModel = viewModel<AuthViewModel> { AuthViewModel(repository) }
   val sessionState by authViewModel.sessionState.collectAsStateWithLifecycle()
   val activityContext = LocalContext.current
-  val notConfiguredMessage = stringResource(R.string.auth_google_not_configured)
+  val notConfiguredMessage = stringResource(Res.string.auth_google_not_configured)
   val onGoogleSignIn: suspend () -> AuthResult = {
     authViewModel.signInWithGoogle(googleIdTokenProvider.getIdToken(activityContext), notConfiguredMessage)
   }

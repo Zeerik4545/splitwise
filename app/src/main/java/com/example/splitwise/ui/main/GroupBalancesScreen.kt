@@ -24,13 +24,30 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
-import com.example.splitwise.R
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.a11y_back
+import com.example.splitwise.resources.balances_all_settled
+import com.example.splitwise.resources.balances_paid
+import com.example.splitwise.resources.balances_spending
+import com.example.splitwise.resources.balances_spending_in
+import com.example.splitwise.resources.balances_spent
+import com.example.splitwise.resources.balances_you_paid_spent
+import com.example.splitwise.resources.balances_you_settled
+import com.example.splitwise.resources.group_balances
+import com.example.splitwise.resources.member_balance_owed
+import com.example.splitwise.resources.member_balance_owes
+import com.example.splitwise.resources.member_name_you
+import com.example.splitwise.resources.mg_balance_in_group
+import com.example.splitwise.resources.mg_debts_title
+import com.example.splitwise.resources.mg_total_spend
+import com.example.splitwise.resources.name_someone
+import com.example.splitwise.resources.people_settled
 import com.example.splitwise.data.model.Debt
 import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.Member
@@ -78,9 +95,9 @@ fun GroupBalancesScreen(
             GlassTopAppBar(
                 hazeState = topBarHaze,
                 scrolled = listState.canScrollBackward,
-                title = { Text(stringResource(R.string.group_balances), Modifier.semantics { heading() }) },
+                title = { Text(stringResource(Res.string.group_balances), Modifier.semantics { heading() }) },
                 navigationIcon = {
-                    GlassIconButton(onClick = onBack, icon = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
+                    GlassIconButton(onClick = onBack, icon = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.a11y_back))
                 },
             )
         },
@@ -98,16 +115,16 @@ fun GroupBalancesScreen(
         ) {
             // You: your net (per currency, never added together) and what you paid and spent.
             item(key = "you") {
-                InkPanel(stringResource(R.string.mg_balance_in_group, group.name)) {
+                InkPanel(stringResource(Res.string.mg_balance_in_group, group.name)) {
                     spending.forEach { inCurrency ->
                         val you = inCurrency.members.find { it.memberId == currentUserId } ?: return@forEach
                         PanelBalance(you.net)
-                        PanelNote(stringResource(R.string.balances_you_paid_spent, Formatters.money(you.paid), Formatters.money(you.spent)))
+                        PanelNote(stringResource(Res.string.balances_you_paid_spent, Formatters.money(you.paid), Formatters.money(you.spent)))
                     }
                 }
             }
             if (yourDebts.isEmpty()) {
-                item(key = "you_settled") { Note(stringResource(R.string.balances_you_settled), Modifier.padding(top = 16.dp)) }
+                item(key = "you_settled") { Note(stringResource(Res.string.balances_you_settled), Modifier.padding(top = 16.dp)) }
             }
             itemsIndexed(yourDebts, key = { _, it -> "yours_" + it.fromMemberId + it.toMemberId + it.amount.currency }) { index, debt ->
                 if (index > 0) RowDivider()
@@ -115,8 +132,8 @@ fun GroupBalancesScreen(
             }
 
             // Everyone's debts; yours are settled from the rows above, so here they're shown without a second Settle.
-            item(key = "debts_header") { SectionHeader(stringResource(R.string.mg_debts_title)) }
-            if (debts.isEmpty()) item(key = "all_settled") { Note(stringResource(R.string.balances_all_settled)) }
+            item(key = "debts_header") { SectionHeader(stringResource(Res.string.mg_debts_title)) }
+            if (debts.isEmpty()) item(key = "all_settled") { Note(stringResource(Res.string.balances_all_settled)) }
             itemsIndexed(debts, key = { _, it -> "debt_" + it.fromMemberId + it.toMemberId + it.amount.currency }) { index, debt ->
                 if (index > 0) RowDivider()
                 DebtItemRow(
@@ -132,9 +149,9 @@ fun GroupBalancesScreen(
                 val code = inCurrency.total.currency.code
                 item(key = "spending_$code") {
                     SectionHeader(
-                        if (spending.size > 1) stringResource(R.string.balances_spending_in, code) else stringResource(R.string.balances_spending),
+                        if (spending.size > 1) stringResource(Res.string.balances_spending_in, code) else stringResource(Res.string.balances_spending),
                     )
-                    Note(stringResource(R.string.mg_total_spend, Formatters.money(inCurrency.total)))
+                    Note(stringResource(Res.string.mg_total_spend, Formatters.money(inCurrency.total)))
                 }
                 itemsIndexed(inCurrency.members, key = { _, it -> "spent_${code}_" + it.memberId }) { index, member ->
                     if (index > 0) RowDivider()
@@ -156,7 +173,7 @@ private fun Note(text: String, modifier: Modifier = Modifier) {
  */
 @Composable
 private fun SpendingRow(spending: MemberSpending, member: Member?, isYou: Boolean) {
-    val name = member?.name ?: stringResource(R.string.name_someone)
+    val name = member?.name ?: stringResource(Res.string.name_someone)
     val net = spending.net
     val stacked = LocalDensity.current.fontScale >= 1.5f
     Row(
@@ -169,17 +186,17 @@ private fun SpendingRow(spending: MemberSpending, member: Member?, isYou: Boolea
             member?.let { AvatarBadge(initials = it.initials, colorHex = it.avatarColorHex, size = 40.dp) }
         }
         Column(Modifier.weight(1f)) {
-            Text(if (isYou) stringResource(R.string.member_name_you, name) else name, style = MaterialTheme.typography.titleMedium)
+            Text(if (isYou) stringResource(Res.string.member_name_you, name) else name, style = MaterialTheme.typography.titleMedium)
             Text(
-                stringResource(R.string.balances_paid, Formatters.money(spending.paid)),
+                stringResource(Res.string.balances_paid, Formatters.money(spending.paid)),
                 style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TabularFigures),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
                 text = when {
-                    net.isPositive -> stringResource(R.string.member_balance_owed, Formatters.money(net))
-                    net.isNegative -> stringResource(R.string.member_balance_owes, Formatters.money(-net))
-                    else -> stringResource(R.string.people_settled)
+                    net.isPositive -> stringResource(Res.string.member_balance_owed, Formatters.money(net))
+                    net.isNegative -> stringResource(Res.string.member_balance_owes, Formatters.money(-net))
+                    else -> stringResource(Res.string.people_settled)
                 },
                 style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TabularFigures),
                 color = when {
@@ -201,7 +218,7 @@ private fun SpendingRow(spending: MemberSpending, member: Member?, isYou: Boolea
 @Composable
 private fun Spent(spending: MemberSpending, align: Alignment.Horizontal) {
     Column(horizontalAlignment = align) {
-        Text(stringResource(R.string.balances_spent), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(Res.string.balances_spent), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(
             Formatters.money(spending.spent),
             style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TabularFigures, textDirection = TextDirection.Ltr),

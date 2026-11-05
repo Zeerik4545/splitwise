@@ -67,8 +67,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -80,7 +79,30 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.example.splitwise.R
+import org.jetbrains.compose.resources.getString
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.add_people_search
+import com.example.splitwise.resources.add_people_show_contacts
+import com.example.splitwise.resources.add_people_show_friends
+import com.example.splitwise.resources.badge_guest
+import com.example.splitwise.resources.badge_invited
+import com.example.splitwise.resources.composer_cancel
+import com.example.splitwise.resources.composer_create
+import com.example.splitwise.resources.composer_creating
+import com.example.splitwise.resources.composer_currency_change
+import com.example.splitwise.resources.composer_currency_fixed
+import com.example.splitwise.resources.composer_error_generic
+import com.example.splitwise.resources.composer_error_name
+import com.example.splitwise.resources.composer_error_no_people
+import com.example.splitwise.resources.composer_name_label
+import com.example.splitwise.resources.composer_people_hint
+import com.example.splitwise.resources.composer_people_title
+import com.example.splitwise.resources.composer_title
+import com.example.splitwise.resources.currency_label
+import com.example.splitwise.resources.group_category_add
+import com.example.splitwise.resources.group_category_label
+import com.example.splitwise.resources.group_category_new
+import com.example.splitwise.resources.group_category_new_label
 import com.example.splitwise.data.isPlausibleEmail
 import com.example.splitwise.data.model.Group
 import com.example.splitwise.data.model.GroupCategory
@@ -194,7 +216,6 @@ fun GroupComposerScreen(
     joinLink: suspend (groupId: String) -> Result<String>,
     modifier: Modifier = Modifier,
 ) {
-    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     var draft by rememberSaveable(stateSaver = GroupDraft.Saver) { mutableStateOf(GroupDraft(currency = currentUser.preferredCurrency)) }
     var nameError by rememberSaveable { mutableStateOf(false) }
@@ -251,10 +272,11 @@ fun GroupComposerScreen(
         }
     }
 
+    val noPeopleError = stringResource(Res.string.composer_error_no_people)
     fun create() {
         nameError = draft.name.isBlank()
         if (nameError || !draft.hasOtherParticipants) {
-            if (!nameError) formError = resources.getString(R.string.composer_error_no_people)
+            if (!nameError) formError = noPeopleError
             scope.launch { list.animateScrollToItem(0) } // both errors show at the top
             return
         }
@@ -265,7 +287,7 @@ fun GroupComposerScreen(
             result.fold(
                 onSuccess = { if (draft.inviteEmails.isEmpty() && phoneGuests.isEmpty()) onCreated(it.id) else created = it.id to it.name },
                 onFailure = {
-                    formError = it.message ?: resources.getString(R.string.composer_error_generic)
+                    formError = it.message ?: getString(Res.string.composer_error_generic)
                     list.animateScrollToItem(0) // the error shows above the form
                 },
             )
@@ -290,9 +312,9 @@ fun GroupComposerScreen(
             GlassTopAppBar(
                 hazeState = topBarHaze,
                 scrolled = list.canScrollBackward,
-                title = { Text(stringResource(R.string.composer_title), Modifier.semantics { heading() }) },
+                title = { Text(stringResource(Res.string.composer_title), Modifier.semantics { heading() }) },
                 navigationIcon = {
-                    GlassIconButton(onClick = onCancel, icon = Icons.Default.Close, contentDescription = stringResource(R.string.composer_cancel), enabled = !isSubmitting)
+                    GlassIconButton(onClick = onCancel, icon = Icons.Default.Close, contentDescription = stringResource(Res.string.composer_cancel), enabled = !isSubmitting)
                 },
             )
         },
@@ -331,26 +353,26 @@ fun GroupComposerScreen(
                 }
                 item(key = "category") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SectionLabel(stringResource(R.string.group_category_label), top = 16.dp)
+                        SectionLabel(stringResource(Res.string.group_category_label), top = 16.dp)
                         CategoryChips(selected = draft.category, onSelect = { update { copy(category = it) } })
                     }
                 }
                 item(key = "people") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SectionLabel(stringResource(R.string.composer_people_title), top = 16.dp)
+                        SectionLabel(stringResource(Res.string.composer_people_title), top = 16.dp)
                         Text(
-                            text = stringResource(R.string.composer_people_hint),
+                            text = stringResource(Res.string.composer_people_hint),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            GlassSearchField(query, { query = it }, stringResource(R.string.add_people_search), Modifier.weight(1f))
+                            GlassSearchField(query, { query = it }, stringResource(Res.string.add_people_search), Modifier.weight(1f))
                             GlassIconButton(
                                 inContent = true,
                                 onClick = { showContacts = !showContacts },
                                 // Shows what it switches to.
                                 icon = if (showContacts) Icons.Outlined.People else Icons.Outlined.Contacts,
-                                contentDescription = stringResource(if (showContacts) R.string.add_people_show_friends else R.string.add_people_show_contacts),
+                                contentDescription = stringResource(if (showContacts) Res.string.add_people_show_friends else Res.string.add_people_show_contacts),
                             )
                         }
                     }
@@ -370,14 +392,14 @@ fun GroupComposerScreen(
                                 PersonChip(
                                     guest.name,
                                     onRemove = { update { copy(guests = guests - guest, guestPhones = guestPhones - guest.id) } },
-                                    badge = stringResource(R.string.badge_guest),
+                                    badge = stringResource(Res.string.badge_guest),
                                 )
                             }
                             draft.inviteEmails.forEach { email ->
                                 PersonChip(
                                     email,
                                     onRemove = { update { copy(inviteEmails = inviteEmails - email) } },
-                                    badge = stringResource(R.string.badge_invited),
+                                    badge = stringResource(Res.string.badge_invited),
                                     warning = checkEmail(email)?.let { emailIssueText(it) },
                                 )
                             }
@@ -401,9 +423,9 @@ fun GroupComposerScreen(
                 if (isSubmitting) {
                     CircularProgressIndicator(Modifier.size(18.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
                     Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.composer_creating))
+                    Text(stringResource(Res.string.composer_creating))
                 } else {
-                    Text(stringResource(R.string.composer_create))
+                    Text(stringResource(Res.string.composer_create))
                 }
             }
         }
@@ -417,7 +439,7 @@ fun GroupComposerScreen(
 @Composable
 private fun NamePanel(name: String, nameError: Boolean, onName: (String) -> Unit, currency: CurrencyCode, onCurrency: (CurrencyCode) -> Unit) {
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val message = if (nameError) stringResource(R.string.composer_error_name) else null
+    val message = if (nameError) stringResource(Res.string.composer_error_name) else null
     Row(
         Modifier
             .fillMaxWidth()
@@ -429,7 +451,7 @@ private fun NamePanel(name: String, nameError: Boolean, onName: (String) -> Unit
         TextField(
             value = name,
             onValueChange = onName,
-            label = { Text(stringResource(R.string.composer_name_label)) },
+            label = { Text(stringResource(Res.string.composer_name_label)) },
             textStyle = MaterialTheme.typography.headlineSmall,
             isError = message != null,
             supportingText = message?.let { { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) } },
@@ -452,7 +474,7 @@ private fun CurrencyPill(selected: CurrencyCode, onSelect: (CurrencyCode) -> Uni
     var open by rememberSaveable { mutableStateOf(false) }
     val press = rememberLiquidPress()
     val anchor = rememberGlassMenuAnchor()
-    val description = stringResource(R.string.composer_currency_change, selected.code)
+    val description = stringResource(Res.string.composer_currency_change, selected.code)
     Box(modifier) {
         Row(
             Modifier
@@ -469,8 +491,8 @@ private fun CurrencyPill(selected: CurrencyCode, onSelect: (CurrencyCode) -> Uni
             Text(selected.code, style = MaterialTheme.typography.titleSmall, color = Color.White)
             Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = PanelMuted, modifier = Modifier.size(20.dp))
         }
-        GlassMenu(expanded = open, onDismissRequest = { open = false }, anchor = anchor, title = stringResource(R.string.currency_label)) {
-            GlassMenuCaption(stringResource(R.string.composer_currency_fixed))
+        GlassMenu(expanded = open, onDismissRequest = { open = false }, anchor = anchor, title = stringResource(Res.string.currency_label)) {
+            GlassMenuCaption(stringResource(Res.string.composer_currency_fixed))
             Currencies.supported.forEach { currency ->
                 GlassMenuItem(
                     text = currency.code,
@@ -518,7 +540,7 @@ internal fun CategoryChips(selected: GroupCategory, onSelect: (GroupCategory) ->
                 // An action, not a choice: a button to TalkBack.
                 PageCapsule(selected = null, onClick = { adding = true }) {
                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text(stringResource(R.string.group_category_new), style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(Res.string.group_category_new), style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
@@ -526,8 +548,8 @@ internal fun CategoryChips(selected: GroupCategory, onSelect: (GroupCategory) ->
             InputWithAdd(
                 value = newName,
                 onValueChange = { newName = it.take(GroupCategory.MAX_LENGTH) },
-                label = stringResource(R.string.group_category_new_label),
-                addLabel = stringResource(R.string.group_category_add),
+                label = stringResource(Res.string.group_category_new_label),
+                addLabel = stringResource(Res.string.group_category_add),
                 keyboardType = KeyboardType.Text,
                 onAdd = {
                     GroupCategory.of(newName)?.let {

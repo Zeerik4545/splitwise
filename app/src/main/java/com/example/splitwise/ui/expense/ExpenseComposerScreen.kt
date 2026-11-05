@@ -59,15 +59,52 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.splitwise.ExpenseComposer
-import com.example.splitwise.R
+import org.jetbrains.compose.resources.getString
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.action_cancel
+import com.example.splitwise.resources.common_state_go_back
+import com.example.splitwise.resources.ecomp_balanced
+import com.example.splitwise.resources.ecomp_cancel
+import com.example.splitwise.resources.ecomp_conflict_body
+import com.example.splitwise.resources.ecomp_conflict_discard
+import com.example.splitwise.resources.ecomp_conflict_review
+import com.example.splitwise.resources.ecomp_conflict_title
+import com.example.splitwise.resources.ecomp_discard_body
+import com.example.splitwise.resources.ecomp_discard_confirm
+import com.example.splitwise.resources.ecomp_discard_title
+import com.example.splitwise.resources.ecomp_former_member
+import com.example.splitwise.resources.ecomp_invalid_inputs
+import com.example.splitwise.resources.ecomp_keep_editing
+import com.example.splitwise.resources.ecomp_missing
+import com.example.splitwise.resources.ecomp_needs_amount
+import com.example.splitwise.resources.ecomp_needs_participants
+import com.example.splitwise.resources.ecomp_needs_shares
+import com.example.splitwise.resources.ecomp_over
+import com.example.splitwise.resources.ecomp_percent_left
+import com.example.splitwise.resources.ecomp_percent_over
+import com.example.splitwise.resources.ecomp_personal
+import com.example.splitwise.resources.ecomp_read_only
+import com.example.splitwise.resources.ecomp_remaining
+import com.example.splitwise.resources.ecomp_save
+import com.example.splitwise.resources.ecomp_save_changes
+import com.example.splitwise.resources.ecomp_save_failed
+import com.example.splitwise.resources.ecomp_saving
+import com.example.splitwise.resources.ecomp_switch_body
+import com.example.splitwise.resources.ecomp_switch_confirm
+import com.example.splitwise.resources.ecomp_switch_title
+import com.example.splitwise.resources.ecomp_title_edit
+import com.example.splitwise.resources.ecomp_title_new
+import com.example.splitwise.resources.m8_retry_missing
+import com.example.splitwise.resources.m8_retry_reason
+import com.example.splitwise.resources.name_you
 import com.example.splitwise.data.settings.preferredCurrency
 import com.example.splitwise.data.SyncState
 import com.example.splitwise.data.model.ExpenseConflictException
@@ -121,16 +158,16 @@ fun ExpenseComposerScreen(
         groups = uiState.groups,
         friends = uiState.friends.map { it.member },
         known = (uiState.displayMembers + currentUser).associateBy { it.id },
-        youLabel = stringResource(R.string.name_you),
-        formerLabel = stringResource(R.string.ecomp_former_member),
-        personalLabel = stringResource(R.string.ecomp_personal),
+        youLabel = stringResource(Res.string.name_you),
+        formerLabel = stringResource(Res.string.ecomp_former_member),
+        personalLabel = stringResource(Res.string.ecomp_personal),
     )
 
     val initial: () -> ComposerDraft
-    val retryReason = stringResource(R.string.m8_retry_reason)
+    val retryReason = stringResource(Res.string.m8_retry_reason)
     if (route.retryOf != null) {
         // M8: same id (idempotency key), prefilled from the rejected draft; saving again replaces the rejection.
-        val rejected = viewModel.rejectedExpense(route.retryOf) ?: return Unavailable(R.string.m8_retry_missing, onCancel)
+        val rejected = viewModel.rejectedExpense(route.retryOf) ?: return Unavailable(Res.string.m8_retry_missing, onCancel)
         // Opens with the rejection reason above the form.
         initial = {
             ComposerDraft.forCreate(rejected.id, formFromExpense(rejected, currentUser.id, locale))
@@ -139,8 +176,8 @@ fun ExpenseComposerScreen(
     } else if (route.expenseId != null) {
         val expense = viewModel.findExpense(route.expenseId)
         when {
-            expense == null -> return Unavailable(R.string.ecomp_missing, onCancel)
-            !viewModel.canModifyExpense(expense) -> return Unavailable(R.string.ecomp_read_only, onCancel)
+            expense == null -> return Unavailable(Res.string.ecomp_missing, onCancel)
+            !viewModel.canModifyExpense(expense) -> return Unavailable(Res.string.ecomp_read_only, onCancel)
         }
         initial = { ComposerDraft.forEdit(expense, currentUser.id, locale) }
     } else {
@@ -173,7 +210,6 @@ private fun ComposerContent(
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val resources = LocalResources.current
     val allocation = draft.form.allocation(locale)
     val scroll = rememberScrollState()
 
@@ -210,7 +246,7 @@ private fun ComposerContent(
                     if (e is ExpenseConflictException) {
                         draft = draft.withConflict(e.latest, people.currentUserId, locale)
                     } else {
-                        draft = draft.copy(saveError = e.message ?: resources.getString(R.string.ecomp_save_failed))
+                        draft = draft.copy(saveError = e.message ?: getString(Res.string.ecomp_save_failed))
                         scroll.animateScrollTo(0) // the error shows above the form
                     }
                 },
@@ -228,7 +264,7 @@ private fun ComposerContent(
                 scrolled = scroll.canScrollBackward,
                 title = {
                     Text(
-                        stringResource(if (draft.editing) R.string.ecomp_title_edit else R.string.ecomp_title_new),
+                        stringResource(if (draft.editing) Res.string.ecomp_title_edit else Res.string.ecomp_title_new),
                         modifier = Modifier.semantics { heading() },
                     )
                 },
@@ -236,7 +272,7 @@ private fun ComposerContent(
                     GlassIconButton(
                         onClick = ::close,
                         icon = Icons.Default.Close,
-                        contentDescription = stringResource(R.string.ecomp_cancel),
+                        contentDescription = stringResource(Res.string.ecomp_cancel),
                         enabled = !saving,
                     )
                 },
@@ -288,9 +324,9 @@ private fun ComposerContent(
                     if (saving) {
                         CircularProgressIndicator(Modifier.size(18.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
                         Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.ecomp_saving))
+                        Text(stringResource(Res.string.ecomp_saving))
                     } else {
-                        Text(stringResource(if (draft.editing) R.string.ecomp_save_changes else R.string.ecomp_save))
+                        Text(stringResource(if (draft.editing) Res.string.ecomp_save_changes else Res.string.ecomp_save))
                     }
                 }
             }
@@ -300,29 +336,29 @@ private fun ComposerContent(
     pendingMethod?.let { method ->
         AlertDialog(
             onDismissRequest = { pendingMethod = null },
-            title = { Text(stringResource(R.string.ecomp_switch_title)) },
-            text = { Text(stringResource(R.string.ecomp_switch_body)) },
+            title = { Text(stringResource(Res.string.ecomp_switch_title)) },
+            text = { Text(stringResource(Res.string.ecomp_switch_body)) },
             confirmButton = {
                 TextButton(onClick = {
                     edit(draft.form.withMethod(method))
                     pendingMethod = null
-                }) { Text(stringResource(R.string.ecomp_switch_confirm)) }
+                }) { Text(stringResource(Res.string.ecomp_switch_confirm)) }
             },
-            dismissButton = { TextButton(onClick = { pendingMethod = null }) { Text(stringResource(R.string.action_cancel)) } },
+            dismissButton = { TextButton(onClick = { pendingMethod = null }) { Text(stringResource(Res.string.action_cancel)) } },
         )
     }
     if (confirmDiscard) {
         AlertDialog(
             onDismissRequest = { confirmDiscard = false },
-            title = { Text(stringResource(R.string.ecomp_discard_title)) },
-            text = { Text(stringResource(R.string.ecomp_discard_body)) },
+            title = { Text(stringResource(Res.string.ecomp_discard_title)) },
+            text = { Text(stringResource(Res.string.ecomp_discard_body)) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDiscard = false
                     onCancel()
-                }) { Text(stringResource(R.string.ecomp_discard_confirm)) }
+                }) { Text(stringResource(Res.string.ecomp_discard_confirm)) }
             },
-            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text(stringResource(R.string.ecomp_keep_editing)) } },
+            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text(stringResource(Res.string.ecomp_keep_editing)) } },
         )
     }
     draft.conflict?.let { conflict ->
@@ -343,18 +379,18 @@ private fun ConflictDialog(
     val total = (form.total(locale) as? MoneyParseResult.Ok)?.money
     AlertDialog(
         onDismissRequest = {}, // a choice is required
-        title = { Text(stringResource(R.string.ecomp_conflict_title)) },
+        title = { Text(stringResource(Res.string.ecomp_conflict_title)) },
         text = {
             Text(
                 stringResource(
-                    R.string.ecomp_conflict_body,
+                    Res.string.ecomp_conflict_body,
                     people.name(conflict.updatedBy), form.title, total?.let { Formatters.money(it, locale) } ?: form.amountText,
                     people.name(form.payerId),
                 ),
             )
         },
-        confirmButton = { TextButton(onClick = onReview) { Text(stringResource(R.string.ecomp_conflict_review)) } },
-        dismissButton = { TextButton(onClick = onDiscard) { Text(stringResource(R.string.ecomp_conflict_discard)) } },
+        confirmButton = { TextButton(onClick = onReview) { Text(stringResource(Res.string.ecomp_conflict_review)) } },
+        dismissButton = { TextButton(onClick = onDiscard) { Text(stringResource(Res.string.ecomp_conflict_discard)) } },
     )
 }
 
@@ -372,15 +408,15 @@ private fun AllocationPill(allocation: Allocation, locale: Locale, backdrop: Bac
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         val remainder = when (val r = allocation.remainder) {
-            Remainder.NeedsAmount -> stringResource(R.string.ecomp_needs_amount)
-            Remainder.NeedsParticipants -> stringResource(R.string.ecomp_needs_participants)
-            Remainder.InvalidInputs -> stringResource(R.string.ecomp_invalid_inputs)
-            Remainder.NeedsShares -> stringResource(R.string.ecomp_needs_shares)
-            Remainder.Balanced -> stringResource(R.string.ecomp_balanced)
-            is Remainder.Remaining -> stringResource(R.string.ecomp_remaining, money(r.amount))
-            is Remainder.Over -> stringResource(R.string.ecomp_over, money(r.amount))
-            is Remainder.PercentLeft -> stringResource(R.string.ecomp_percent_left, percent(r.basisPoints))
-            is Remainder.PercentOver -> stringResource(R.string.ecomp_percent_over, percent(r.basisPoints))
+            Remainder.NeedsAmount -> stringResource(Res.string.ecomp_needs_amount)
+            Remainder.NeedsParticipants -> stringResource(Res.string.ecomp_needs_participants)
+            Remainder.InvalidInputs -> stringResource(Res.string.ecomp_invalid_inputs)
+            Remainder.NeedsShares -> stringResource(Res.string.ecomp_needs_shares)
+            Remainder.Balanced -> stringResource(Res.string.ecomp_balanced)
+            is Remainder.Remaining -> stringResource(Res.string.ecomp_remaining, money(r.amount))
+            is Remainder.Over -> stringResource(Res.string.ecomp_over, money(r.amount))
+            is Remainder.PercentLeft -> stringResource(Res.string.ecomp_percent_left, percent(r.basisPoints))
+            is Remainder.PercentOver -> stringResource(Res.string.ecomp_percent_over, percent(r.basisPoints))
         }
         Text(
             remainder,
@@ -391,7 +427,7 @@ private fun AllocationPill(allocation: Allocation, locale: Locale, backdrop: Bac
 }
 
 @Composable
-private fun Unavailable(message: Int, onBack: () -> Unit) {
+private fun Unavailable(message: StringResource, onBack: () -> Unit) {
     Column(
         Modifier.fillMaxSize().padding(24.dp),
         verticalArrangement = Arrangement.Center,
@@ -399,6 +435,6 @@ private fun Unavailable(message: Int, onBack: () -> Unit) {
     ) {
         Text(stringResource(message), style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.size(16.dp))
-        Button(onClick = onBack, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.common_state_go_back)) }
+        Button(onClick = onBack, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.common_state_go_back)) }
     }
 }

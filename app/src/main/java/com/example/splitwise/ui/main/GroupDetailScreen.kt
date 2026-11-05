@@ -38,15 +38,36 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.splitwise.R
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.a11y_add_expense_group
+import com.example.splitwise.resources.a11y_back
+import com.example.splitwise.resources.a11y_settle_up_group
+import com.example.splitwise.resources.activity_settlement
+import com.example.splitwise.resources.balance_settled_up
+import com.example.splitwise.resources.balance_you_are_owed
+import com.example.splitwise.resources.balance_you_owe
+import com.example.splitwise.resources.group_balances
+import com.example.splitwise.resources.group_people_count
+import com.example.splitwise.resources.group_settings
+import com.example.splitwise.resources.group_settle_up
+import com.example.splitwise.resources.mg_balance_in_group
+import com.example.splitwise.resources.mg_no_expenses
+import com.example.splitwise.resources.mg_open_payment
+import com.example.splitwise.resources.name_someone
+import com.example.splitwise.resources.name_you
+import com.example.splitwise.resources.name_you_object
+import com.example.splitwise.resources.pay_owes_you
+import com.example.splitwise.resources.pay_you_owe
+import com.example.splitwise.resources.srow_reversal
+import com.example.splitwise.resources.srow_reversed
 import com.example.splitwise.data.model.Debt
 import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.Settlement
@@ -100,7 +121,7 @@ fun GroupDetailScreen(
 ) {
     val group = groupUi.group
     val memberMap = groupUi.members.associateBy { it.id }
-    val someone = stringResource(R.string.name_someone)
+    val someone = stringResource(Res.string.name_someone)
     val nameOf: (String) -> String = { memberMap[it]?.name ?: someone }
     val yourDebts = debts.filter { currentUserId == it.fromMemberId || currentUserId == it.toMemberId }
     val reversedIds = settlements.mapNotNullTo(HashSet()) { it.reversalOf }
@@ -129,13 +150,13 @@ fun GroupDetailScreen(
                     }
                 },
                 navigationIcon = {
-                    GlassIconButton(onClick = onBack, icon = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
+                    GlassIconButton(onClick = onBack, icon = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.a11y_back))
                 },
                 actions = {
                     GlassIconButton(
                         onClick = { onOpenSettings(false) },
                         icon = Icons.Outlined.Settings,
-                        contentDescription = stringResource(R.string.group_settings),
+                        contentDescription = stringResource(Res.string.group_settings),
                     )
                 },
             )
@@ -157,29 +178,29 @@ fun GroupDetailScreen(
         ) {
             item(key = "summary") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    InkPanel(stringResource(R.string.mg_balance_in_group, group.name)) {
+                    InkPanel(stringResource(Res.string.mg_balance_in_group, group.name)) {
                         PanelBalance(groupUi.userBalance)
                         // Who the balance is with: the user's share of the group's simplified debts.
                         if (yourDebts.isNotEmpty()) Spacer(Modifier.height(8.dp))
                         yourDebts.forEach { debt ->
                             val amount = Formatters.money(debt.amount)
                             if (debt.fromMemberId == currentUserId) {
-                                PanelDebtLine(stringResource(R.string.pay_you_owe, nameOf(debt.toMemberId), amount), OwesOrangeOnDark)
+                                PanelDebtLine(stringResource(Res.string.pay_you_owe, nameOf(debt.toMemberId), amount), OwesOrangeOnDark)
                             } else {
-                                PanelDebtLine(stringResource(R.string.pay_owes_you, nameOf(debt.fromMemberId), amount), OwedGreenOnDark)
+                                PanelDebtLine(stringResource(Res.string.pay_owes_you, nameOf(debt.fromMemberId), amount), OwedGreenOnDark)
                             }
                         }
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         val people = groupUi.members.size
-                        GlassCapsule(pluralStringResource(R.plurals.group_people_count, people, people), Icons.Outlined.Group, { onOpenSettings(true) })
+                        GlassCapsule(pluralStringResource(Res.plurals.group_people_count, people, people), Icons.Outlined.Group, { onOpenSettings(true) })
                         GlassCapsule(
-                            label = stringResource(R.string.group_settle_up),
+                            label = stringResource(Res.string.group_settle_up),
                             icon = Icons.Outlined.Handshake,
                             onClick = { onSettleUp(yourDebts.singleOrNull()) },
-                            description = stringResource(R.string.a11y_settle_up_group, group.name),
+                            description = stringResource(Res.string.a11y_settle_up_group, group.name),
                         )
-                        GlassCapsule(stringResource(R.string.group_balances), Icons.Outlined.Balance, onOpenBalances)
+                        GlassCapsule(stringResource(Res.string.group_balances), Icons.Outlined.Balance, onOpenBalances)
                     }
                 }
             }
@@ -187,7 +208,7 @@ fun GroupDetailScreen(
             if (expenses.isEmpty() && settlements.isEmpty()) {
                 item(key = "no_expenses") {
                     Text(
-                        text = stringResource(R.string.mg_no_expenses),
+                        text = stringResource(Res.string.mg_no_expenses),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 24.dp),
@@ -224,7 +245,7 @@ fun GroupDetailScreen(
         Box(Modifier.fillMaxSize()) {
             GlassFab(
                 backdrop = backdrop,
-                label = stringResource(R.string.a11y_add_expense_group, group.name),
+                label = stringResource(Res.string.a11y_add_expense_group, group.name),
                 onClick = onAddExpense,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(GlassFabPadding),
             )
@@ -259,17 +280,17 @@ internal fun PaymentRow(
     onClick: () -> Unit,
     place: String? = null,
 ) {
-    val you = stringResource(R.string.name_you)
+    val you = stringResource(Res.string.name_you)
     val title = stringResource(
-        R.string.activity_settlement,
+        Res.string.activity_settlement,
         if (settlement.fromMemberId == currentUserId) you else nameOf(settlement.fromMemberId),
         // Object position: "Hana paid you", not "paid You".
-        if (settlement.toMemberId == currentUserId) stringResource(R.string.name_you_object) else nameOf(settlement.toMemberId),
+        if (settlement.toMemberId == currentUserId) stringResource(Res.string.name_you_object) else nameOf(settlement.toMemberId),
         Formatters.money(settlement.amount),
     )
     val note = when {
-        settlement.isReversal -> stringResource(R.string.srow_reversal)
-        reversed -> stringResource(R.string.srow_reversed)
+        settlement.isReversal -> stringResource(Res.string.srow_reversal)
+        reversed -> stringResource(Res.string.srow_reversed)
         else -> null
     }
     val delta = when (currentUserId) {
@@ -281,7 +302,7 @@ internal fun PaymentRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClickLabel = stringResource(R.string.mg_open_payment, title), onClick = onClick)
+            .clickable(onClickLabel = stringResource(Res.string.mg_open_payment, title), onClick = onClick)
             .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -386,9 +407,9 @@ internal fun PanelBalance(net: Money, owedCaption: String? = null, oweCaption: S
         )
         Text(
             text = when {
-                net.isPositive -> owedCaption ?: stringResource(R.string.balance_you_are_owed)
-                net.isNegative -> oweCaption ?: stringResource(R.string.balance_you_owe)
-                else -> stringResource(R.string.balance_settled_up)
+                net.isPositive -> owedCaption ?: stringResource(Res.string.balance_you_are_owed)
+                net.isNegative -> oweCaption ?: stringResource(Res.string.balance_you_owe)
+                else -> stringResource(Res.string.balance_settled_up)
             },
             style = MaterialTheme.typography.titleSmall,
             color = PanelMuted,

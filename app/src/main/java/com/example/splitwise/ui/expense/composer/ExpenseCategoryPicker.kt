@@ -31,11 +31,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import com.example.splitwise.R
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.group_category_add
+import com.example.splitwise.resources.group_category_new
+import com.example.splitwise.resources.group_category_new_label
 import com.example.splitwise.data.model.ExpenseCategory
 import com.example.splitwise.ui.components.icon
 
@@ -83,7 +86,7 @@ internal fun ExpenseCategoryPicker(selected: ExpenseCategory, onSelect: (Expense
                     // An action, not a choice: AssistChip reads as a button to TalkBack.
                     AssistChip(
                         onClick = { adding = true },
-                        label = { Text(stringResource(R.string.group_category_new)) },
+                        label = { Text(stringResource(Res.string.group_category_new)) },
                         leadingIcon = { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
                         shape = CircleShape,
                         modifier = Modifier.heightIn(min = 48.dp),
@@ -95,13 +98,13 @@ internal fun ExpenseCategoryPicker(selected: ExpenseCategory, onSelect: (Expense
             OutlinedTextField(
                 value = newName,
                 onValueChange = { newName = it.take(ExpenseCategory.MAX_LENGTH) },
-                label = { Text(stringResource(R.string.group_category_new_label)) },
+                label = { Text(stringResource(Res.string.group_category_new_label)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { add() }),
                 trailingIcon = {
                     IconButton(onClick = { add() }, enabled = newName.isNotBlank()) {
-                        Icon(Icons.Default.Add, contentDescription = stringResource(R.string.group_category_add))
+                        Icon(Icons.Default.Add, contentDescription = stringResource(Res.string.group_category_add))
                     }
                 },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),

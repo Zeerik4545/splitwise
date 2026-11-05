@@ -6,9 +6,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
-import com.example.splitwise.R
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.expense_delete_cancel
+import com.example.splitwise.resources.expense_delete_confirm
+import com.example.splitwise.resources.expense_delete_deleting
+import com.example.splitwise.resources.expense_delete_impact
+import com.example.splitwise.resources.expense_delete_title
 import com.example.splitwise.data.model.Expense
 import com.example.splitwise.ui.format.Formatters
 
@@ -26,8 +31,8 @@ fun DeleteExpenseConfirmationDialog(
     val people = expense.participantIds.size
     AlertDialog(
         onDismissRequest = { if (!isDeleting) onDismiss() },
-        title = { Text(stringResource(R.string.expense_delete_title, expense.title, Formatters.money(expense.total))) },
-        text = { Text(pluralStringResource(R.plurals.expense_delete_impact, people, people)) },
+        title = { Text(stringResource(Res.string.expense_delete_title, expense.title, Formatters.money(expense.total))) },
+        text = { Text(pluralStringResource(Res.plurals.expense_delete_impact, people, people)) },
         confirmButton = {
             // Standard Material dialog actions: text buttons, the destructive one in the error colour.
             TextButton(
@@ -35,11 +40,11 @@ fun DeleteExpenseConfirmationDialog(
                 enabled = !isDeleting,
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
             ) {
-                Text(stringResource(if (isDeleting) R.string.expense_delete_deleting else R.string.expense_delete_confirm))
+                Text(stringResource(if (isDeleting) Res.string.expense_delete_deleting else Res.string.expense_delete_confirm))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !isDeleting) { Text(stringResource(R.string.expense_delete_cancel)) }
+            TextButton(onClick = onDismiss, enabled = !isDeleting) { Text(stringResource(Res.string.expense_delete_cancel)) }
         },
     )
 }

@@ -3,19 +3,19 @@
     <!-- M8: offline & sync -->
     <string name="m8_waiting_first_sync">Waiting for first sync</string>
     <string name="m8_waiting_to_sync">Waiting to sync</string>
-    <string name="m8_offline_edit_blocked">You\'re offline. Editing needs a connection.</string>
+    <string name="m8_offline_edit_blocked">You're offline. Editing needs a connection.</string>
 
     <!-- "Couldn't sync" banner: queued creates the server rejected -->
-    <string name="m8_rejected_title">Couldn\'t sync</string>
+    <string name="m8_rejected_title">Couldn't sync</string>
     <!-- %1$s is the expense title -->
-    <string name="m8_rejected_expense">Expense “%1$s” wasn\'t saved</string>
-    <string name="m8_rejected_settlement">A payment wasn\'t saved</string>
+    <string name="m8_rejected_expense">Expense “%1$s” wasn't saved</string>
+    <string name="m8_rejected_settlement">A payment wasn't saved</string>
     <!-- %1$s is the group name -->
-    <string name="m8_rejected_group">Group “%1$s” wasn\'t created</string>
+    <string name="m8_rejected_group">Group “%1$s” wasn't created</string>
     <!-- %1$s is the invitee's email -->
-    <string name="m8_rejected_invitation">The invitation to %1$s wasn\'t sent</string>
+    <string name="m8_rejected_invitation">The invitation to %1$s wasn't sent</string>
     <!-- %1$s is the friend's name -->
-    <string name="m8_rejected_friend">%1$s wasn\'t added as a friend</string>
+    <string name="m8_rejected_friend">%1$s wasn't added as a friend</string>
     <string name="m8_retry">Edit and retry</string>
     <!-- %1$s describes the record, e.g. "Expense “Dinner” wasn't saved" -->
     <string name="m8_retry_label">Edit and retry: %1$s</string>
@@ -23,6 +23,6 @@
     <string name="m8_discard_label">Discard: %1$s</string>
 
     <!-- Composer opened from "Edit and retry" -->
-    <string name="m8_retry_reason">The server didn\'t accept this expense. Check the details and save again.</string>
+    <string name="m8_retry_reason">The server didn't accept this expense. Check the details and save again.</string>
     <string name="m8_retry_missing">This draft is no longer available.</string>
 </resources>

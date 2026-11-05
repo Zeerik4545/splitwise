@@ -1,25 +1,33 @@
 package com.example.splitwise.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import com.example.splitwise.R
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.figtree_bold
+import com.example.splitwise.resources.figtree_extrabold
+import com.example.splitwise.resources.figtree_medium
+import com.example.splitwise.resources.figtree_regular
+import com.example.splitwise.resources.figtree_semibold
+import org.jetbrains.compose.resources.Font
 
 /** Figtree, the sign face (OFL, docs/design/licenses). Latin only; Urdu and Arabic fall back to the system face. */
-val Figtree = FontFamily(
-    Font(R.font.figtree_regular, FontWeight.Normal),
-    Font(R.font.figtree_medium, FontWeight.Medium),
-    Font(R.font.figtree_semibold, FontWeight.SemiBold),
-    Font(R.font.figtree_bold, FontWeight.Bold),
-    Font(R.font.figtree_extrabold, FontWeight.ExtraBold),
-)
+val Figtree: FontFamily
+    @Composable get() = FontFamily(
+        Font(Res.font.figtree_regular, FontWeight.Normal),
+        Font(Res.font.figtree_medium, FontWeight.Medium),
+        Font(Res.font.figtree_semibold, FontWeight.SemiBold),
+        Font(Res.font.figtree_bold, FontWeight.Bold),
+        Font(Res.font.figtree_extrabold, FontWeight.ExtraBold),
+    )
 
 /** Money in every list and panel: tabular figures so amounts align on the decimal. */
 const val TabularFigures = "tnum"
@@ -35,11 +43,18 @@ fun smallCurrency(amount: String): AnnotatedString = buildAnnotatedString {
 }
 private val CurrencyPart = Regex("[^\\p{Nd}\\s+\\-\u2212.,'\u00A0\u202F]+")
 
-private fun style(weight: FontWeight, size: Int, line: Int, tracking: Double = 0.0) = TextStyle(
-    fontFamily = Figtree, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp, letterSpacing = tracking.sp,
+private fun FontFamily.style(weight: FontWeight, size: Int, line: Int, tracking: Double = 0.0) = TextStyle(
+    fontFamily = this, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp, letterSpacing = tracking.sp,
 )
 
-val Typography = Typography(
+/** The type scale in [Figtree]. Composable because Compose resources load the font files. */
+val Typography: Typography
+    @Composable get() {
+        val figtree = Figtree
+        return remember(figtree) { figtree.typography() }
+    }
+
+private fun FontFamily.typography() = Typography(
     displayLarge = style(FontWeight.ExtraBold, 52, 58, -1.0),
     displayMedium = style(FontWeight.ExtraBold, 44, 50, -0.8),
     displaySmall = style(FontWeight.ExtraBold, 36, 42, -0.6),

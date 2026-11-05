@@ -2,7 +2,8 @@ package com.example.splitwise.ui.account
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.annotation.StringRes
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,7 +31,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -39,7 +40,37 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.splitwise.R
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.auth_google_not_configured
+import com.example.splitwise.resources.delete_account_blocked_body
+import com.example.splitwise.resources.delete_account_blocked_heading
+import com.example.splitwise.resources.delete_account_button
+import com.example.splitwise.resources.delete_account_confirm_heading
+import com.example.splitwise.resources.delete_account_dialog_body
+import com.example.splitwise.resources.delete_account_dialog_cancel
+import com.example.splitwise.resources.delete_account_dialog_confirm
+import com.example.splitwise.resources.delete_account_dialog_title
+import com.example.splitwise.resources.delete_account_direct
+import com.example.splitwise.resources.delete_account_done
+import com.example.splitwise.resources.delete_account_err_google
+import com.example.splitwise.resources.delete_account_err_not_synced
+import com.example.splitwise.resources.delete_account_err_offline
+import com.example.splitwise.resources.delete_account_err_other
+import com.example.splitwise.resources.delete_account_err_partial
+import com.example.splitwise.resources.delete_account_err_password
+import com.example.splitwise.resources.delete_account_err_too_many
+import com.example.splitwise.resources.delete_account_google_body
+import com.example.splitwise.resources.delete_account_in_group
+import com.example.splitwise.resources.delete_account_kept_body
+import com.example.splitwise.resources.delete_account_kept_heading
+import com.example.splitwise.resources.delete_account_owes_you
+import com.example.splitwise.resources.delete_account_password_label
+import com.example.splitwise.resources.delete_account_progress
+import com.example.splitwise.resources.delete_account_removed_body
+import com.example.splitwise.resources.delete_account_removed_heading
+import com.example.splitwise.resources.delete_account_someone
+import com.example.splitwise.resources.delete_account_title
+import com.example.splitwise.resources.delete_account_you_owe
 import com.example.splitwise.data.AccountDeletionResult
 import com.example.splitwise.data.Reauthentication
 import com.example.splitwise.data.auth.CredentialManagerGoogleIdTokenProvider
@@ -92,40 +123,43 @@ fun DeleteAccountScreen(viewModel: SplitwiseViewModel, onBack: () -> Unit) {
             when (token) {
                 is GoogleTokenResult.Success -> Reauthentication.Google(token.idToken)
                 GoogleTokenResult.Cancelled -> null
-                GoogleTokenResult.NotConfigured -> null.also { tokenError = context.getString(R.string.auth_google_not_configured) }
+                GoogleTokenResult.NotConfigured -> null.also { tokenError = getString(Res.string.auth_google_not_configured) }
                 is GoogleTokenResult.Error -> null.also { tokenError = token.message }
             }
         }
         // The session ends on success, so this screen is gone by then: the message outlives it.
         val app = context.applicationContext
-        proof?.let { viewModel.deleteAccount(it) { Toast.makeText(app, R.string.delete_account_done, Toast.LENGTH_LONG).show() } }
+        proof?.let {
+            val done = getString(Res.string.delete_account_done)
+            viewModel.deleteAccount(it) { Toast.makeText(app, done, Toast.LENGTH_LONG).show() }
+        }
     }
 
-    SubScreen(R.string.delete_account_title, back) {
+    SubScreen(Res.string.delete_account_title, back) {
         Block {
-            Text(stringResource(R.string.delete_account_removed_heading), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-            Body(stringResource(R.string.delete_account_removed_body), Modifier.padding(top = 4.dp))
+            Text(stringResource(Res.string.delete_account_removed_heading), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+            Body(stringResource(Res.string.delete_account_removed_body), Modifier.padding(top = 4.dp))
         }
         Block {
-            Text(stringResource(R.string.delete_account_kept_heading), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-            Body(stringResource(R.string.delete_account_kept_body), Modifier.padding(top = 4.dp))
+            Text(stringResource(Res.string.delete_account_kept_heading), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+            Body(stringResource(Res.string.delete_account_kept_body), Modifier.padding(top = 4.dp))
         }
 
         if (openBalances.isNotEmpty()) {
-            Heading(R.string.delete_account_blocked_heading)
-            Body(stringResource(R.string.delete_account_blocked_body))
+            Heading(Res.string.delete_account_blocked_heading)
+            Body(stringResource(Res.string.delete_account_blocked_body))
             Block {
                 openBalances.forEach { debt -> OpenBalance(debt, uiState) }
             }
             return@SubScreen
         }
 
-        Heading(R.string.delete_account_confirm_heading)
+        Heading(Res.string.delete_account_confirm_heading)
         if (usesPassword) {
             OutlinedTextField(
                 value = password,
                 onValueChange = { password = it; tokenError = null; viewModel.clearDeletionResult() },
-                label = { Text(stringResource(R.string.delete_account_password_label)) },
+                label = { Text(stringResource(Res.string.delete_account_password_label)) },
                 singleLine = true,
                 enabled = !busy,
                 visualTransformation = PasswordVisualTransformation(),
@@ -133,7 +167,7 @@ fun DeleteAccountScreen(viewModel: SplitwiseViewModel, onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
             )
         } else {
-            Body(stringResource(R.string.delete_account_google_body))
+            Body(stringResource(Res.string.delete_account_google_body))
         }
         error?.let {
             Text(
@@ -150,7 +184,7 @@ fun DeleteAccountScreen(viewModel: SplitwiseViewModel, onBack: () -> Unit) {
                 modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
             ) {
                 CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                Text(stringResource(R.string.delete_account_progress), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(Res.string.delete_account_progress), style = MaterialTheme.typography.bodyMedium)
             }
         }
         Button(
@@ -159,55 +193,54 @@ fun DeleteAccountScreen(viewModel: SplitwiseViewModel, onBack: () -> Unit) {
             shape = MaterialTheme.shapes.small,
             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
             modifier = Modifier.fillMaxWidth(),
-        ) { Text(stringResource(R.string.delete_account_button)) }
+        ) { Text(stringResource(Res.string.delete_account_button)) }
     }
 
     if (confirming) {
         AlertDialog(
             onDismissRequest = { confirming = false },
-            title = { Text(stringResource(R.string.delete_account_dialog_title)) },
-            text = { Text(stringResource(R.string.delete_account_dialog_body)) },
+            title = { Text(stringResource(Res.string.delete_account_dialog_title)) },
+            text = { Text(stringResource(Res.string.delete_account_dialog_body)) },
             confirmButton = {
                 // Standard Material dialog actions: text buttons, the destructive one in the error colour.
                 TextButton(
                     onClick = { confirming = false; delete() },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) { Text(stringResource(R.string.delete_account_dialog_confirm)) }
+                ) { Text(stringResource(Res.string.delete_account_dialog_confirm)) }
             },
             dismissButton = {
-                TextButton(onClick = { confirming = false }) { Text(stringResource(R.string.delete_account_dialog_cancel)) }
+                TextButton(onClick = { confirming = false }) { Text(stringResource(Res.string.delete_account_dialog_cancel)) }
             },
         )
     }
 }
 
-@StringRes
-private fun errorText(result: AccountDeletionResult, usesPassword: Boolean): Int? = when (result) {
+private fun errorText(result: AccountDeletionResult, usesPassword: Boolean): StringResource? = when (result) {
     AccountDeletionResult.Done, is AccountDeletionResult.Blocked -> null
-    AccountDeletionResult.NotSynced -> R.string.delete_account_err_not_synced
-    AccountDeletionResult.NeedsReauth -> if (usesPassword) R.string.delete_account_err_password else R.string.delete_account_err_google
+    AccountDeletionResult.NotSynced -> Res.string.delete_account_err_not_synced
+    AccountDeletionResult.NeedsReauth -> if (usesPassword) Res.string.delete_account_err_password else Res.string.delete_account_err_google
     is AccountDeletionResult.Failed -> when {
-        result.dataRemoved -> R.string.delete_account_err_partial
-        result.error == PasswordChangeError.OFFLINE -> R.string.delete_account_err_offline
-        result.error == PasswordChangeError.TOO_MANY_REQUESTS -> R.string.delete_account_err_too_many
-        else -> R.string.delete_account_err_other
+        result.dataRemoved -> Res.string.delete_account_err_partial
+        result.error == PasswordChangeError.OFFLINE -> Res.string.delete_account_err_offline
+        result.error == PasswordChangeError.TOO_MANY_REQUESTS -> Res.string.delete_account_err_too_many
+        else -> Res.string.delete_account_err_other
     }
 }
 
 /** "You owe Sarah Chen $12.00" over "In Trip to Tokyo" (or "Outside groups"), read as one. */
 @Composable
 private fun OpenBalance(debt: Debt, uiState: SplitwiseUiState) {
-    val someone = stringResource(R.string.delete_account_someone)
+    val someone = stringResource(Res.string.delete_account_someone)
     fun name(id: String) = uiState.displayMembers.find { it.id == id }?.name ?: someone
     val amount = Formatters.money(debt.amount)
     val line = if (debt.fromMemberId == uiState.currentUser?.id) {
-        stringResource(R.string.delete_account_you_owe, name(debt.toMemberId), amount)
+        stringResource(Res.string.delete_account_you_owe, name(debt.toMemberId), amount)
     } else {
-        stringResource(R.string.delete_account_owes_you, name(debt.fromMemberId), amount)
+        stringResource(Res.string.delete_account_owes_you, name(debt.fromMemberId), amount)
     }
     val group = debt.groupId?.let { id -> uiState.groups.find { it.group.id == id }?.group?.name }
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).semantics(mergeDescendants = true) {}) {
         Text(line, style = MaterialTheme.typography.bodyLarge)
-        Body(group?.let { stringResource(R.string.delete_account_in_group, it) } ?: stringResource(R.string.delete_account_direct))
+        Body(group?.let { stringResource(Res.string.delete_account_in_group, it) } ?: stringResource(Res.string.delete_account_direct))
     }
 }

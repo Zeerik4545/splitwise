@@ -22,11 +22,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.Icons
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import com.example.splitwise.R
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.a11y_debt_between
+import com.example.splitwise.resources.a11y_settle_debt
+import com.example.splitwise.resources.pay_owes_you
+import com.example.splitwise.resources.pay_you_owe
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.splitwise.data.model.Debt
@@ -55,11 +59,11 @@ fun DebtItemRow(
     val other = if (isFromMe) toMember else fromMember
     val amount = Formatters.money(debt.amount)
     val debtText = when {
-        isFromMe -> stringResource(R.string.pay_you_owe, toName, amount)
-        isToMe -> stringResource(R.string.pay_owes_you, fromName, amount)
-        else -> stringResource(R.string.a11y_debt_between, fromName, toName, amount)
+        isFromMe -> stringResource(Res.string.pay_you_owe, toName, amount)
+        isToMe -> stringResource(Res.string.pay_owes_you, fromName, amount)
+        else -> stringResource(Res.string.a11y_debt_between, fromName, toName, amount)
     }
-    val settleLabel = stringResource(R.string.a11y_settle_debt, debtText)
+    val settleLabel = stringResource(Res.string.a11y_settle_debt, debtText)
     val stacked = LocalDensity.current.fontScale >= 1.5f // large font: Settle goes under the text, never beside a squeezed amount
 
     // Flat signage row: the list draws the dividers, no card or shadow.

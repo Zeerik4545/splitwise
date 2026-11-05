@@ -38,13 +38,32 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.splitwise.R
+import org.jetbrains.compose.resources.getString
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.ecomp_date
+import com.example.splitwise.resources.pay_char_count
+import com.example.splitwise.resources.pay_note
+import com.example.splitwise.resources.pay_nothing_body
+import com.example.splitwise.resources.pay_nothing_title
+import com.example.splitwise.resources.pay_recording
+import com.example.splitwise.resources.pay_save_failed
+import com.example.splitwise.resources.sdetail_someone
+import com.example.splitwise.resources.settle_all_cancel
+import com.example.splitwise.resources.settle_all_even
+import com.example.splitwise.resources.settle_all_failed
+import com.example.splitwise.resources.settle_all_line_they_pay
+import com.example.splitwise.resources.settle_all_line_you_pay
+import com.example.splitwise.resources.settle_all_panel
+import com.example.splitwise.resources.settle_all_record
+import com.example.splitwise.resources.settle_all_saved
+import com.example.splitwise.resources.settle_all_they_pay
+import com.example.splitwise.resources.settle_all_title
+import com.example.splitwise.resources.settle_all_you_pay
 import com.example.splitwise.data.SyncState
 import com.example.splitwise.domain.ledger.SettlementPolicy
 import com.example.splitwise.domain.ledger.personBalance
@@ -64,6 +83,7 @@ import com.example.splitwise.ui.main.InkPanel
 import com.example.splitwise.ui.main.PanelBalance
 import com.example.splitwise.ui.main.PanelDebtLine
 import com.example.splitwise.ui.main.PanelNote
+import com.example.splitwise.ui.main.loadPlaceOf
 import com.example.splitwise.ui.main.placeOf
 import com.example.splitwise.ui.main.rememberGlassBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -95,8 +115,7 @@ fun SettleAllScreen(
         return
     }
     val locale = Locale.getDefault()
-    val resources = LocalResources.current
-    val name = uiState.displayMembers.find { it.id == personId }?.name ?: stringResource(R.string.sdetail_someone)
+    val name = uiState.displayMembers.find { it.id == personId }?.name ?: stringResource(Res.string.sdetail_someone)
     val balances = personBalance(me.id, personId, uiState.overallDebts)
     val groupNameOf = { id: String -> uiState.groups.find { it.group.id == id }?.group?.name }
 
@@ -117,13 +136,15 @@ fun SettleAllScreen(
                 onSaved()
             } else {
                 // Never a silent half-success: where it was recorded, and where it wasn't with why.
-                val place = { groupId: String? -> resources.placeOf(groupId, groupNameOf) }
-                val unknown = resources.getString(R.string.pay_save_failed)
+                val places = (result.saved.map { it.groupId } + result.failed.map { it.first.groupId })
+                    .distinct().associateWith { loadPlaceOf(it, groupNameOf) }
+                val place = { groupId: String? -> places.getValue(groupId) }
+                val unknown = getString(Res.string.pay_save_failed)
                 saveError = listOfNotNull(
                     result.saved.takeIf { it.isNotEmpty() }
-                        ?.let { saved -> resources.getString(R.string.settle_all_saved, saved.joinToString { place(it.groupId) }) },
-                    resources.getString(
-                        R.string.settle_all_failed,
+                        ?.let { saved -> getString(Res.string.settle_all_saved, saved.joinToString { place(it.groupId) }) },
+                    getString(
+                        Res.string.settle_all_failed,
                         result.failed.joinToString("; ") { (payment, error) -> "${place(payment.groupId)} (${error.message ?: unknown})" },
                     ),
                 ).joinToString(" ")
@@ -138,12 +159,12 @@ fun SettleAllScreen(
             GlassTopAppBar(
                 hazeState = topBarHaze,
                 scrolled = scroll.canScrollBackward,
-                title = { Text(stringResource(R.string.settle_all_title, name), Modifier.semantics { heading() }) },
+                title = { Text(stringResource(Res.string.settle_all_title, name), Modifier.semantics { heading() }) },
                 navigationIcon = {
                     GlassIconButton(
                         onClick = onCancel,
                         icon = Icons.Default.Close,
-                        contentDescription = stringResource(R.string.settle_all_cancel),
+                        contentDescription = stringResource(Res.string.settle_all_cancel),
                         enabled = !saving,
                     )
                 },
@@ -167,44 +188,44 @@ fun SettleAllScreen(
                 .then(if (canRecord) Modifier.padding(bottom = dockHeight) else Modifier.navigationBarsPadding())
                 .padding(16.dp)
             if (!canRecord) {
-                Message(stringResource(R.string.pay_nothing_title), stringResource(R.string.pay_nothing_body), onCancel, content)
+                Message(stringResource(Res.string.pay_nothing_title), stringResource(Res.string.pay_nothing_body), onCancel, content)
             } else {
                 Column(content, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     FieldError(saveError)
                     // What changes hands, per currency (never added together), then the payment recorded in each place.
-                    InkPanel(stringResource(R.string.settle_all_panel, name)) {
+                    InkPanel(stringResource(Res.string.settle_all_panel, name)) {
                         balances.forEach { balance ->
                             if (balance.net.isZero) {
-                                PanelNote(stringResource(R.string.settle_all_even, balance.net.currency.code))
+                                PanelNote(stringResource(Res.string.settle_all_even, balance.net.currency.code))
                             } else {
                                 PanelBalance(
                                     net = balance.net,
-                                    owedCaption = stringResource(R.string.settle_all_they_pay, name),
-                                    oweCaption = stringResource(R.string.settle_all_you_pay, name),
+                                    owedCaption = stringResource(Res.string.settle_all_they_pay, name),
+                                    oweCaption = stringResource(Res.string.settle_all_you_pay, name),
                                 )
                             }
                         }
                         Spacer(Modifier.height(8.dp))
                         balances.flatMap { it.contexts }.forEach { context ->
-                            val place = resources.placeOf(context.groupId, groupNameOf)
+                            val place = placeOf(context.groupId, groupNameOf)
                             if (context.amount.isPositive) {
-                                val line = stringResource(R.string.settle_all_line_they_pay, place, name, Formatters.money(context.amount, locale))
+                                val line = stringResource(Res.string.settle_all_line_they_pay, place, name, Formatters.money(context.amount, locale))
                                 PanelDebtLine(line, OwedGreenOnDark)
                             } else {
-                                val line = stringResource(R.string.settle_all_line_you_pay, place, name, Formatters.money(-context.amount, locale))
+                                val line = stringResource(Res.string.settle_all_line_you_pay, place, name, Formatters.money(-context.amount, locale))
                                 PanelDebtLine(line, OwesOrangeOnDark)
                             }
                         }
                     }
 
-                    SectionLabel(stringResource(R.string.ecomp_date))
+                    SectionLabel(stringResource(Res.string.ecomp_date))
                     DateCapsules(dateMillis, locale, onPick = { dateMillis = it }, onChoose = { pickingDate = true })
 
                     OutlinedTextField(
                         value = note,
                         onValueChange = { if (it.length <= SettlementPolicy.MAX_NOTE_LENGTH) note = it },
-                        label = { Text(stringResource(R.string.pay_note)) },
-                        supportingText = { Text(stringResource(R.string.pay_char_count, note.length, SettlementPolicy.MAX_NOTE_LENGTH)) },
+                        label = { Text(stringResource(Res.string.pay_note)) },
+                        supportingText = { Text(stringResource(Res.string.pay_char_count, note.length, SettlementPolicy.MAX_NOTE_LENGTH)) },
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     )
                 }
@@ -222,9 +243,9 @@ fun SettleAllScreen(
                         if (saving) {
                             CircularProgressIndicator(Modifier.size(18.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
                             Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.pay_recording))
+                            Text(stringResource(Res.string.pay_recording))
                         } else {
-                            Text(stringResource(R.string.settle_all_record))
+                            Text(stringResource(Res.string.settle_all_record))
                         }
                     }
                 }

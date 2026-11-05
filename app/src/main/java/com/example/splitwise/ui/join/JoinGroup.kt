@@ -19,13 +19,27 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.example.splitwise.R
+import org.jetbrains.compose.resources.getString
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.action_ok
+import com.example.splitwise.resources.app_name
+import com.example.splitwise.resources.common_state_retry
+import com.example.splitwise.resources.error_unknown
+import com.example.splitwise.resources.join_failed_title
+import com.example.splitwise.resources.join_invalid_body
+import com.example.splitwise.resources.join_invalid_title
+import com.example.splitwise.resources.join_joined
+import com.example.splitwise.resources.join_prompt_body
+import com.example.splitwise.resources.join_prompt_join
+import com.example.splitwise.resources.join_prompt_loading
+import com.example.splitwise.resources.join_prompt_not_now
+import com.example.splitwise.resources.join_prompt_title
+import com.example.splitwise.resources.join_share_text
 import com.example.splitwise.data.InvalidJoinLinkException
 import com.example.splitwise.data.JoinLinks
 import com.example.splitwise.data.JoinPreview
@@ -36,8 +50,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /** `Join "<group>" on <app name> to split expenses: <url>`, for the share sheet, WhatsApp or SMS. */
-fun joinShareText(context: Context, groupName: String, url: String): String =
-    context.getString(R.string.join_share_text, groupName, context.getString(R.string.app_name), url)
+suspend fun joinShareText(groupName: String, url: String): String =
+    getString(Res.string.join_share_text, groupName, getString(Res.string.app_name), url)
 
 /** Opens the Android share sheet with plain [text]. */
 fun shareText(context: Context, text: String) {
@@ -89,7 +103,6 @@ fun JoinGroupPrompt(
     onDone: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val resources = LocalResources.current
     var state by remember(token) { mutableStateOf<JoinState>(JoinState.Loading) }
     var attempt by remember(token) { mutableIntStateOf(0) }
     LaunchedEffect(token, attempt) {
@@ -105,27 +118,27 @@ fun JoinGroupPrompt(
             },
             onFailure = {
                 state = if (it is InvalidJoinLinkException) JoinState.Invalid
-                else JoinState.Failed(it.message ?: resources.getString(R.string.error_unknown))
+                else JoinState.Failed(it.message ?: getString(Res.string.error_unknown))
             },
         )
     }
     val notNow = @Composable { enabled: Boolean ->
-        TextButton(onClick = onDone, enabled = enabled) { Text(stringResource(R.string.join_prompt_not_now)) }
+        TextButton(onClick = onDone, enabled = enabled) { Text(stringResource(Res.string.join_prompt_not_now)) }
     }
 
     when (val current = state) {
         JoinState.Loading -> AlertDialog(
             onDismissRequest = onDone,
-            title = { Text(stringResource(R.string.join_prompt_loading)) },
+            title = { Text(stringResource(Res.string.join_prompt_loading)) },
             text = { CircularProgressIndicator() },
             confirmButton = { notNow(true) },
         )
         is JoinState.Ready -> AlertDialog(
             onDismissRequest = { if (!current.joining) onDone() },
-            title = { Text(stringResource(R.string.join_prompt_title, current.preview.groupName)) },
+            title = { Text(stringResource(Res.string.join_prompt_title, current.preview.groupName)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.join_prompt_body))
+                    Text(stringResource(Res.string.join_prompt_body))
                     current.error?.let {
                         Text(
                             it,
@@ -143,31 +156,32 @@ fun JoinGroupPrompt(
                             state = current.copy(joining = true, error = null)
                             join(token).fold(
                                 onSuccess = { groupId ->
+                                    val joined = getString(Res.string.join_joined, current.preview.groupName)
                                     onOpenGroup(groupId)
-                                    showMessage(resources.getString(R.string.join_joined, current.preview.groupName))
+                                    showMessage(joined)
                                     onDone()
                                 },
-                                onFailure = { state = current.copy(error = it.message ?: resources.getString(R.string.error_unknown)) },
+                                onFailure = { state = current.copy(error = it.message ?: getString(Res.string.error_unknown)) },
                             )
                         }
                     },
-                ) { Text(stringResource(R.string.join_prompt_join)) }
+                ) { Text(stringResource(Res.string.join_prompt_join)) }
             },
             dismissButton = { notNow(!current.joining) },
         )
         JoinState.Invalid -> AlertDialog(
             onDismissRequest = onDone,
-            title = { Text(stringResource(R.string.join_invalid_title)) },
+            title = { Text(stringResource(Res.string.join_invalid_title)) },
             text = {
-                Text(stringResource(R.string.join_invalid_body), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                Text(stringResource(Res.string.join_invalid_body), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             },
-            confirmButton = { TextButton(onClick = onDone) { Text(stringResource(R.string.action_ok)) } },
+            confirmButton = { TextButton(onClick = onDone) { Text(stringResource(Res.string.action_ok)) } },
         )
         is JoinState.Failed -> AlertDialog(
             onDismissRequest = onDone,
-            title = { Text(stringResource(R.string.join_failed_title)) },
+            title = { Text(stringResource(Res.string.join_failed_title)) },
             text = { Text(current.message, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) },
-            confirmButton = { TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.common_state_retry)) } },
+            confirmButton = { TextButton(onClick = { attempt++ }) { Text(stringResource(Res.string.common_state_retry)) } },
             dismissButton = { notNow(true) },
         )
     }

@@ -66,7 +66,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -78,7 +78,51 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.example.splitwise.R
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.action_cancel
+import com.example.splitwise.resources.action_ok
+import com.example.splitwise.resources.activity_day_today
+import com.example.splitwise.resources.activity_day_yesterday
+import com.example.splitwise.resources.badge_guest
+import com.example.splitwise.resources.ecomp_amount
+import com.example.splitwise.resources.ecomp_category
+import com.example.splitwise.resources.ecomp_char_count
+import com.example.splitwise.resources.ecomp_context_choose
+import com.example.splitwise.resources.ecomp_context_error
+import com.example.splitwise.resources.ecomp_context_fixed
+import com.example.splitwise.resources.ecomp_currency_fixed
+import com.example.splitwise.resources.ecomp_date
+import com.example.splitwise.resources.ecomp_date_choose
+import com.example.splitwise.resources.ecomp_description
+import com.example.splitwise.resources.ecomp_description_optional
+import com.example.splitwise.resources.ecomp_input_exact
+import com.example.splitwise.resources.ecomp_input_exact_you
+import com.example.splitwise.resources.ecomp_input_invalid_exact
+import com.example.splitwise.resources.ecomp_input_invalid_percent
+import com.example.splitwise.resources.ecomp_input_invalid_shares
+import com.example.splitwise.resources.ecomp_input_percent
+import com.example.splitwise.resources.ecomp_input_percent_you
+import com.example.splitwise.resources.ecomp_input_shares
+import com.example.splitwise.resources.ecomp_input_shares_you
+import com.example.splitwise.resources.ecomp_method_equal
+import com.example.splitwise.resources.ecomp_method_exact
+import com.example.splitwise.resources.ecomp_method_percent
+import com.example.splitwise.resources.ecomp_method_shares
+import com.example.splitwise.resources.ecomp_notes
+import com.example.splitwise.resources.ecomp_option_group
+import com.example.splitwise.resources.ecomp_option_person
+import com.example.splitwise.resources.ecomp_paid_by
+import com.example.splitwise.resources.ecomp_paid_by_choose
+import com.example.splitwise.resources.ecomp_personal
+import com.example.splitwise.resources.ecomp_personal_hint
+import com.example.splitwise.resources.ecomp_reason
+import com.example.splitwise.resources.ecomp_reason_error
+import com.example.splitwise.resources.ecomp_split_between
+import com.example.splitwise.resources.ecomp_split_error
+import com.example.splitwise.resources.ecomp_split_method
+import com.example.splitwise.resources.member_name_guest
+import com.example.splitwise.resources.metro_exp_paid_by_option
+import com.example.splitwise.resources.metro_exp_rounding
 import com.example.splitwise.data.model.ExpenseCategory
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.model.SplitMethodKind
@@ -164,14 +208,14 @@ internal fun ComposerFormSections(
     val errors = if (draft.showErrors) form.validate(locale) else FormErrors()
     var picking by rememberSaveable { mutableStateOf<Pick?>(null) }
     var pickingDate by rememberSaveable { mutableStateOf(false) }
-    val guestBadge = stringResource(R.string.badge_guest)
+    val guestBadge = stringResource(Res.string.badge_guest)
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FieldError(draft.saveError)
         HeroPanel(draft, people, errors, locale, onChange, onPickContext = { picking = Pick.CONTEXT })
         if (form.groupId == null && form.hasContext) {
             if (draft.editing) {
-                Hint(stringResource(R.string.ecomp_currency_fixed))
+                Hint(stringResource(Res.string.ecomp_currency_fixed))
             } else {
                 CurrencyPicker(selected = form.currencyCode, onSelect = { onChange(form.copy(currency = it.code)) })
             }
@@ -179,8 +223,8 @@ internal fun ComposerFormSections(
 
         // Paid by: one chip per person; a searchable picker for big groups. "Just me" has no one else to pay or split.
         if (form.hasContext && !form.personal) {
-            SectionLabel(stringResource(R.string.ecomp_paid_by))
-            val payerError = if (errors.payer) stringResource(R.string.ecomp_paid_by_choose) else null
+            SectionLabel(stringResource(Res.string.ecomp_paid_by))
+            val payerError = if (errors.payer) stringResource(Res.string.ecomp_paid_by_choose) else null
             val candidates = people.candidates(form)
             if (candidates.size <= MAX_PAYER_CHIPS) {
                 Row(
@@ -198,7 +242,7 @@ internal fun ComposerFormSections(
                         Capsule(
                             label = name,
                             selected = form.payerId == id,
-                            description = stringResource(R.string.metro_exp_paid_by_option, name),
+                            description = stringResource(Res.string.metro_exp_paid_by_option, name),
                             leading = { AvatarBadge(member?.initials ?: name.take(1), member?.avatarColorHex ?: id.hashCode().toLong(), size = 32.dp) },
                             onClick = { onChange(form.copy(payerId = id)) },
                         )
@@ -206,8 +250,8 @@ internal fun ComposerFormSections(
                 }
             } else {
                 PickerField(
-                    value = form.payerId.takeIf { it.isNotBlank() }?.let(people::name) ?: stringResource(R.string.ecomp_paid_by_choose),
-                    actionDescription = stringResource(R.string.ecomp_paid_by_choose),
+                    value = form.payerId.takeIf { it.isNotBlank() }?.let(people::name) ?: stringResource(Res.string.ecomp_paid_by_choose),
+                    actionDescription = stringResource(Res.string.ecomp_paid_by_choose),
                     onClick = { picking = Pick.PAYER },
                     modifier = Modifier.semantics { payerError?.let { error(it) } },
                 )
@@ -218,32 +262,32 @@ internal fun ComposerFormSections(
         }
 
         // Date
-        SectionLabel(stringResource(R.string.ecomp_date))
+        SectionLabel(stringResource(Res.string.ecomp_date))
         DateCapsules(form.dateMillis, locale, onPick = { onChange(form.copy(dateMillis = it)) }, onChoose = { pickingDate = true })
 
         // Category: one swipeable row of capsules, plus "New category" for the user's own.
-        SectionLabel(stringResource(R.string.ecomp_category))
+        SectionLabel(stringResource(Res.string.ecomp_category))
         ExpenseCategoryPicker(selected = form.category, onSelect = { onChange(form.copy(category = it)) }, modifier = Modifier.bleed(16.dp))
 
         // Notes
         OutlinedTextField(
             value = form.notes,
             onValueChange = { if (it.length <= LedgerValidation.MAX_NOTES_LENGTH) onChange(form.copy(notes = it)) },
-            label = { Text(stringResource(R.string.ecomp_notes)) },
-            supportingText = { Text(stringResource(R.string.ecomp_char_count, form.notes.length, LedgerValidation.MAX_NOTES_LENGTH)) },
+            label = { Text(stringResource(Res.string.ecomp_notes)) },
+            supportingText = { Text(stringResource(Res.string.ecomp_char_count, form.notes.length, LedgerValidation.MAX_NOTES_LENGTH)) },
             minLines = 2,
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         )
 
         if (draft.editing) {
-            val reasonError = if (draft.showErrors && !draft.reasonValid) stringResource(R.string.ecomp_reason_error) else null
+            val reasonError = if (draft.showErrors && !draft.reasonValid) stringResource(Res.string.ecomp_reason_error) else null
             OutlinedTextField(
                 value = draft.reason,
                 onValueChange = { if (it.length <= ExpensePolicy.MAX_REASON_LENGTH) onReason(it) },
-                label = { Text(stringResource(R.string.ecomp_reason)) },
+                label = { Text(stringResource(Res.string.ecomp_reason)) },
                 isError = reasonError != null,
                 supportingText = {
-                    SupportingText(reasonError, stringResource(R.string.ecomp_char_count, draft.reason.length, ExpensePolicy.MAX_REASON_LENGTH))
+                    SupportingText(reasonError, stringResource(Res.string.ecomp_char_count, draft.reason.length, ExpensePolicy.MAX_REASON_LENGTH))
                 },
                 modifier = Modifier.fillMaxWidth().semantics { reasonError?.let { error(it) } },
             )
@@ -253,10 +297,10 @@ internal fun ComposerFormSections(
     when (picking) {
         null -> Unit
         Pick.CONTEXT -> SearchablePickerDialog(
-            title = stringResource(R.string.ecomp_context_choose),
-            options = listOf(PickerOption(PERSONAL_ID, stringResource(R.string.ecomp_personal), stringResource(R.string.ecomp_personal_hint))) +
-                people.groups.map { PickerOption(GROUP_PREFIX + it.group.id, it.group.name, stringResource(R.string.ecomp_option_group, it.group.currency.code)) } +
-                people.friends.map { PickerOption(PERSON_PREFIX + it.id, it.name, stringResource(R.string.ecomp_option_person)) },
+            title = stringResource(Res.string.ecomp_context_choose),
+            options = listOf(PickerOption(PERSONAL_ID, stringResource(Res.string.ecomp_personal), stringResource(Res.string.ecomp_personal_hint))) +
+                people.groups.map { PickerOption(GROUP_PREFIX + it.group.id, it.group.name, stringResource(Res.string.ecomp_option_group, it.group.currency.code)) } +
+                people.friends.map { PickerOption(PERSON_PREFIX + it.id, it.name, stringResource(Res.string.ecomp_option_person)) },
             selectedIds = setOfNotNull(form.groupId?.let { GROUP_PREFIX + it }, form.personId?.let { PERSON_PREFIX + it }, PERSONAL_ID.takeIf { form.personal }),
             multiSelect = false,
             onDismiss = { picking = null },
@@ -276,7 +320,7 @@ internal fun ComposerFormSections(
             },
         )
         Pick.PAYER -> SearchablePickerDialog(
-            title = stringResource(R.string.ecomp_paid_by),
+            title = stringResource(Res.string.ecomp_paid_by),
             options = people.candidates(form).map { PickerOption(it, people.name(it), badge = if (people.isGuest(it)) guestBadge else null) },
             selectedIds = setOf(form.payerId),
             multiSelect = false,
@@ -320,12 +364,12 @@ private fun SplitSection(
     onChange: (ExpenseForm) -> Unit,
     onMethod: (SplitMethodKind) -> Unit,
 ) {
-    SectionLabel(stringResource(R.string.ecomp_split_method))
+    SectionLabel(stringResource(Res.string.ecomp_split_method))
     val methods = listOf(
-        SplitMethodKind.EQUAL to R.string.ecomp_method_equal,
-        SplitMethodKind.EXACT to R.string.ecomp_method_exact,
-        SplitMethodKind.PERCENTAGE to R.string.ecomp_method_percent,
-        SplitMethodKind.SHARES to R.string.ecomp_method_shares,
+        SplitMethodKind.EQUAL to Res.string.ecomp_method_equal,
+        SplitMethodKind.EXACT to Res.string.ecomp_method_exact,
+        SplitMethodKind.PERCENTAGE to Res.string.ecomp_method_percent,
+        SplitMethodKind.SHARES to Res.string.ecomp_method_shares,
     )
     GlassSegmentedRow(
         options = methods.map { stringResource(it.second) },
@@ -333,7 +377,7 @@ private fun SplitSection(
         onSelect = { onMethod(methods[it].first) },
     )
 
-    SectionLabel(stringResource(R.string.ecomp_split_between))
+    SectionLabel(stringResource(Res.string.ecomp_split_between))
     Column(
         Modifier
             .fillMaxWidth()
@@ -355,7 +399,7 @@ private fun SplitSection(
                 ) {
                     Checkbox(checked = included, onCheckedChange = null)
                     Text(
-                        text = if (people.isGuest(id)) stringResource(R.string.member_name_guest, name) else name,
+                        text = if (people.isGuest(id)) stringResource(Res.string.member_name_guest, name) else name,
                         style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.weight(1f).padding(start = 12.dp),
                     )
@@ -370,9 +414,9 @@ private fun SplitSection(
         }
     }
     equalLeftover(form, allocation)?.let { (unit, ids) ->
-        Hint(stringResource(R.string.metro_exp_rounding, Formatters.money(unit, locale), ids.joinToString(", ", transform = people::name)))
+        Hint(stringResource(Res.string.metro_exp_rounding, Formatters.money(unit, locale), ids.joinToString(", ", transform = people::name)))
     }
-    FieldError(if (showSplitError) stringResource(R.string.ecomp_split_error) else null)
+    FieldError(if (showSplitError) stringResource(Res.string.ecomp_split_error) else null)
 }
 
 /**
@@ -393,16 +437,16 @@ private fun SplitInput(form: ExpenseForm, id: String, people: ComposerPeople, al
     val name = people.name(id)
     val (label, invalid, keyboard) = when (form.method) {
         SplitMethodKind.EXACT -> Triple(
-            if (you) stringResource(R.string.ecomp_input_exact_you) else stringResource(R.string.ecomp_input_exact, name),
-            R.string.ecomp_input_invalid_exact, KeyboardType.Decimal,
+            if (you) stringResource(Res.string.ecomp_input_exact_you) else stringResource(Res.string.ecomp_input_exact, name),
+            Res.string.ecomp_input_invalid_exact, KeyboardType.Decimal,
         )
         SplitMethodKind.PERCENTAGE -> Triple(
-            if (you) stringResource(R.string.ecomp_input_percent_you) else stringResource(R.string.ecomp_input_percent, name),
-            R.string.ecomp_input_invalid_percent, KeyboardType.Decimal,
+            if (you) stringResource(Res.string.ecomp_input_percent_you) else stringResource(Res.string.ecomp_input_percent, name),
+            Res.string.ecomp_input_invalid_percent, KeyboardType.Decimal,
         )
         else -> Triple(
-            if (you) stringResource(R.string.ecomp_input_shares_you) else stringResource(R.string.ecomp_input_shares, name),
-            R.string.ecomp_input_invalid_shares, KeyboardType.Number,
+            if (you) stringResource(Res.string.ecomp_input_shares_you) else stringResource(Res.string.ecomp_input_shares, name),
+            Res.string.ecomp_input_invalid_shares, KeyboardType.Number,
         )
     }
     // Exact amounts take the currency's minor digits, percents two decimals (basis points), shares whole numbers.
@@ -440,9 +484,9 @@ internal fun ExpenseDatePicker(selected: Long, onPick: (Long) -> Unit, onDismiss
             TextButton(onClick = {
                 state.selectedDateMillis?.let { onPick(utcDateAsLocal(it, keepTimeOf = selected)) }
                 onDismiss()
-            }) { Text(stringResource(R.string.action_ok)) }
+            }) { Text(stringResource(Res.string.action_ok)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_cancel)) } },
     ) { DatePicker(state = state) }
 }
 
@@ -490,10 +534,10 @@ private fun HeroPanel(
             val contextName = people.contextName(form)
             if (draft.editing) {
                 ContextCapsule(form, people, contextName.orEmpty(), onClick = null)
-                PanelText(stringResource(R.string.ecomp_context_fixed), PanelMuted)
+                PanelText(stringResource(Res.string.ecomp_context_fixed), PanelMuted)
             } else {
-                val contextError = if (errors.context) stringResource(R.string.ecomp_context_error) else null
-                val choose = stringResource(R.string.ecomp_context_choose)
+                val contextError = if (errors.context) stringResource(Res.string.ecomp_context_error) else null
+                val choose = stringResource(Res.string.ecomp_context_choose)
                 ContextCapsule(
                     form, people, contextName ?: choose,
                     onClick = onPickContext,
@@ -508,7 +552,7 @@ private fun HeroPanel(
         TextField(
             value = form.amountText,
             onValueChange = { if (MoneyParser.isTypable(it, Currencies.minorDigits(form.currencyCode), locale)) onChange(form.copy(amountText = it)) },
-            label = { Text(stringResource(R.string.ecomp_amount, form.currency)) },
+            label = { Text(stringResource(Res.string.ecomp_amount, form.currency)) },
             // The label carries the currency; the figure stands alone, like the balance panels'.
             placeholder = { Text("0", style = MaterialTheme.typography.displayMedium.money(), color = PanelMuted.copy(alpha = 0.6f)) },
             textStyle = MaterialTheme.typography.displayMedium.money(),
@@ -523,12 +567,12 @@ private fun HeroPanel(
         TextField(
             value = form.title,
             onValueChange = { if (it.length <= LedgerValidation.MAX_TITLE_LENGTH) onChange(form.copy(title = it)) },
-            label = { Text(stringResource(R.string.ecomp_description)) },
+            label = { Text(stringResource(Res.string.ecomp_description)) },
             // Optional: left blank, the category's name is saved (see toExpense).
             supportingText = {
                 Text(
-                    if (form.title.isBlank()) stringResource(R.string.ecomp_description_optional, form.category.displayName)
-                    else stringResource(R.string.ecomp_char_count, form.title.length, LedgerValidation.MAX_TITLE_LENGTH),
+                    if (form.title.isBlank()) stringResource(Res.string.ecomp_description_optional, form.category.displayName)
+                    else stringResource(Res.string.ecomp_char_count, form.title.length, LedgerValidation.MAX_TITLE_LENGTH),
                 )
             },
             textStyle = MaterialTheme.typography.titleMedium,
@@ -654,14 +698,14 @@ internal fun DateCapsules(selected: Long, locale: Locale, onPick: (Long) -> Unit
         Modifier.bleed(16.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Capsule(stringResource(R.string.activity_day_today), isToday, onClick = { onPick(System.currentTimeMillis()) })
-        Capsule(stringResource(R.string.activity_day_yesterday), isYesterday, onClick = { onPick(yesterday) })
+        Capsule(stringResource(Res.string.activity_day_today), isToday, onClick = { onPick(System.currentTimeMillis()) })
+        Capsule(stringResource(Res.string.activity_day_yesterday), isYesterday, onClick = { onPick(yesterday) })
         val other = !isToday && !isYesterday
         Capsule(
-            label = if (other) Formatters.shortDate(selected, locale) else stringResource(R.string.ecomp_date_choose),
+            label = if (other) Formatters.shortDate(selected, locale) else stringResource(Res.string.ecomp_date_choose),
             selected = other,
             // Only when a date is showing; otherwise the label already says it.
-            description = if (other) stringResource(R.string.ecomp_date_choose) else null,
+            description = if (other) stringResource(Res.string.ecomp_date_choose) else null,
             leading = { Icon(Icons.Outlined.Event, contentDescription = null, modifier = Modifier.padding(start = 8.dp).size(20.dp)) },
             onClick = onChoose,
         )

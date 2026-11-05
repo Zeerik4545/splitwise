@@ -1,6 +1,6 @@
 package com.example.splitwise.ui.main
 
-import androidx.annotation.StringRes
+import org.jetbrains.compose.resources.StringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,12 +38,51 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.example.splitwise.R
+import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.getPluralString
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.action_cancel
+import com.example.splitwise.resources.action_ok
+import com.example.splitwise.resources.action_save
+import com.example.splitwise.resources.add_people
+import com.example.splitwise.resources.add_people_done
+import com.example.splitwise.resources.badge_guest
+import com.example.splitwise.resources.badge_owner
+import com.example.splitwise.resources.composer_name_label
+import com.example.splitwise.resources.error_unknown
+import com.example.splitwise.resources.group_category_label
+import com.example.splitwise.resources.group_currency_locked
+import com.example.splitwise.resources.group_delete
+import com.example.splitwise.resources.group_delete_blocked_title
+import com.example.splitwise.resources.group_delete_body
+import com.example.splitwise.resources.group_delete_title
+import com.example.splitwise.resources.group_edit_title
+import com.example.splitwise.resources.group_leave
+import com.example.splitwise.resources.group_leave_blocked_title
+import com.example.splitwise.resources.group_leave_body
+import com.example.splitwise.resources.group_leave_title
+import com.example.splitwise.resources.group_members_title
+import com.example.splitwise.resources.group_pending_invites
+import com.example.splitwise.resources.invite_deleted
+import com.example.splitwise.resources.invite_pending_by
+import com.example.splitwise.resources.join_reset_body
+import com.example.splitwise.resources.join_reset_confirm
+import com.example.splitwise.resources.join_reset_done
+import com.example.splitwise.resources.join_reset_title
+import com.example.splitwise.resources.member_balance_owed
+import com.example.splitwise.resources.member_balance_owes
+import com.example.splitwise.resources.member_name_you
+import com.example.splitwise.resources.member_remove_action
+import com.example.splitwise.resources.member_remove_blocked
+import com.example.splitwise.resources.member_remove_body
+import com.example.splitwise.resources.member_remove_confirm
+import com.example.splitwise.resources.member_remove_title
+import com.example.splitwise.resources.member_removed
+import com.example.splitwise.resources.people_settled
 import com.example.splitwise.data.model.Group
 import com.example.splitwise.data.model.GroupCategory
 import com.example.splitwise.data.model.Invitation
@@ -98,7 +137,7 @@ sealed interface MemberDialog {
     data object Leave : MemberDialog
     data object Delete : MemberDialog
     /** Why leaving or deleting can't happen yet; [title] says which. */
-    data class Blocked(@StringRes val title: Int, val reason: String) : MemberDialog
+    data class Blocked(val title: StringResource, val reason: String) : MemberDialog
     data object ResetLink : MemberDialog
 }
 
@@ -117,11 +156,11 @@ fun LazyListScope.groupMemberItems(
 ) {
     val isOwner = group.createdBy == currentUserId
     item(key = "members_header") {
-        SectionHeader(stringResource(R.string.group_members_title)) {
+        SectionHeader(stringResource(Res.string.group_members_title)) {
             TextButton(onClick = { openDialog(MemberDialog.AddPeople) }) {
                 Icon(Icons.Outlined.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.add_people))
+                Text(stringResource(Res.string.add_people))
             }
         }
     }
@@ -139,7 +178,7 @@ fun LazyListScope.groupMemberItems(
         )
     }
     if (pendingInvites.isNotEmpty()) {
-        item(key = "invites_header") { SectionHeader(stringResource(R.string.group_pending_invites)) }
+        item(key = "invites_header") { SectionHeader(stringResource(Res.string.group_pending_invites)) }
         itemsIndexed(pendingInvites, key = { _, it -> "invite_" + it.id }) { index, invitation ->
             if (index > 0) RowDivider()
             // Only the inviter can delete it; the rules agree.
@@ -157,14 +196,14 @@ internal fun ExitGroupButton(isOwner: Boolean, actions: GroupMemberActions, open
     OutlinedButton(
         onClick = {
             openDialog(
-                if (isOwner) actions.deleteBlockedReason()?.let { MemberDialog.Blocked(R.string.group_delete_blocked_title, it) } ?: MemberDialog.Delete
-                else actions.leaveBlockedReason()?.let { MemberDialog.Blocked(R.string.group_leave_blocked_title, it) } ?: MemberDialog.Leave
+                if (isOwner) actions.deleteBlockedReason()?.let { MemberDialog.Blocked(Res.string.group_delete_blocked_title, it) } ?: MemberDialog.Delete
+                else actions.leaveBlockedReason()?.let { MemberDialog.Blocked(Res.string.group_leave_blocked_title, it) } ?: MemberDialog.Leave
             )
         },
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.small,
         colors = if (isOwner) ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error) else ButtonDefaults.outlinedButtonColors(),
-    ) { Text(stringResource(if (isOwner) R.string.group_delete else R.string.group_leave)) }
+    ) { Text(stringResource(if (isOwner) Res.string.group_delete else Res.string.group_leave)) }
 }
 
 /** Fetches (or creates) the group's join link, then opens the share sheet; a failure goes to the snackbar. */
@@ -172,12 +211,12 @@ internal fun ExitGroupButton(isOwner: Boolean, actions: GroupMemberActions, open
 internal fun rememberShareJoinLink(groupName: String, actions: GroupMemberActions): () -> Unit {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val resources = LocalResources.current
+    val unknownError = stringResource(Res.string.error_unknown)
     return {
         scope.launch {
             actions.joinLink().fold(
-                onSuccess = { shareText(context, joinShareText(context, groupName, it)) },
-                onFailure = { actions.showMessage(it.message ?: resources.getString(R.string.error_unknown)) },
+                onSuccess = { shareText(context, joinShareText(groupName, it)) },
+                onFailure = { actions.showMessage(it.message ?: unknownError) },
             )
         }
     }
@@ -187,12 +226,13 @@ internal fun rememberShareJoinLink(groupName: String, actions: GroupMemberAction
 @Composable
 internal fun rememberDeleteInvite(actions: GroupMemberActions): (Invitation) -> Unit {
     val scope = rememberCoroutineScope()
-    val resources = LocalResources.current
+    val deleted = stringResource(Res.string.invite_deleted)
+    val unknownError = stringResource(Res.string.error_unknown)
     return { invitation ->
         scope.launch {
             actions.deleteInvite(invitation.id).fold(
-                onSuccess = { actions.showMessage(resources.getString(R.string.invite_deleted)) },
-                onFailure = { actions.showMessage(it.message ?: resources.getString(R.string.error_unknown)) },
+                onSuccess = { actions.showMessage(deleted) },
+                onFailure = { actions.showMessage(it.message ?: unknownError) },
             )
         }
     }
@@ -220,24 +260,24 @@ private fun MemberRow(
             ) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = if (isYou) stringResource(R.string.member_name_you, member.name) else member.name,
+                        text = if (isYou) stringResource(Res.string.member_name_you, member.name) else member.name,
                         style = MaterialTheme.typography.titleMedium,
                     )
-                    if (isOwner) RoleBadge(stringResource(R.string.badge_owner))
-                    if (member.isGuest) RoleBadge(stringResource(R.string.badge_guest))
+                    if (isOwner) RoleBadge(stringResource(Res.string.badge_owner))
+                    if (member.isGuest) RoleBadge(stringResource(Res.string.badge_guest))
                 }
                 Text(
                     text = when {
-                        balance.isPositive -> stringResource(R.string.member_balance_owed, Formatters.money(balance))
-                        balance.isNegative -> stringResource(R.string.member_balance_owes, Formatters.money(-balance))
-                        else -> stringResource(R.string.people_settled)
+                        balance.isPositive -> stringResource(Res.string.member_balance_owed, Formatters.money(balance))
+                        balance.isNegative -> stringResource(Res.string.member_balance_owes, Formatters.money(-balance))
+                        else -> stringResource(Res.string.people_settled)
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (removable == false) {
                     Text(
-                        text = stringResource(R.string.member_remove_blocked),
+                        text = stringResource(Res.string.member_remove_blocked),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -246,7 +286,7 @@ private fun MemberRow(
             if (removable != null) {
                 // 48dp, not 40 plus touch padding: the padding gets clipped when the row sits at the list's edge.
                 IconButton(onClick = onRemove, enabled = removable, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Default.PersonRemove, contentDescription = stringResource(R.string.member_remove_action, member.name, groupName))
+                    Icon(Icons.Default.PersonRemove, contentDescription = stringResource(Res.string.member_remove_action, member.name, groupName))
                 }
             }
     }
@@ -262,7 +302,7 @@ private fun PendingInviteRow(invitation: Invitation) {
         Column(Modifier.padding(start = 14.dp)) {
             Text(invitation.email, style = MaterialTheme.typography.bodyLarge)
             Text(
-                stringResource(R.string.invite_pending_by, invitation.inviterName),
+                stringResource(Res.string.invite_pending_by, invitation.inviterName),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -284,8 +324,8 @@ fun GroupMemberDialogs(
 ) {
     val group = groupUi.group
     val scope = rememberCoroutineScope()
-    val resources = LocalResources.current
-    val failed = { e: Throwable -> e.message ?: resources.getString(R.string.error_unknown) }
+    val unknownError = stringResource(Res.string.error_unknown)
+    val failed = { e: Throwable -> e.message ?: unknownError }
     val shareLink = rememberShareJoinLink(group.name, actions)
     var letThemKnow by remember { mutableStateOf<LetThemKnow?>(null) }
     letThemKnow?.let {
@@ -299,7 +339,7 @@ fun GroupMemberDialogs(
         plan.memberIds.forEach { actions.addMember(it).ok() }
         val invited = plan.inviteEmails.filter { actions.invite(it).ok() }
         val phoned = plan.guests.filter { (name, _) -> actions.addGuest(name).ok() }.mapNotNull { (name, phone) -> phone?.let { name to it } }
-        actions.showMessage(failure?.let(failed) ?: resources.getQuantityString(R.plurals.add_people_done, plan.size, plan.size))
+        actions.showMessage(failure?.let(failed) ?: getPluralString(Res.plurals.add_people_done, plan.size, plan.size))
         if (invited.isNotEmpty() || phoned.isNotEmpty()) letThemKnow = LetThemKnow(invited + phoned.map { it.first }, invited, phoned.map { it.second })
     }
 
@@ -334,30 +374,28 @@ fun GroupMemberDialogs(
             onShareLink = shareLink,
         )
         MemberDialog.Edit -> EditGroupDialog(group = group, onDismiss = onDismiss, onSave = actions.update)
-        is MemberDialog.Remove -> ConfirmDialog(
-            title = stringResource(R.string.member_remove_title, dialog.member.name),
-            body = stringResource(R.string.member_remove_body, dialog.member.name, group.name),
-            confirmLabel = stringResource(R.string.member_remove_confirm),
-            onDismiss = onDismiss,
-            onConfirm = {
-                runAndReport(
-                    { actions.remove(dialog.member.id) },
-                    resources.getString(R.string.member_removed, dialog.member.name, group.name),
-                )
-            },
-        )
+        is MemberDialog.Remove -> {
+            val removed = stringResource(Res.string.member_removed, dialog.member.name, group.name)
+            ConfirmDialog(
+                title = stringResource(Res.string.member_remove_title, dialog.member.name),
+                body = stringResource(Res.string.member_remove_body, dialog.member.name, group.name),
+                confirmLabel = stringResource(Res.string.member_remove_confirm),
+                onDismiss = onDismiss,
+                onConfirm = { runAndReport({ actions.remove(dialog.member.id) }, removed) },
+            )
+        }
         MemberDialog.Leave -> ConfirmDialog(
-            title = stringResource(R.string.group_leave_title, group.name),
-            body = stringResource(R.string.group_leave_body),
-            confirmLabel = stringResource(R.string.group_leave),
+            title = stringResource(Res.string.group_leave_title, group.name),
+            body = stringResource(Res.string.group_leave_body),
+            confirmLabel = stringResource(Res.string.group_leave),
             onDismiss = onDismiss,
             // Success message comes from the leave action itself (it must outlive this screen); failures are reported here.
             onConfirm = { runAndReport(actions.leave, success = null, actions.onLeft) },
         )
         MemberDialog.Delete -> ConfirmDialog(
-            title = stringResource(R.string.group_delete_title, group.name),
-            body = stringResource(R.string.group_delete_body),
-            confirmLabel = stringResource(R.string.group_delete),
+            title = stringResource(Res.string.group_delete_title, group.name),
+            body = stringResource(Res.string.group_delete_body),
+            confirmLabel = stringResource(Res.string.group_delete),
             onDismiss = onDismiss,
             // Like leave: the success message comes from the shell, which outlives this screen.
             onConfirm = { runAndReport(actions.delete, success = null, actions.onLeft) },
@@ -366,15 +404,18 @@ fun GroupMemberDialogs(
             onDismissRequest = onDismiss,
             title = { Text(stringResource(dialog.title)) },
             text = { Text(dialog.reason) },
-            confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_ok)) } },
+            confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_ok)) } },
         )
-        MemberDialog.ResetLink -> ConfirmDialog(
-            title = stringResource(R.string.join_reset_title),
-            body = stringResource(R.string.join_reset_body, group.name),
-            confirmLabel = stringResource(R.string.join_reset_confirm),
-            onDismiss = onDismiss,
-            onConfirm = { runAndReport(actions.resetJoinLink, resources.getString(R.string.join_reset_done)) },
-        )
+        MemberDialog.ResetLink -> {
+            val resetDone = stringResource(Res.string.join_reset_done)
+            ConfirmDialog(
+                title = stringResource(Res.string.join_reset_title),
+                body = stringResource(Res.string.join_reset_body, group.name),
+                confirmLabel = stringResource(Res.string.join_reset_confirm),
+                onDismiss = onDismiss,
+                onConfirm = { runAndReport(actions.resetJoinLink, resetDone) },
+            )
+        }
     }
 }
 
@@ -385,7 +426,7 @@ fun ConfirmDialog(title: String, body: String, confirmLabel: String, onDismiss: 
         title = { Text(title) },
         text = { Text(body) },
         confirmButton = { Button(onClick = onConfirm) { Text(confirmLabel) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_cancel)) } },
     )
 }
 
@@ -397,14 +438,13 @@ private fun EditGroupDialog(
     onSave: suspend (String, GroupCategory) -> Result<*>,
 ) {
     val scope = rememberCoroutineScope()
-    val resources = LocalResources.current
     var name by rememberSaveable { mutableStateOf(group.name) }
     var category by rememberSaveable { mutableStateOf(group.category) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var busy by rememberSaveable { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(stringResource(R.string.group_edit_title)) },
+        title = { Text(stringResource(Res.string.group_edit_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
@@ -413,16 +453,16 @@ private fun EditGroupDialog(
                         name = it
                         error = null
                     },
-                    label = { Text(stringResource(R.string.composer_name_label)) },
+                    label = { Text(stringResource(Res.string.composer_name_label)) },
                     isError = error != null,
                     supportingText = error?.let { { Text(it) } },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Text(stringResource(R.string.group_category_label), style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(Res.string.group_category_label), style = MaterialTheme.typography.labelLarge)
                 CategoryChips(selected = category, onSelect = { category = it })
                 Text(
-                    stringResource(R.string.group_currency_locked, group.currency.code),
+                    stringResource(Res.string.group_currency_locked, group.currency.code),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -436,13 +476,13 @@ private fun EditGroupDialog(
                         busy = true
                         onSave(name, category).fold(
                             onSuccess = { onDismiss() },
-                            onFailure = { error = it.message ?: resources.getString(R.string.error_unknown) },
+                            onFailure = { error = it.message ?: getString(Res.string.error_unknown) },
                         )
                         busy = false
                     }
                 },
-            ) { Text(stringResource(R.string.action_save)) }
+            ) { Text(stringResource(Res.string.action_save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text(stringResource(R.string.action_cancel)) } },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text(stringResource(Res.string.action_cancel)) } },
     )
 }

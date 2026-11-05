@@ -41,14 +41,37 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.splitwise.R
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.ecomp_personal_hint
+import com.example.splitwise.resources.expense_detail_back
+import com.example.splitwise.resources.expense_detail_delete
+import com.example.splitwise.resources.expense_detail_delete_label
+import com.example.splitwise.resources.expense_detail_edit
+import com.example.splitwise.resources.expense_detail_edit_label
+import com.example.splitwise.resources.expense_detail_guest
+import com.example.splitwise.resources.expense_detail_in_group
+import com.example.splitwise.resources.expense_detail_more_options
+import com.example.splitwise.resources.expense_detail_notes
+import com.example.splitwise.resources.expense_detail_paid_amount
+import com.example.splitwise.resources.expense_detail_paid_by
+import com.example.splitwise.resources.expense_detail_someone
+import com.example.splitwise.resources.expense_detail_title
+import com.example.splitwise.resources.expense_detail_unavailable_body
+import com.example.splitwise.resources.expense_detail_unavailable_title
+import com.example.splitwise.resources.expense_detail_with_people
+import com.example.splitwise.resources.expense_detail_you_suffix
+import com.example.splitwise.resources.expense_history_heading
+import com.example.splitwise.resources.m8_offline_edit_blocked
+import com.example.splitwise.resources.metro_exp_how_it_splits
+import com.example.splitwise.resources.metro_exp_total
+import com.example.splitwise.resources.name_you
 import com.example.splitwise.data.SyncState
 import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.ExpenseRevision
@@ -115,15 +138,15 @@ fun ExpenseDetailScreen(
             GlassTopAppBar(
                 hazeState = topBarHaze,
                 scrolled = scroll.canScrollBackward,
-                title = { Text(expense?.title ?: stringResource(R.string.expense_detail_title), maxLines = 1) },
+                title = { Text(expense?.title ?: stringResource(Res.string.expense_detail_title), maxLines = 1) },
                 navigationIcon = {
-                    GlassIconButton(onClick = onBack, icon = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.expense_detail_back))
+                    GlassIconButton(onClick = onBack, icon = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.expense_detail_back))
                 },
                 actions = {
                     if (live != null && canModify) {
-                        val editLabel = stringResource(R.string.expense_detail_edit_label, live.title)
-                        val deleteLabel = stringResource(R.string.expense_detail_delete_label, live.title)
-                        val moreLabel = stringResource(R.string.expense_detail_more_options, live.title)
+                        val editLabel = stringResource(Res.string.expense_detail_edit_label, live.title)
+                        val deleteLabel = stringResource(Res.string.expense_detail_delete_label, live.title)
+                        val moreLabel = stringResource(Res.string.expense_detail_more_options, live.title)
                         val menuAnchor = rememberGlassMenuAnchor()
                         Box {
                             GlassIconButton(
@@ -134,13 +157,13 @@ fun ExpenseDetailScreen(
                             )
                             GlassMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, anchor = menuAnchor, title = moreLabel) {
                                 GlassMenuItem(
-                                    text = stringResource(R.string.expense_detail_edit),
+                                    text = stringResource(Res.string.expense_detail_edit),
                                     onClick = { menuOpen = false; onEdit() },
                                     enabled = isOnline,
                                     modifier = Modifier.semantics { contentDescription = editLabel },
                                 )
                                 GlassMenuItem(
-                                    text = stringResource(R.string.expense_detail_delete),
+                                    text = stringResource(Res.string.expense_detail_delete),
                                     onClick = { menuOpen = false; openDialog(ShellDialog.DeleteExpense(live)) },
                                     enabled = isOnline,
                                     modifier = Modifier.semantics { contentDescription = deleteLabel },
@@ -187,17 +210,17 @@ private fun UnavailableState(onBack: () -> Unit, modifier: Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            stringResource(R.string.expense_detail_unavailable_title),
+            stringResource(Res.string.expense_detail_unavailable_title),
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
             modifier = Modifier.semantics { heading() },
         )
         Text(
-            stringResource(R.string.expense_detail_unavailable_body),
+            stringResource(Res.string.expense_detail_unavailable_body),
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
         )
-        Button(onClick = onBack) { Text(stringResource(R.string.expense_detail_back)) }
+        Button(onClick = onBack) { Text(stringResource(Res.string.expense_detail_back)) }
     }
 }
 
@@ -212,7 +235,7 @@ private fun ExpenseDetailContent(
     modifier: Modifier,
     offlineEditNotice: Boolean = false,
 ) {
-    val someone = stringResource(R.string.expense_detail_someone)
+    val someone = stringResource(Res.string.expense_detail_someone)
     val byId = remember(people, me) { (people + me).associateBy { it.id } }
     val nameOf: (String) -> String = { id -> byId[id]?.name ?: someone }
     val money: (Money) -> String = { Formatters.money(it) }
@@ -225,11 +248,11 @@ private fun ExpenseDetailContent(
         // The headline: one ink panel with the total and who paid.
         val others = expense.participantIds.filter { it != me.id }
         val context = when {
-            groupName != null -> stringResource(R.string.expense_detail_in_group, groupName)
-            others.isEmpty() -> stringResource(R.string.ecomp_personal_hint)
-            else -> stringResource(R.string.expense_detail_with_people, others.joinToString(", ", transform = nameOf))
+            groupName != null -> stringResource(Res.string.expense_detail_in_group, groupName)
+            others.isEmpty() -> stringResource(Res.string.ecomp_personal_hint)
+            else -> stringResource(Res.string.expense_detail_with_people, others.joinToString(", ", transform = nameOf))
         }
-        val payer = if (expense.paidById == me.id) stringResource(R.string.name_you) else nameOf(expense.paidById)
+        val payer = if (expense.paidById == me.id) stringResource(Res.string.name_you) else nameOf(expense.paidById)
         SignagePanel {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 expense.groupId?.let { if (groupName != null) LineBadge(it, groupName, size = 24) }
@@ -239,7 +262,7 @@ private fun ExpenseDetailContent(
             Text(expense.title, style = MaterialTheme.typography.titleLarge, color = PanelText, modifier = Modifier.semantics { heading() })
             Text(smallCurrency(money(expense.total)), style = MaterialTheme.typography.displaySmall.money(), color = PanelText)
             Spacer(Modifier.height(4.dp))
-            Text(stringResource(R.string.expense_detail_paid_by, payer), style = MaterialTheme.typography.titleSmall, color = PanelText)
+            Text(stringResource(Res.string.expense_detail_paid_by, payer), style = MaterialTheme.typography.titleSmall, color = PanelText)
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(expense.category.icon, contentDescription = null, tint = PanelMuted, modifier = Modifier.size(16.dp))
@@ -254,37 +277,37 @@ private fun ExpenseDetailContent(
         PendingLabel(expense.id)
         if (offlineEditNotice) {
             Text(
-                stringResource(R.string.m8_offline_edit_blocked),
+                stringResource(Res.string.m8_offline_edit_blocked),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.error,
             )
         }
         if (expense.notes.isNotBlank()) {
-            SectionHeading(stringResource(R.string.expense_detail_notes))
+            SectionHeading(stringResource(Res.string.expense_detail_notes))
             Text(expense.notes, style = MaterialTheme.typography.bodyMedium)
         }
 
         // How this splits: a station per share on the group's line, the total at the end.
-        SectionHeading(stringResource(R.string.metro_exp_how_it_splits))
-        val guest = stringResource(R.string.expense_detail_guest)
+        SectionHeading(stringResource(Res.string.metro_exp_how_it_splits))
+        val guest = stringResource(Res.string.expense_detail_guest)
         Column {
             expense.participantIds.forEachIndexed { index, id ->
                 val share = expense.splits.filter { it.memberId == id }.fold(Money.zero(expense.total.currency)) { s, x -> s + x.amount }
                 ShareStation(
                     line = line,
-                    name = if (id == me.id) stringResource(R.string.expense_detail_you_suffix, nameOf(id)) else nameOf(id),
+                    name = if (id == me.id) stringResource(Res.string.expense_detail_you_suffix, nameOf(id)) else nameOf(id),
                     amount = money(share),
                     first = index == 0,
                     badge = guest.takeIf { byId[id]?.isGuest == true },
                 ) {
-                    if (id == expense.paidById) StationCaption(stringResource(R.string.expense_detail_paid_amount, money(expense.total)))
+                    if (id == expense.paidById) StationCaption(stringResource(Res.string.expense_detail_paid_amount, money(expense.total)))
                 }
             }
-            TotalStation(line, stringResource(R.string.metro_exp_total), money(expense.total), first = expense.participantIds.isEmpty())
+            TotalStation(line, stringResource(Res.string.metro_exp_total), money(expense.total), first = expense.participantIds.isEmpty())
         }
 
         // History: added → edits → deletes and restores.
-        SectionHeading(stringResource(R.string.expense_history_heading))
+        SectionHeading(stringResource(Res.string.expense_history_heading))
         ExpenseHistory(current = expense, revisions = revisions, nameOf = nameOf, onRetry = onRetryHistory, line = line)
     }
 }

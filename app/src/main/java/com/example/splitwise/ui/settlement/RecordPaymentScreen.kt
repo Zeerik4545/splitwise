@@ -71,8 +71,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.liveRegion
@@ -80,7 +79,36 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.splitwise.R
+import org.jetbrains.compose.resources.getString
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.a11y_settle_debt
+import com.example.splitwise.resources.balance_metric_owe
+import com.example.splitwise.resources.balance_metric_owed
+import com.example.splitwise.resources.common_state_go_back
+import com.example.splitwise.resources.ecomp_date
+import com.example.splitwise.resources.group_settle_up
+import com.example.splitwise.resources.mg_balance_with
+import com.example.splitwise.resources.name_you
+import com.example.splitwise.resources.pay_amount
+import com.example.splitwise.resources.pay_amount_over
+import com.example.splitwise.resources.pay_cancel
+import com.example.splitwise.resources.pay_char_count
+import com.example.splitwise.resources.pay_direct
+import com.example.splitwise.resources.pay_in_group
+import com.example.splitwise.resources.pay_not_party
+import com.example.splitwise.resources.pay_note
+import com.example.splitwise.resources.pay_nothing_body
+import com.example.splitwise.resources.pay_nothing_title
+import com.example.splitwise.resources.pay_owes_you
+import com.example.splitwise.resources.pay_record
+import com.example.splitwise.resources.pay_recording
+import com.example.splitwise.resources.pay_save_failed
+import com.example.splitwise.resources.pay_settled_now
+import com.example.splitwise.resources.pay_title
+import com.example.splitwise.resources.pay_you_owe
+import com.example.splitwise.resources.person_even
+import com.example.splitwise.resources.sdetail_someone
+import com.example.splitwise.resources.settle_chooser_settle
 import com.example.splitwise.RecordPayment
 import com.example.splitwise.data.SyncState
 import com.example.splitwise.data.model.Debt
@@ -134,12 +162,11 @@ fun RecordPaymentScreen(
     var pickingDate by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val resources = LocalResources.current
 
     val debt = draft.debt
     val outstanding = debt?.let(::outstandingOf)
     val known = remember(uiState) { (uiState.displayMembers + me).associateBy { it.id } }
-    val someone = stringResource(R.string.sdetail_someone)
+    val someone = stringResource(Res.string.sdetail_someone)
     val nameOf: (String) -> String = { known[it]?.name ?: someone }
     val groupName = debt?.groupId?.let { id -> uiState.groups.find { it.group.id == id }?.group?.name }
 
@@ -157,7 +184,7 @@ fun RecordPaymentScreen(
             saving = false
             result.fold(
                 onSuccess = { onSaved(it.id) },
-                onFailure = { draft = draft.copy(saveError = it.message ?: resources.getString(R.string.pay_save_failed)) },
+                onFailure = { draft = draft.copy(saveError = it.message ?: getString(Res.string.pay_save_failed)) },
             )
         }
     }
@@ -170,12 +197,12 @@ fun RecordPaymentScreen(
                 hazeState = topBarHaze,
                 scrolled = scroll.canScrollBackward,
                 // "Settle up" while choosing, as the button that opened it said; the form records the payment.
-                title = { Text(stringResource(if (debt == null) R.string.group_settle_up else R.string.pay_title), Modifier.semantics { heading() }) },
+                title = { Text(stringResource(if (debt == null) Res.string.group_settle_up else Res.string.pay_title), Modifier.semantics { heading() }) },
                 navigationIcon = {
                     GlassIconButton(
                         onClick = onCancel,
                         icon = Icons.Default.Close,
-                        contentDescription = stringResource(R.string.pay_cancel),
+                        contentDescription = stringResource(Res.string.pay_cancel),
                         enabled = !saving,
                     )
                 },
@@ -212,7 +239,7 @@ fun RecordPaymentScreen(
                 onBack = onCancel,
                 modifier = content,
             )
-            me.id !in setOf(debt.fromId, debt.toId) -> Message(stringResource(R.string.pay_not_party), null, onCancel, content)
+            me.id !in setOf(debt.fromId, debt.toId) -> Message(stringResource(Res.string.pay_not_party), null, onCancel, content)
             outstanding != null -> PaymentForm(
                 draft = draft,
                 debt = debt,
@@ -241,9 +268,9 @@ fun RecordPaymentScreen(
                     if (saving) {
                         CircularProgressIndicator(Modifier.size(18.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
                         Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.pay_recording))
+                        Text(stringResource(Res.string.pay_recording))
                     } else {
-                        Text(stringResource(R.string.pay_record))
+                        Text(stringResource(Res.string.pay_record))
                     }
                 }
             }
@@ -263,8 +290,8 @@ fun RecordPaymentScreen(
 /** "You owe Sarah $30.00" / "Sarah owes you $30.00". */
 @Composable
 private fun debtLine(debt: DebtRef, amount: Money, meId: String, nameOf: (String) -> String, locale: Locale): String =
-    if (debt.fromId == meId) stringResource(R.string.pay_you_owe, nameOf(debt.toId), Formatters.money(amount, locale))
-    else stringResource(R.string.pay_owes_you, nameOf(debt.fromId), Formatters.money(amount, locale))
+    if (debt.fromId == meId) stringResource(Res.string.pay_you_owe, nameOf(debt.toId), Formatters.money(amount, locale))
+    else stringResource(Res.string.pay_owes_you, nameOf(debt.fromId), Formatters.money(amount, locale))
 
 /**
  * Settle up without a debt picked: the scope once on the ink panel ([groupId]'s line, or [personId]) with the user's
@@ -285,29 +312,28 @@ private fun DebtChooser(
     modifier: Modifier,
 ) {
     if (debts.isEmpty()) {
-        Message(stringResource(R.string.pay_nothing_title), stringResource(R.string.pay_nothing_body), onBack, modifier)
+        Message(stringResource(Res.string.pay_nothing_title), stringResource(Res.string.pay_nothing_body), onBack, modifier)
         return
     }
-    val resources = LocalResources.current
     val (youOwe, owed) = debts.partition { it.fromMemberId == meId }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         PaymentPanel(Modifier.semantics(mergeDescendants = true) {}) {
             Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 when {
-                    groupId != null -> ContextChip(groupId, resources.placeOf(groupId, groupNameOf), groupNameOf(groupId))
-                    personId != null -> ContextChip(null, stringResource(R.string.mg_balance_with, nameOf(personId)), null)
+                    groupId != null -> ContextChip(groupId, placeOf(groupId, groupNameOf), groupNameOf(groupId))
+                    personId != null -> ContextChip(null, stringResource(Res.string.mg_balance_with, nameOf(personId)), null)
                 }
                 debts.groupBy { it.amount.currency }.forEach { (currency, inCurrency) ->
                     val net = inCurrency.fold(Money.zero(currency)) { sum, d -> if (d.toMemberId == meId) sum + d.amount else sum - d.amount }
-                    if (net.isZero) PanelNote(stringResource(R.string.person_even, currency.code)) else PanelBalance(net)
+                    if (net.isZero) PanelNote(stringResource(Res.string.person_even, currency.code)) else PanelBalance(net)
                 }
             }
         }
-        listOf(R.string.balance_metric_owe to youOwe, R.string.balance_metric_owed to owed).forEach { (title, section) ->
+        listOf(Res.string.balance_metric_owe to youOwe, Res.string.balance_metric_owed to owed).forEach { (title, section) ->
             if (section.isNotEmpty() && youOwe.isNotEmpty() && owed.isNotEmpty()) SectionLabel(stringResource(title))
             section.forEach { debt ->
                 // The place only when the debts can span groups; a group's is on the panel.
-                val place = if (groupId == null) resources.placeOf(debt.groupId, groupNameOf) else null
+                val place = if (groupId == null) placeOf(debt.groupId, groupNameOf) else null
                 DebtCard(debt, meId, nameOf, memberOf, place, locale, onClick = { onPick(debt) })
             }
         }
@@ -332,14 +358,14 @@ private fun DebtCard(
     val otherId = if (debt.fromMemberId == meId) debt.toMemberId else debt.fromMemberId
     val person = memberOf(otherId)
     val name = nameOf(otherId)
-    val description = stringResource(R.string.a11y_settle_debt, listOfNotNull(debtLine(DebtRef.of(debt), debt.amount, meId, nameOf, locale), place).joinToString(", "))
+    val description = stringResource(Res.string.a11y_settle_debt, listOfNotNull(debtLine(DebtRef.of(debt), debt.amount, meId, nameOf, locale), place).joinToString(", "))
     val stacked = LocalDensity.current.fontScale >= 1.5f // large font: amount and Settle go under the name
     val press = rememberLiquidPress()
     val shape = MaterialTheme.shapes.extraLarge
     val end = @Composable {
         BalanceLabels(listOf(if (debt.toMemberId == meId) debt.amount else -debt.amount))
         Text(
-            stringResource(R.string.settle_chooser_settle),
+            stringResource(Res.string.settle_chooser_settle),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onPrimaryContainer,
             modifier = Modifier.background(MaterialTheme.colorScheme.primaryContainer, CircleShape).padding(horizontal = 16.dp, vertical = 8.dp),
@@ -388,14 +414,14 @@ private fun PaymentForm(
     modifier: Modifier,
 ) {
     val money = { m: Money -> Formatters.money(m, locale) }
-    val you = stringResource(R.string.name_you)
+    val you = stringResource(Res.string.name_you)
     val line = debt.groupId?.let { lineColorFor(it).fill } ?: MaterialTheme.colorScheme.primary
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FieldError(draft.saveError)
         // The signage panel, as on Add expense: where, who pays whom on the line, and the amount as the headline figure.
         PaymentPanel {
             Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                ContextChip(debt.groupId, groupName?.let { stringResource(R.string.pay_in_group, it) } ?: stringResource(R.string.pay_direct), groupName)
+                ContextChip(debt.groupId, groupName?.let { stringResource(Res.string.pay_in_group, it) } ?: stringResource(Res.string.pay_direct), groupName)
                 StationPair(
                     from = if (debt.fromId == meId) you else nameOf(debt.fromId),
                     to = if (debt.toId == meId) you else nameOf(debt.toId),
@@ -404,7 +430,7 @@ private fun PaymentForm(
                     mutedColor = PanelMuted,
                 )
                 Text(
-                    if (outstanding.isPositive) debtLine(debt, outstanding, meId, nameOf, locale) else stringResource(R.string.pay_settled_now),
+                    if (outstanding.isPositive) debtLine(debt, outstanding, meId, nameOf, locale) else stringResource(Res.string.pay_settled_now),
                     style = MaterialTheme.typography.bodyLarge.money(),
                     color = PanelMuted,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -414,7 +440,7 @@ private fun PaymentForm(
                 val amountError = when (val check = draft.checkAmount(outstanding, locale)) {
                     is AmountCheck.Invalid -> if (draft.showErrors) stringResource(check.reason.messageRes()) else null
                     // Overpayment is shown as soon as it's typed, with the maximum.
-                    is AmountCheck.OverMax -> stringResource(R.string.pay_amount_over, money(check.max))
+                    is AmountCheck.OverMax -> stringResource(Res.string.pay_amount_over, money(check.max))
                     else -> null
                 }
                 TextField(
@@ -422,7 +448,7 @@ private fun PaymentForm(
                     onValueChange = {
                         if (MoneyParser.isTypable(it, Currencies.minorDigits(debt.currencyCode), locale)) onChange(draft.copy(amountText = it))
                     },
-                    label = { Text(stringResource(R.string.pay_amount, debt.currency)) },
+                    label = { Text(stringResource(Res.string.pay_amount, debt.currency)) },
                     placeholder = { Text("0", style = MaterialTheme.typography.displayMedium.money(), color = PanelMuted.copy(alpha = 0.6f)) },
                     textStyle = MaterialTheme.typography.displayMedium.money(),
                     isError = amountError != null,
@@ -435,14 +461,14 @@ private fun PaymentForm(
             }
         }
 
-        SectionLabel(stringResource(R.string.ecomp_date))
+        SectionLabel(stringResource(Res.string.ecomp_date))
         DateCapsules(draft.dateMillis, locale, onPick = { onChange(draft.copy(dateMillis = it)) }, onChoose = onPickDate)
 
         OutlinedTextField(
             value = draft.note,
             onValueChange = { if (it.length <= SettlementPolicy.MAX_NOTE_LENGTH) onChange(draft.copy(note = it)) },
-            label = { Text(stringResource(R.string.pay_note)) },
-            supportingText = { Text(stringResource(R.string.pay_char_count, draft.note.length, SettlementPolicy.MAX_NOTE_LENGTH)) },
+            label = { Text(stringResource(Res.string.pay_note)) },
+            supportingText = { Text(stringResource(Res.string.pay_char_count, draft.note.length, SettlementPolicy.MAX_NOTE_LENGTH)) },
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         )
     }
@@ -461,6 +487,6 @@ internal fun Message(title: String, body: String?, onBack: () -> Unit, modifier:
                 if (body != null) Text(body, style = MaterialTheme.typography.bodyMedium, color = PanelMuted)
             }
         }
-        GlassCapsule(stringResource(R.string.common_state_go_back), Icons.AutoMirrored.Filled.ArrowBack, onBack)
+        GlassCapsule(stringResource(Res.string.common_state_go_back), Icons.AutoMirrored.Filled.ArrowBack, onBack)
     }
 }

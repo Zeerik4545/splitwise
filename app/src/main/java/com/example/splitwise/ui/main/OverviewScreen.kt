@@ -35,11 +35,25 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.example.splitwise.R
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.illus_empty_overview
+import com.example.splitwise.resources.overview_all_settled
+import com.example.splitwise.resources.overview_create_group
+import com.example.splitwise.resources.overview_empty_body
+import com.example.splitwise.resources.overview_empty_title
+import com.example.splitwise.resources.overview_next_actions
+import com.example.splitwise.resources.overview_no_activity
+import com.example.splitwise.resources.overview_no_balances
+import com.example.splitwise.resources.overview_recent_activity
+import com.example.splitwise.resources.overview_see_all
+import com.example.splitwise.resources.overview_your_lines
+import com.example.splitwise.resources.route_paid_you
+import com.example.splitwise.resources.route_you_paid
+import com.example.splitwise.resources.sdetail_someone
 import com.example.splitwise.data.SyncState
 import com.example.splitwise.ui.SplitwiseUiState
 import com.example.splitwise.domain.activity.ActivityEvent
@@ -88,11 +102,11 @@ fun OverviewScreen(
         modifier = modifier.padding(top = if (listUnderBar) 0.dp else topPadding),
         empty = {
             EmptyState(
-                title = stringResource(R.string.overview_empty_title),
-                body = stringResource(R.string.overview_empty_body),
-                actionLabel = stringResource(R.string.overview_create_group),
+                title = stringResource(Res.string.overview_empty_title),
+                body = stringResource(Res.string.overview_empty_body),
+                actionLabel = stringResource(Res.string.overview_create_group),
                 onAction = onNewGroup,
-                illustration = R.drawable.illus_empty_overview,
+                illustration = Res.drawable.illus_empty_overview,
             )
         },
     ) {
@@ -138,18 +152,18 @@ fun OverviewScreen(
                             val s = stop.settlement
                             when {
                                 s == null -> stop.title.orEmpty()
-                                s.fromMemberId == currentUserId -> stringResource(R.string.route_you_paid, nameOf(s.toMemberId))
-                                else -> stringResource(R.string.route_paid_you, nameOf(s.fromMemberId))
+                                s.fromMemberId == currentUserId -> stringResource(Res.string.route_you_paid, nameOf(s.toMemberId))
+                                else -> stringResource(Res.string.route_paid_you, nameOf(s.fromMemberId))
                             }
                         },
                         lineColor = if (leadGroup != null) lineColorFor(leadGroup).fill else MaterialTheme.colorScheme.primary,
-                        emptyRouteNote = stringResource(R.string.overview_no_balances),
+                        emptyRouteNote = stringResource(Res.string.overview_no_balances),
                     )
                 }
                 if (!single) PagerDots(count = summaries.size, current = pager.currentPage, modifier = Modifier.padding(top = 10.dp))
             }
 
-            item { SectionHeader(stringResource(R.string.overview_next_actions)) }
+            item { SectionHeader(stringResource(Res.string.overview_next_actions)) }
             // First the payments to check: a wrong record shouldn't wait behind the debts.
             itemsIndexed(paymentChecks, key = { _, it -> "check_" + it.id }) { index, payment ->
                 if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -165,7 +179,7 @@ fun OverviewScreen(
             if (uiState.overallDebts.isEmpty()) {
                 item {
                     Text(
-                        text = stringResource(R.string.overview_all_settled),
+                        text = stringResource(Res.string.overview_all_settled),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -184,7 +198,7 @@ fun OverviewScreen(
             }
 
             if (uiState.groups.isNotEmpty()) {
-                item { SectionHeader(stringResource(R.string.overview_your_lines)) }
+                item { SectionHeader(stringResource(Res.string.overview_your_lines)) }
                 itemsIndexed(uiState.groups, key = { _, g -> "group_" + g.group.id }) { index, groupUi ->
                     if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     GroupItemCard(groupUi = groupUi, onClick = { onGroupClick(groupUi.group.id) })
@@ -192,14 +206,14 @@ fun OverviewScreen(
             }
 
             item {
-                SectionHeader(stringResource(R.string.overview_recent_activity)) {
-                    if (recent.isNotEmpty()) TextButton(onClick = onSeeAllActivity) { Text(stringResource(R.string.overview_see_all)) }
+                SectionHeader(stringResource(Res.string.overview_recent_activity)) {
+                    if (recent.isNotEmpty()) TextButton(onClick = onSeeAllActivity) { Text(stringResource(Res.string.overview_see_all)) }
                 }
             }
             if (recent.isEmpty()) {
                 item {
                     Text(
-                        text = stringResource(R.string.overview_no_activity),
+                        text = stringResource(Res.string.overview_no_activity),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -225,7 +239,7 @@ fun OverviewScreen(
     rejecting?.let { payment ->
         NotReceivedDialog(
             settlement = payment,
-            payerName = uiState.displayMembers.find { it.id == payment.fromMemberId }?.name ?: stringResource(R.string.sdetail_someone),
+            payerName = uiState.displayMembers.find { it.id == payment.fromMemberId }?.name ?: stringResource(Res.string.sdetail_someone),
             onDismiss = { rejecting = null },
             onConfirm = {
                 onPaymentNotReceived(payment)

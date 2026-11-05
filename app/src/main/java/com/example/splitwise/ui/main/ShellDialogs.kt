@@ -30,13 +30,40 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.example.splitwise.R
+import org.jetbrains.compose.resources.getString
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.add_friend_back
+import com.example.splitwise.resources.add_friend_body
+import com.example.splitwise.resources.add_friend_cancel
+import com.example.splitwise.resources.add_friend_confirm
+import com.example.splitwise.resources.add_friend_email_label
+import com.example.splitwise.resources.add_friend_email_placeholder
+import com.example.splitwise.resources.add_friend_error_already_friends
+import com.example.splitwise.resources.add_friend_error_email_required
+import com.example.splitwise.resources.add_friend_error_invalid_email
+import com.example.splitwise.resources.add_friend_error_invalid_phone
+import com.example.splitwise.resources.add_friend_error_self
+import com.example.splitwise.resources.add_friend_found_body
+import com.example.splitwise.resources.add_friend_title
+import com.example.splitwise.resources.app_name
+import com.example.splitwise.resources.contacts_from_contacts
+import com.example.splitwise.resources.contacts_title_friend
+import com.example.splitwise.resources.error_unknown
+import com.example.splitwise.resources.expense_delete_done
+import com.example.splitwise.resources.expense_delete_error
+import com.example.splitwise.resources.expense_delete_undo
+import com.example.splitwise.resources.expense_delete_unknown_error
+import com.example.splitwise.resources.expense_restore_error
+import com.example.splitwise.resources.invite_send_friend
+import com.example.splitwise.resources.invite_send_friend_phone
+import com.example.splitwise.resources.invite_send_friend_phone_text
+import com.example.splitwise.resources.invite_send_friend_subject
+import com.example.splitwise.resources.invite_send_friend_text
 import com.example.splitwise.ui.contacts.ContactPickerDialog
 import com.example.splitwise.ui.contacts.phoneForDisplay
 import com.example.splitwise.ui.components.AvatarBadge
@@ -72,7 +99,6 @@ fun ShellDialogHost(
     snackbarHostState: SnackbarHostState,
 ) {
     val scope = rememberCoroutineScope()
-    val resources = LocalResources.current
     var isDeletingExpense by remember { mutableStateOf(false) }
 
     when (dialog) {
@@ -80,7 +106,7 @@ fun ShellDialogHost(
         // M6: settle-up is the full-screen RecordPayment route now (ui/settlement), not a dialog.
         is ShellDialog.DeleteExpense -> {
             val toDelete = dialog.expense
-            fun reason(error: Throwable?) = error?.message ?: resources.getString(R.string.expense_delete_unknown_error)
+            suspend fun reason(error: Throwable?) = error?.message ?: getString(Res.string.expense_delete_unknown_error)
             DeleteExpenseConfirmationDialog(
                 expense = toDelete,
                 isDeleting = isDeletingExpense,
@@ -96,20 +122,20 @@ fun ShellDialogHost(
                         val error = result.exceptionOrNull()
                         if (error != null) {
                             snackbarHostState.showSnackbar(
-                                resources.getString(R.string.expense_delete_error, reason(error)),
+                                getString(Res.string.expense_delete_error, reason(error)),
                                 duration = SnackbarDuration.Long,
                             )
                             return@launch
                         }
                         val undo = snackbarHostState.showUndo(
-                            message = resources.getString(R.string.expense_delete_done, toDelete.title),
-                            actionLabel = resources.getString(R.string.expense_delete_undo),
+                            message = getString(Res.string.expense_delete_done, toDelete.title),
+                            actionLabel = getString(Res.string.expense_delete_undo),
                         )
                         if (undo) {
                             // Same logical expense (same id), back in every list and balance.
                             viewModel.restoreExpense(toDelete.id).exceptionOrNull()?.let {
                                 snackbarHostState.showSnackbar(
-                                    resources.getString(R.string.expense_restore_error, reason(it)),
+                                    getString(Res.string.expense_restore_error, reason(it)),
                                     duration = SnackbarDuration.Long,
                                 )
                             }
@@ -157,7 +183,6 @@ private fun AddFriendDialog(
     onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val resources = LocalResources.current
     var input by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var invitedEmail by remember { mutableStateOf<String?>(null) }
@@ -167,13 +192,15 @@ private fun AddFriendDialog(
     var showContacts by remember { mutableStateOf(false) }
     val isPhone = PhoneNumbers.looksLikePhone(input, minDigits = 1) // a short number gets "Enter a valid phone number"
     val emailIssue = rememberEmailIssue(if (isPhone) "" else input)
-    val appName = stringResource(R.string.app_name)
+    val appName = stringResource(Res.string.app_name)
+    val invalidPhoneError = stringResource(Res.string.add_friend_error_invalid_phone)
+    val emailRequiredError = stringResource(Res.string.add_friend_error_email_required)
 
     invitedEmail?.let { sentTo ->
-        val text = stringResource(R.string.invite_send_friend_text, appName, sentTo, JoinLinks.HOME)
+        val text = stringResource(Res.string.invite_send_friend_text, appName, sentTo, JoinLinks.HOME)
         SendInviteDialog(
-            body = stringResource(R.string.invite_send_friend, sentTo),
-            subject = stringResource(R.string.invite_send_friend_subject, appName),
+            body = stringResource(Res.string.invite_send_friend, sentTo),
+            subject = stringResource(Res.string.invite_send_friend_subject, appName),
             emails = listOf(sentTo),
             phones = emptyList(),
             message = { Result.success(text) },
@@ -182,10 +209,10 @@ private fun AddFriendDialog(
         return
     }
     invitedPhone?.let { number ->
-        val text = stringResource(R.string.invite_send_friend_phone_text, appName, JoinLinks.HOME)
+        val text = stringResource(Res.string.invite_send_friend_phone_text, appName, JoinLinks.HOME)
         SendInviteDialog(
-            body = stringResource(R.string.invite_send_friend_phone, phoneForDisplay(number)),
-            subject = stringResource(R.string.invite_send_friend_subject, appName),
+            body = stringResource(Res.string.invite_send_friend_phone, phoneForDisplay(number)),
+            subject = stringResource(Res.string.invite_send_friend_subject, appName),
             emails = emptyList(),
             phones = listOf(number),
             message = { Result.success(text) },
@@ -200,9 +227,9 @@ private fun AddFriendDialog(
         isAdding = false
         error = when (result) {
             is AddFriendResult.Success, is AddFriendResult.Invited -> null
-            is AddFriendResult.AlreadyFriends -> resources.getString(R.string.add_friend_error_already_friends, result.friend.name)
-            AddFriendResult.CannotAddSelf -> resources.getString(R.string.add_friend_error_self)
-            AddFriendResult.InvalidEmail -> resources.getString(R.string.add_friend_error_invalid_email)
+            is AddFriendResult.AlreadyFriends -> getString(Res.string.add_friend_error_already_friends, result.friend.name)
+            AddFriendResult.CannotAddSelf -> getString(Res.string.add_friend_error_self)
+            AddFriendResult.InvalidEmail -> getString(Res.string.add_friend_error_invalid_email)
             is AddFriendResult.Error -> result.message
         }
         when (result) {
@@ -215,7 +242,7 @@ private fun AddFriendDialog(
     fun findByPhone() {
         val number = PhoneNumbers.toE164(input)
         if (number == null) {
-            error = resources.getString(R.string.add_friend_error_invalid_phone)
+            error = invalidPhoneError
             return
         }
         scope.launch {
@@ -226,13 +253,13 @@ private fun AddFriendDialog(
                 onSuccess = { member ->
                     when {
                         member == null -> invitedPhone = number
-                        member.id == currentUser.id -> error = resources.getString(R.string.add_friend_error_self)
+                        member.id == currentUser.id -> error = getString(Res.string.add_friend_error_self)
                         member.id in currentUser.friendIds ->
-                            error = resources.getString(R.string.add_friend_error_already_friends, member.name)
+                            error = getString(Res.string.add_friend_error_already_friends, member.name)
                         else -> found = member
                     }
                 },
-                onFailure = { error = it.message ?: resources.getString(R.string.error_unknown) },
+                onFailure = { error = it.message ?: getString(Res.string.error_unknown) },
             )
         }
     }
@@ -241,11 +268,11 @@ private fun AddFriendDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Outlined.PersonAdd, contentDescription = null) },
-        title = { Text(stringResource(R.string.add_friend_title)) },
+        title = { Text(stringResource(Res.string.add_friend_title)) },
         text = {
             Column {
                 Text(
-                    text = stringResource(if (person == null) R.string.add_friend_body else R.string.add_friend_found_body),
+                    text = stringResource(if (person == null) Res.string.add_friend_body else Res.string.add_friend_found_body),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -268,8 +295,8 @@ private fun AddFriendDialog(
                         input = it
                         error = null
                     },
-                    label = { Text(stringResource(R.string.add_friend_email_label)) },
-                    placeholder = { Text(stringResource(R.string.add_friend_email_placeholder)) },
+                    label = { Text(stringResource(Res.string.add_friend_email_label)) },
+                    placeholder = { Text(stringResource(Res.string.add_friend_email_placeholder)) },
                     singleLine = true,
                     isError = error != null,
                     supportingText = error?.let { message -> { Text(message) } },
@@ -278,7 +305,7 @@ private fun AddFriendDialog(
                 if (error == null) EmailWarning(emailIssue, onUseSuggestion = { input = it })
                 TextButton(onClick = { showContacts = true }) {
                     Icon(Icons.Outlined.Contacts, contentDescription = null, modifier = Modifier.padding(end = 8.dp).size(18.dp))
-                    Text(stringResource(R.string.contacts_from_contacts))
+                    Text(stringResource(Res.string.contacts_from_contacts))
                 }
             }
         },
@@ -288,7 +315,7 @@ private fun AddFriendDialog(
                 onClick = {
                     when {
                         person != null -> add(person.email)
-                        input.isBlank() -> error = resources.getString(R.string.add_friend_error_email_required)
+                        input.isBlank() -> error = emailRequiredError
                         isPhone -> findByPhone()
                         else -> add(input.trim())
                     }
@@ -301,21 +328,21 @@ private fun AddFriendDialog(
                         strokeWidth = 2.dp,
                     )
                 } else {
-                    Text(stringResource(R.string.add_friend_confirm))
+                    Text(stringResource(Res.string.add_friend_confirm))
                 }
             }
         },
         dismissButton = {
             if (person != null) {
-                TextButton(onClick = { found = null; error = null }) { Text(stringResource(R.string.add_friend_back)) }
+                TextButton(onClick = { found = null; error = null }) { Text(stringResource(Res.string.add_friend_back)) }
             } else {
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.add_friend_cancel)) }
+                TextButton(onClick = onDismiss) { Text(stringResource(Res.string.add_friend_cancel)) }
             }
         },
     )
     if (showContacts) {
         ContactPickerDialog(
-            title = stringResource(R.string.contacts_title_friend),
+            title = stringResource(Res.string.contacts_title_friend),
             includePhoneOnly = true,
             single = true,
             onDismiss = { showContacts = false },

@@ -4,7 +4,7 @@
     <string name="join_share_link">Share invite link</string>
     <string name="join_reset_link">Reset invite link</string>
     <!-- %1$s group name, %2$s app name, %3$s link -->
-    <string name="join_share_text">Join \"%1$s\" on %2$s to split expenses: %3$s</string>
+    <string name="join_share_text">Join "%1$s" on %2$s to split expenses: %3$s</string>
     <string name="join_reset_title">Reset the invite link?</string>
     <string name="join_reset_body">Links already shared for %1$s will stop working. People who joined stay in the group.</string>
     <string name="join_reset_confirm">Reset link</string>
@@ -17,7 +17,7 @@
     <string name="join_prompt_join">Join group</string>
     <string name="join_prompt_not_now">Not now</string>
     <string name="join_joined">You joined %1$s</string>
-    <string name="join_invalid_title">This link doesn\'t work</string>
+    <string name="join_invalid_title">This link doesn't work</string>
     <string name="join_invalid_body">The link is incomplete, or the group owner reset it. Ask a group member to share a new one.</string>
-    <string name="join_failed_title">Couldn\'t open the link</string>
+    <string name="join_failed_title">Couldn't open the link</string>
 </resources>

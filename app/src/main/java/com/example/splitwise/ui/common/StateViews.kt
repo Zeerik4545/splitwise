@@ -1,11 +1,11 @@
 package com.example.splitwise.ui.common
 
-import androidx.annotation.DrawableRes
+import org.jetbrains.compose.resources.DrawableResource
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.res.painterResource
+import org.jetbrains.compose.resources.painterResource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,7 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -37,7 +37,15 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.example.splitwise.R
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.common_state_go_back
+import com.example.splitwise.resources.common_state_last_synced
+import com.example.splitwise.resources.common_state_loading
+import com.example.splitwise.resources.common_state_offline
+import com.example.splitwise.resources.common_state_permission_lost_body
+import com.example.splitwise.resources.common_state_permission_lost_title
+import com.example.splitwise.resources.common_state_retry
+import com.example.splitwise.resources.m8_waiting_first_sync
 import com.example.splitwise.data.SyncState
 import com.example.splitwise.ui.format.Formatters
 import com.example.splitwise.ui.main.LocalBottomGlassPadding
@@ -45,7 +53,7 @@ import com.example.splitwise.ui.main.LocalBottomGlassPadding
 /** Full-area progress with stable layout; never a fake empty state. */
 @Composable
 fun LoadingState(modifier: Modifier = Modifier) {
-    val label = stringResource(R.string.common_state_loading)
+    val label = stringResource(Res.string.common_state_loading)
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         CircularProgressIndicator(Modifier.semantics { contentDescription = label })
     }
@@ -59,8 +67,8 @@ fun EmptyState(
     modifier: Modifier = Modifier,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
-    /** An `R.drawable.illus_*` illustration (decorative; light and night variants ship). */
-    @DrawableRes illustration: Int? = null,
+    /** An `Res.drawable.illus_*` illustration (decorative; light and night variants ship). */
+    illustration: DrawableResource? = null,
 ) {
     StateMessage(title = title, body = body, modifier = modifier, actionLabel = actionLabel, onAction = onAction, illustration = illustration)
 }
@@ -72,7 +80,7 @@ fun ErrorState(message: String, onRetry: () -> Unit, modifier: Modifier = Modifi
         title = null,
         body = message,
         modifier = modifier,
-        actionLabel = stringResource(R.string.common_state_retry),
+        actionLabel = stringResource(Res.string.common_state_retry),
         onAction = onRetry,
         announce = true,
         icon = Icons.Outlined.ErrorOutline,
@@ -83,10 +91,10 @@ fun ErrorState(message: String, onRetry: () -> Unit, modifier: Modifier = Modifi
 @Composable
 fun PermissionLostState(onBack: () -> Unit, modifier: Modifier = Modifier) {
     StateMessage(
-        title = stringResource(R.string.common_state_permission_lost_title),
-        body = stringResource(R.string.common_state_permission_lost_body),
+        title = stringResource(Res.string.common_state_permission_lost_title),
+        body = stringResource(Res.string.common_state_permission_lost_body),
         modifier = modifier,
-        actionLabel = stringResource(R.string.common_state_go_back),
+        actionLabel = stringResource(Res.string.common_state_go_back),
         onAction = onBack,
         icon = Icons.Outlined.Lock,
     )
@@ -110,11 +118,11 @@ fun OfflineBanner(lastSyncedAt: Long?, modifier: Modifier = Modifier) {
         ) {
             Icon(Icons.Outlined.CloudOff, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Column {
-                Text(stringResource(R.string.common_state_offline), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(Res.string.common_state_offline), style = MaterialTheme.typography.bodyMedium)
                 // ---- M8 ---- lastSyncedAt is persisted per user, so it survives restarts.
                 Text(
-                    if (lastSyncedAt != null) stringResource(R.string.common_state_last_synced, Formatters.dateTime(lastSyncedAt))
-                    else stringResource(R.string.m8_waiting_first_sync),
+                    if (lastSyncedAt != null) stringResource(Res.string.common_state_last_synced, Formatters.dateTime(lastSyncedAt))
+                    else stringResource(Res.string.m8_waiting_first_sync),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -163,7 +171,7 @@ private fun StateMessage(
     actionLabel: String?,
     onAction: (() -> Unit)?,
     announce: Boolean = false,
-    @DrawableRes illustration: Int? = null,
+    illustration: DrawableResource? = null,
     icon: ImageVector? = null,
 ) {
     Column(

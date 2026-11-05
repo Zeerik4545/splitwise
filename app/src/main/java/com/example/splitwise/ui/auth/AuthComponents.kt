@@ -1,6 +1,6 @@
 package com.example.splitwise.ui.auth
 
-import androidx.annotation.StringRes
+import org.jetbrains.compose.resources.StringResource
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.painter.Painter
@@ -59,7 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.heading
@@ -70,7 +70,15 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import com.example.splitwise.R
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.auth_email_label
+import com.example.splitwise.resources.auth_error_email_invalid
+import com.example.splitwise.resources.auth_error_email_required
+import com.example.splitwise.resources.auth_hide_password
+import com.example.splitwise.resources.auth_or
+import com.example.splitwise.resources.auth_password_hint
+import com.example.splitwise.resources.auth_password_label
+import com.example.splitwise.resources.auth_show_password
 import com.example.splitwise.data.AuthResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -88,10 +96,9 @@ internal object AuthTags {
 private val EmailPattern = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
 
 /** Client-side mirror of PLAN §5 "plausible email"; the server stays the source of truth. */
-@StringRes
-internal fun emailError(email: String): Int? = when {
-    email.isBlank() -> R.string.auth_error_email_required
-    !EmailPattern.matches(email.trim()) -> R.string.auth_error_email_invalid
+internal fun emailError(email: String): StringResource? = when {
+    email.isBlank() -> Res.string.auth_error_email_required
+    !EmailPattern.matches(email.trim()) -> Res.string.auth_error_email_invalid
     else -> null
 }
 
@@ -175,7 +182,7 @@ internal fun AuthScaffold(
 internal fun OrDivider() {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
-        Text(stringResource(R.string.auth_or), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(Res.string.auth_or), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
@@ -188,7 +195,7 @@ internal fun authFieldColors() = OutlinedTextFieldDefaults.colors(unfocusedBorde
 internal fun EmailField(
     value: String,
     onValueChange: (String) -> Unit,
-    @StringRes error: Int?,
+    error: StringResource?,
     enabled: Boolean,
     imeAction: ImeAction = ImeAction.Next,
     onDone: () -> Unit = {},
@@ -196,7 +203,7 @@ internal fun EmailField(
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        label = { Text(stringResource(R.string.auth_email_label)) },
+        label = { Text(stringResource(Res.string.auth_email_label)) },
         leadingIcon = { Icon(Icons.Outlined.Email, contentDescription = null) },
         isError = error != null,
         supportingText = error?.let { { Text(stringResource(it)) } },
@@ -216,7 +223,7 @@ internal fun EmailField(
 internal fun PasswordField(
     value: String,
     onValueChange: (String) -> Unit,
-    @StringRes error: Int?,
+    error: StringResource?,
     enabled: Boolean,
     isNewPassword: Boolean,
     onDone: () -> Unit,
@@ -225,12 +232,12 @@ internal fun PasswordField(
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        label = { Text(stringResource(R.string.auth_password_label)) },
+        label = { Text(stringResource(Res.string.auth_password_label)) },
         leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
         isError = error != null,
         supportingText = when {
             error != null -> { { Text(stringResource(error)) } }
-            isNewPassword -> { { Text(stringResource(R.string.auth_password_hint)) } }
+            isNewPassword -> { { Text(stringResource(Res.string.auth_password_hint)) } }
             else -> null
         },
         singleLine = true,
@@ -242,7 +249,7 @@ internal fun PasswordField(
                 Icon(
                     imageVector = if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
                     contentDescription = stringResource(
-                        if (visible) R.string.auth_hide_password else R.string.auth_show_password
+                        if (visible) Res.string.auth_hide_password else Res.string.auth_show_password
                     ),
                 )
             }

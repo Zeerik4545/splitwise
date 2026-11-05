@@ -39,11 +39,15 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
-import com.example.splitwise.R
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.app_name
+import com.example.splitwise.resources.auth_skyline
+import com.example.splitwise.resources.auth_tagline
+import com.example.splitwise.resources.brand_mark
 import com.example.splitwise.theme.Ink
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.graphics.ColorFilter
@@ -129,7 +133,7 @@ internal fun LineMap(animate: Boolean, modifier: Modifier = Modifier) {
 internal fun Skyline(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
         Image(
-            painterResource(R.drawable.auth_skyline),
+            painterResource(Res.drawable.auth_skyline),
             contentDescription = null,
             contentScale = ContentScale.FillWidth,
             colorFilter = ColorFilter.tint(SkylineTint),
@@ -141,16 +145,16 @@ internal fun Skyline(modifier: Modifier = Modifier) {
 /** Mark, app name and (on the hero) the tagline, in white on the ink ground. The name is `app_name`, so it renames itself. */
 @Composable
 internal fun Lockup(hero: Boolean, modifier: Modifier = Modifier) {
-    val name = stringResource(R.string.app_name)
+    val name = stringResource(Res.string.app_name)
     if (hero) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Image(painterResource(R.drawable.brand_mark), contentDescription = null, modifier = Modifier.size(44.dp))
+            Image(painterResource(Res.drawable.brand_mark), contentDescription = null, modifier = Modifier.size(44.dp))
             Text(name, style = MaterialTheme.typography.displaySmall, color = Color.White)
-            Text(stringResource(R.string.auth_tagline), style = MaterialTheme.typography.bodyLarge, color = OnInkMuted)
+            Text(stringResource(Res.string.auth_tagline), style = MaterialTheme.typography.bodyLarge, color = OnInkMuted)
         }
     } else {
         Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Image(painterResource(R.drawable.brand_mark), contentDescription = null, modifier = Modifier.size(32.dp))
+            Image(painterResource(Res.drawable.brand_mark), contentDescription = null, modifier = Modifier.size(32.dp))
             Text(name, style = MaterialTheme.typography.titleLarge, color = Color.White)
         }
     }

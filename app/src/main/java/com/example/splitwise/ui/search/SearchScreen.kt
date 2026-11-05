@@ -32,11 +32,21 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.example.splitwise.R
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.activity_no_matches_title
+import com.example.splitwise.resources.search_back
+import com.example.splitwise.resources.search_clear
+import com.example.splitwise.resources.search_hint
+import com.example.splitwise.resources.search_no_results
+import com.example.splitwise.resources.search_prompt
+import com.example.splitwise.resources.search_section_activity
+import com.example.splitwise.resources.search_section_groups
+import com.example.splitwise.resources.search_section_people
+import com.example.splitwise.resources.search_title
 import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.domain.activity.ActivityEvent
@@ -76,9 +86,9 @@ fun SearchScreen(
         modifier = modifier,
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.search_title), Modifier.semantics { heading() }) },
+                title = { Text(stringResource(Res.string.search_title), Modifier.semantics { heading() }) },
                 navigationIcon = {
-                    GlassIconButton(onClick = onBack, icon = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.search_back))
+                    GlassIconButton(onClick = onBack, icon = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.search_back))
                 },
             )
         },
@@ -87,12 +97,12 @@ fun SearchScreen(
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                label = { Text(stringResource(R.string.search_hint)) },
+                label = { Text(stringResource(Res.string.search_hint)) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
                         IconButton(onClick = { query = "" }) {
-                            Icon(Icons.Default.Clear, contentDescription = stringResource(R.string.search_clear))
+                            Icon(Icons.Default.Clear, contentDescription = stringResource(Res.string.search_clear))
                         }
                     }
                 },
@@ -100,30 +110,30 @@ fun SearchScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             )
             when {
-                query.isBlank() -> EmptyState(title = stringResource(R.string.search_title), body = stringResource(R.string.search_prompt))
+                query.isBlank() -> EmptyState(title = stringResource(Res.string.search_title), body = stringResource(Res.string.search_prompt))
                 results.isEmpty -> EmptyState(
-                    title = stringResource(R.string.activity_no_matches_title),
-                    body = stringResource(R.string.search_no_results, query.trim()),
+                    title = stringResource(Res.string.activity_no_matches_title),
+                    body = stringResource(Res.string.search_no_results, query.trim()),
                 )
                 else -> LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp + LocalBottomGlassPadding.current)) {
                     // Groups ride their line (badge + your position on it), as on Overview.
                     val groups = results.groups.mapNotNull { g -> uiState.groups.find { it.group.id == g.id } }
                     if (groups.isNotEmpty()) {
-                        item(key = "h-groups") { SectionHeader(stringResource(R.string.search_section_groups)) }
+                        item(key = "h-groups") { SectionHeader(stringResource(Res.string.search_section_groups)) }
                         itemsIndexed(groups, key = { _, it -> "g-${it.group.id}" }) { index, groupUi ->
                             if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             GroupItemCard(groupUi = groupUi, onClick = { onGroupClick(groupUi.group.id) })
                         }
                     }
                     if (results.people.isNotEmpty()) {
-                        item(key = "h-people") { SectionHeader(stringResource(R.string.search_section_people)) }
+                        item(key = "h-people") { SectionHeader(stringResource(Res.string.search_section_people)) }
                         itemsIndexed(results.people, key = { _, it -> "p-${it.id}" }) { index, person ->
                             if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             PersonRow(person, onClick = { onPersonClick(person.id) })
                         }
                     }
                     if (results.events.isNotEmpty()) {
-                        item(key = "h-activity") { SectionHeader(stringResource(R.string.search_section_activity)) }
+                        item(key = "h-activity") { SectionHeader(stringResource(Res.string.search_section_activity)) }
                         // Results, not a sequence: stations without a track, with dates since there are no day headers.
                         itemsIndexed(results.events.take(MAX_ACTIVITY_RESULTS), key = { _, it -> "e-${it.id}" }) { index, event ->
                             TimelineRow(

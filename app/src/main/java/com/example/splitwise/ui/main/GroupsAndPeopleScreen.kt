@@ -40,15 +40,61 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.backdrops.layerBackdrop
-import com.example.splitwise.R
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.app_name
+import com.example.splitwise.resources.balance_settled_up
+import com.example.splitwise.resources.error_unknown
+import com.example.splitwise.resources.groups_empty_body
+import com.example.splitwise.resources.groups_empty_title
+import com.example.splitwise.resources.groups_list_title
+import com.example.splitwise.resources.groups_new
+import com.example.splitwise.resources.groups_segment
+import com.example.splitwise.resources.hub_no_results
+import com.example.splitwise.resources.hub_search_label
+import com.example.splitwise.resources.illus_empty_groups
+import com.example.splitwise.resources.illus_empty_people
+import com.example.splitwise.resources.invitation_accept
+import com.example.splitwise.resources.invitation_accept_friend_action
+import com.example.splitwise.resources.invitation_accept_group_action
+import com.example.splitwise.resources.invitation_decline
+import com.example.splitwise.resources.invitation_decline_friend_action
+import com.example.splitwise.resources.invitation_decline_group_action
+import com.example.splitwise.resources.invitation_declined
+import com.example.splitwise.resources.invitation_friend_added
+import com.example.splitwise.resources.invitation_friend_context
+import com.example.splitwise.resources.invitation_incoming_friend
+import com.example.splitwise.resources.invitation_incoming_group
+import com.example.splitwise.resources.invitation_joined
+import com.example.splitwise.resources.invitation_outgoing_detail
+import com.example.splitwise.resources.invitation_send_again_action
+import com.example.splitwise.resources.invitation_status_accepted
+import com.example.splitwise.resources.invitation_status_cancelled
+import com.example.splitwise.resources.invitation_status_declined
+import com.example.splitwise.resources.invitation_status_pending
+import com.example.splitwise.resources.invitations_sent_title
+import com.example.splitwise.resources.invitations_title
+import com.example.splitwise.resources.invite_delete
+import com.example.splitwise.resources.invite_delete_action
+import com.example.splitwise.resources.invite_deleted
+import com.example.splitwise.resources.invite_send_friend
+import com.example.splitwise.resources.invite_send_friend_subject
+import com.example.splitwise.resources.invite_send_friend_text
+import com.example.splitwise.resources.mg_friends_title
+import com.example.splitwise.resources.people_add
+import com.example.splitwise.resources.people_empty_body
+import com.example.splitwise.resources.people_empty_title
+import com.example.splitwise.resources.people_even_overall
+import com.example.splitwise.resources.people_friends_empty
+import com.example.splitwise.resources.people_owes_you
+import com.example.splitwise.resources.people_segment
+import com.example.splitwise.resources.people_you_owe
 import com.example.splitwise.data.JoinLinks
 import com.example.splitwise.data.SyncState
 import com.example.splitwise.data.model.Invitation
@@ -101,10 +147,9 @@ fun GroupsAndPeopleScreen(
     var query by rememberSaveable { mutableStateOf("") }
     // The sent invitation whose "Let them know" is open again.
     var sendAgainId by rememberSaveable { mutableStateOf<String?>(null) }
-    val segments = listOf(R.string.groups_segment, R.string.people_segment)
+    val segments = listOf(Res.string.groups_segment, Res.string.people_segment)
     val showingGroups = segment == 0
     val scope = rememberCoroutineScope()
-    val resources = LocalResources.current
     val swipe = rememberSwipeActionsState()
 
     val groups = uiState.groups.filter { matchesQuery(query, it.group.name) }
@@ -114,11 +159,12 @@ fun GroupsAndPeopleScreen(
     val hasInvitations = incoming.isNotEmpty() || outgoing.isNotEmpty()
     val results = if (showingGroups) groups.size else friends.size
 
+    val unknownError = stringResource(Res.string.error_unknown)
     fun run(action: suspend (Invitation) -> Result<*>, invitation: Invitation, success: String) {
         scope.launch {
             action(invitation).fold(
                 onSuccess = { invitationActions.showMessage(success) },
-                onFailure = { invitationActions.showMessage(it.message ?: resources.getString(R.string.error_unknown)) },
+                onFailure = { invitationActions.showMessage(it.message ?: unknownError) },
             )
         }
     }
@@ -142,19 +188,19 @@ fun GroupsAndPeopleScreen(
             empty = {
                 if (showingGroups) {
                     EmptyState(
-                        title = stringResource(R.string.groups_empty_title),
-                        body = stringResource(R.string.groups_empty_body),
-                        actionLabel = stringResource(R.string.groups_new),
+                        title = stringResource(Res.string.groups_empty_title),
+                        body = stringResource(Res.string.groups_empty_body),
+                        actionLabel = stringResource(Res.string.groups_new),
                         onAction = onNewGroup,
-                        illustration = R.drawable.illus_empty_groups,
+                        illustration = Res.drawable.illus_empty_groups,
                     )
                 } else {
                     EmptyState(
-                        title = stringResource(R.string.people_empty_title),
-                        body = stringResource(R.string.people_empty_body),
-                        actionLabel = stringResource(R.string.people_add),
+                        title = stringResource(Res.string.people_empty_title),
+                        body = stringResource(Res.string.people_empty_body),
+                        actionLabel = stringResource(Res.string.people_add),
                         onAction = addFriend,
-                        illustration = R.drawable.illus_empty_people,
+                        illustration = Res.drawable.illus_empty_people,
                     )
                 }
             },
@@ -171,35 +217,34 @@ fun GroupsAndPeopleScreen(
             ) {
                 // Order: invitations waiting on the user, the list, then invitations they sent.
                 if (incoming.isNotEmpty()) {
-                    item(key = "invitations_header") { SectionHeader(stringResource(R.string.invitations_title)) }
+                    item(key = "invitations_header") { SectionHeader(stringResource(Res.string.invitations_title)) }
                     itemsIndexed(incoming, key = { _, it -> "in_" + it.id }) { index, invitation ->
                         if (index > 0) RowDivider()
+                        val joined = if (invitation.groupId != null) {
+                            stringResource(Res.string.invitation_joined, invitation.groupName)
+                        } else {
+                            stringResource(Res.string.invitation_friend_added, invitation.inviterName)
+                        }
+                        val declined = stringResource(Res.string.invitation_declined)
                         IncomingInvitationRow(
                             invitation = invitation,
-                            onAccept = {
-                                val joined = if (invitation.groupId != null) {
-                                    resources.getString(R.string.invitation_joined, invitation.groupName)
-                                } else {
-                                    resources.getString(R.string.invitation_friend_added, invitation.inviterName)
-                                }
-                                run(invitationActions.accept, invitation, joined)
-                            },
-                            onDecline = { run(invitationActions.decline, invitation, resources.getString(R.string.invitation_declined)) },
+                            onAccept = { run(invitationActions.accept, invitation, joined) },
+                            onDecline = { run(invitationActions.decline, invitation, declined) },
                         )
                     }
                 }
                 if (showingGroups) {
-                    item(key = "groups_header") { SectionHeader(stringResource(R.string.groups_list_title)) }
+                    item(key = "groups_header") { SectionHeader(stringResource(Res.string.groups_list_title)) }
                     itemsIndexed(groups, key = { _, it -> it.group.id }) { index, groupUi ->
                         if (index > 0) RowDivider()
                         GroupItemCard(groupUi = groupUi, onClick = { onGroupClick(groupUi.group.id) })
                     }
                 } else {
-                    item(key = "friends_header") { SectionHeader(stringResource(R.string.mg_friends_title)) }
+                    item(key = "friends_header") { SectionHeader(stringResource(Res.string.mg_friends_title)) }
                     if (query.isBlank() && uiState.friends.isEmpty()) {
                         item(key = "no_friends") {
                             Text(
-                                text = stringResource(R.string.people_friends_empty),
+                                text = stringResource(Res.string.people_friends_empty),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -210,7 +255,7 @@ fun GroupsAndPeopleScreen(
                 if (query.isNotBlank() && results == 0) {
                     item(key = "no_results") {
                         Text(
-                            text = stringResource(R.string.hub_no_results, query.trim()),
+                            text = stringResource(Res.string.hub_no_results, query.trim()),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(vertical = 12.dp),
@@ -218,12 +263,11 @@ fun GroupsAndPeopleScreen(
                     }
                 }
                 if (outgoing.isNotEmpty()) {
-                    item(key = "sent_header") { SectionHeader(stringResource(R.string.invitations_sent_title)) }
+                    item(key = "sent_header") { SectionHeader(stringResource(Res.string.invitations_sent_title)) }
                     itemsIndexed(outgoing, key = { _, it -> "out_" + it.id }) { index, invitation ->
                         if (index > 0) RowDivider()
-                        val delete = deleteInviteAction(invitation) {
-                            run(invitationActions.delete, invitation, resources.getString(R.string.invite_deleted))
-                        }
+                        val deleted = stringResource(Res.string.invite_deleted)
+                        val delete = deleteInviteAction(invitation) { run(invitationActions.delete, invitation, deleted) }
                         SwipeActionsRow(key = invitation.id, state = swipe, actions = listOf(delete)) {
                             OutgoingInvitationRow(invitation = invitation, onSendAgain = { sendAgainId = invitation.id })
                         }
@@ -239,14 +283,14 @@ fun GroupsAndPeopleScreen(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            GlassSearchField(query, { query = it }, stringResource(R.string.hub_search_label))
+            GlassSearchField(query, { query = it }, stringResource(Res.string.hub_search_label))
             GlassSegmentedRow(segments.map { stringResource(it) }, segment, { segment = it })
         }
         // The segment's main action floats over the list. An empty list offers it in its empty state instead.
         if (!isEmpty) {
             GlassFab(
                 backdrop = backdrop,
-                label = stringResource(if (showingGroups) R.string.groups_new else R.string.people_add),
+                label = stringResource(if (showingGroups) Res.string.groups_new else Res.string.people_add),
                 icon = if (showingGroups) Icons.Default.GroupAdd else Icons.Default.PersonAdd,
                 onClick = if (showingGroups) onNewGroup else addFriend,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(GlassFabPadding),
@@ -266,11 +310,11 @@ private fun SendAgainDialog(invitation: Invitation, joinLink: suspend (groupId: 
     if (groupId != null) {
         SendGroupLinkDialog(groupName = invitation.groupName, to = listOf(email), emails = listOf(email), joinLink = { joinLink(groupId) }, onDismiss = onDismiss)
     } else {
-        val appName = stringResource(R.string.app_name)
-        val text = stringResource(R.string.invite_send_friend_text, appName, email, JoinLinks.HOME)
+        val appName = stringResource(Res.string.app_name)
+        val text = stringResource(Res.string.invite_send_friend_text, appName, email, JoinLinks.HOME)
         SendInviteDialog(
-            body = stringResource(R.string.invite_send_friend, email),
-            subject = stringResource(R.string.invite_send_friend_subject, appName),
+            body = stringResource(Res.string.invite_send_friend, email),
+            subject = stringResource(Res.string.invite_send_friend_subject, appName),
             emails = listOf(email),
             phones = emptyList(),
             message = { Result.success(text) },
@@ -287,14 +331,14 @@ internal fun RowDivider() = HorizontalDivider(color = MaterialTheme.colorScheme.
 private fun IncomingInvitationRow(invitation: Invitation, onAccept: () -> Unit, onDecline: () -> Unit) {
     val groupId = invitation.groupId
     val acceptDescription = if (groupId != null) {
-        stringResource(R.string.invitation_accept_group_action, invitation.groupName)
+        stringResource(Res.string.invitation_accept_group_action, invitation.groupName)
     } else {
-        stringResource(R.string.invitation_accept_friend_action, invitation.inviterName)
+        stringResource(Res.string.invitation_accept_friend_action, invitation.inviterName)
     }
     val declineDescription = if (groupId != null) {
-        stringResource(R.string.invitation_decline_group_action, invitation.groupName)
+        stringResource(Res.string.invitation_decline_group_action, invitation.groupName)
     } else {
-        stringResource(R.string.invitation_decline_friend_action, invitation.inviterName)
+        stringResource(Res.string.invitation_decline_friend_action, invitation.inviterName)
     }
     Column(
         Modifier
@@ -311,9 +355,9 @@ private fun IncomingInvitationRow(invitation: Invitation, onAccept: () -> Unit, 
             }
             Text(
                 text = if (groupId != null) {
-                    stringResource(R.string.invitation_incoming_group, invitation.inviterName, invitation.groupName)
+                    stringResource(Res.string.invitation_incoming_group, invitation.inviterName, invitation.groupName)
                 } else {
-                    stringResource(R.string.invitation_incoming_friend, invitation.inviterName)
+                    stringResource(Res.string.invitation_incoming_friend, invitation.inviterName)
                 },
                 style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.weight(1f),
@@ -321,10 +365,10 @@ private fun IncomingInvitationRow(invitation: Invitation, onAccept: () -> Unit, 
         }
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
             TextButton(onClick = onDecline, modifier = Modifier.semantics { contentDescription = declineDescription }) {
-                Text(stringResource(R.string.invitation_decline))
+                Text(stringResource(Res.string.invitation_decline))
             }
             Button(onClick = onAccept, modifier = Modifier.semantics { contentDescription = acceptDescription }) {
-                Text(stringResource(R.string.invitation_accept))
+                Text(stringResource(Res.string.invitation_accept))
             }
         }
     }
@@ -335,13 +379,13 @@ private fun IncomingInvitationRow(invitation: Invitation, onAccept: () -> Unit, 
 private fun OutgoingInvitationRow(invitation: Invitation, onSendAgain: () -> Unit) {
     val status = stringResource(
         when (invitation.status) {
-            InvitationStatus.PENDING -> R.string.invitation_status_pending
-            InvitationStatus.ACCEPTED -> R.string.invitation_status_accepted
-            InvitationStatus.DECLINED -> R.string.invitation_status_declined
-            InvitationStatus.CANCELLED -> R.string.invitation_status_cancelled
+            InvitationStatus.PENDING -> Res.string.invitation_status_pending
+            InvitationStatus.ACCEPTED -> Res.string.invitation_status_accepted
+            InvitationStatus.DECLINED -> Res.string.invitation_status_declined
+            InvitationStatus.CANCELLED -> Res.string.invitation_status_cancelled
         },
     )
-    val context = if (invitation.groupId != null) invitation.groupName else stringResource(R.string.invitation_friend_context)
+    val context = if (invitation.groupId != null) invitation.groupName else stringResource(Res.string.invitation_friend_context)
     FlowRow(
         Modifier
             .fillMaxWidth()
@@ -355,7 +399,7 @@ private fun OutgoingInvitationRow(invitation: Invitation, onSendAgain: () -> Uni
             Column {
                 Text(invitation.email, style = MaterialTheme.typography.bodyLarge)
                 Text(
-                    stringResource(R.string.invitation_outgoing_detail, context, status),
+                    stringResource(Res.string.invitation_outgoing_detail, context, status),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -364,7 +408,7 @@ private fun OutgoingInvitationRow(invitation: Invitation, onSendAgain: () -> Uni
         // Removing it is the row's swipe (and its TalkBack action).
         if (invitation.status == InvitationStatus.PENDING) {
             IconButton(onClick = onSendAgain) {
-                Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = stringResource(R.string.invitation_send_again_action, invitation.email))
+                Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = stringResource(Res.string.invitation_send_again_action, invitation.email))
             }
         }
     }
@@ -373,8 +417,8 @@ private fun OutgoingInvitationRow(invitation: Invitation, onSendAgain: () -> Uni
 /** The swipe's red Delete for an invitation the user sent; also the row's TalkBack action. */
 @Composable
 internal fun deleteInviteAction(invitation: Invitation, onDelete: () -> Unit) = SwipeAction(
-    label = stringResource(R.string.invite_delete),
-    description = stringResource(R.string.invite_delete_action, invitation.email),
+    label = stringResource(Res.string.invite_delete),
+    description = stringResource(Res.string.invite_delete_action, invitation.email),
     color = MaterialTheme.colorScheme.error,
     onClick = onDelete,
 )
@@ -420,7 +464,7 @@ internal fun BalanceLabels(nets: List<Money>) {
     val open = nets.filterNot { it.isZero }
     if (open.isEmpty()) {
         Text(
-            text = stringResource(if (nets.isEmpty()) R.string.balance_settled_up else R.string.people_even_overall),
+            text = stringResource(if (nets.isEmpty()) Res.string.balance_settled_up else Res.string.people_even_overall),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -429,9 +473,9 @@ internal fun BalanceLabels(nets: List<Money>) {
     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         open.forEach { net ->
             if (net.isPositive) {
-                BalanceLabel(stringResource(R.string.people_owes_you), Formatters.money(net), OwedGreen)
+                BalanceLabel(stringResource(Res.string.people_owes_you), Formatters.money(net), OwedGreen)
             } else {
-                BalanceLabel(stringResource(R.string.people_you_owe), Formatters.money(-net), OwesOrange)
+                BalanceLabel(stringResource(Res.string.people_you_owe), Formatters.money(-net), OwesOrange)
             }
         }
     }

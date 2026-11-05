@@ -34,13 +34,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import com.example.splitwise.R
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.action_cancel
+import com.example.splitwise.resources.picker_done
+import com.example.splitwise.resources.picker_no_matches
+import com.example.splitwise.resources.picker_search
+import com.example.splitwise.resources.picker_selected_count
+import com.example.splitwise.resources.search_clear
 
 /** One choosable row. [badge] is a short role label such as "guest". */
 data class PickerOption(
@@ -127,12 +133,12 @@ fun SearchablePickerDialog(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    label = { Text(stringResource(R.string.picker_search)) },
+                    label = { Text(stringResource(Res.string.picker_search)) },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     trailingIcon = {
                         if (query.isNotEmpty()) {
                             IconButton(onClick = { query = "" }) {
-                                Icon(Icons.Default.Clear, contentDescription = stringResource(R.string.search_clear))
+                                Icon(Icons.Default.Clear, contentDescription = stringResource(Res.string.search_clear))
                             }
                         }
                     },
@@ -143,7 +149,7 @@ fun SearchablePickerDialog(
                 )
                 if (visible.isEmpty()) {
                     Text(
-                        text = stringResource(R.string.picker_no_matches),
+                        text = stringResource(Res.string.picker_no_matches),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
@@ -195,14 +201,14 @@ fun SearchablePickerDialog(
                 ) {
                     if (multiSelect) {
                         Text(
-                            text = stringResource(R.string.picker_selected_count, selection.size),
+                            text = stringResource(Res.string.picker_selected_count, selection.size),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+                    TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_cancel)) }
                     if (multiSelect) {
-                        TextButton(onClick = { onConfirm(selection) }) { Text(stringResource(R.string.picker_done)) }
+                        TextButton(onClick = { onConfirm(selection) }) { Text(stringResource(Res.string.picker_done)) }
                     }
                 }
             }

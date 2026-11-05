@@ -32,12 +32,39 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.example.splitwise.R
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.activity_close
+import com.example.splitwise.resources.activity_deleted_body
+import com.example.splitwise.resources.activity_deleted_title
+import com.example.splitwise.resources.activity_event_added
+import com.example.splitwise.resources.activity_event_deleted
+import com.example.splitwise.resources.activity_event_edited
+import com.example.splitwise.resources.activity_event_payment_by
+import com.example.splitwise.resources.activity_event_payment_title
+import com.example.splitwise.resources.activity_status_deleted
+import com.example.splitwise.resources.activity_status_edited
+import com.example.splitwise.resources.activity_status_reversed
+import com.example.splitwise.resources.ecomp_personal_hint
+import com.example.splitwise.resources.group_activity_created
+import com.example.splitwise.resources.group_activity_guest_added
+import com.example.splitwise.resources.group_activity_joined
+import com.example.splitwise.resources.group_activity_joined_invite
+import com.example.splitwise.resources.group_activity_joined_link
+import com.example.splitwise.resources.group_activity_left
+import com.example.splitwise.resources.group_activity_member_added
+import com.example.splitwise.resources.group_activity_recategorized
+import com.example.splitwise.resources.group_activity_removed
+import com.example.splitwise.resources.group_activity_renamed
+import com.example.splitwise.resources.group_activity_renamed_recategorized
+import com.example.splitwise.resources.name_someone
+import com.example.splitwise.resources.name_you
+import com.example.splitwise.resources.name_you_object
+import com.example.splitwise.resources.srow_reversal
 import com.example.splitwise.data.model.GroupCategory
 import com.example.splitwise.data.model.GroupEvent
 import com.example.splitwise.data.model.GroupEventType
@@ -78,30 +105,30 @@ internal fun groupSentence(e: GroupEvent, info: EventInfo, currentUserId: String
     val actor = personName(e.actorId, info, currentUserId)
     val group = info.groupName.orEmpty()
     val subject = when (e.subjectId) {
-        currentUserId -> stringResource(R.string.name_you_object)
-        null -> stringResource(R.string.name_someone)
-        else -> info.participantNames[e.subjectId] ?: stringResource(R.string.name_someone)
+        currentUserId -> stringResource(Res.string.name_you_object)
+        null -> stringResource(Res.string.name_someone)
+        else -> info.participantNames[e.subjectId] ?: stringResource(Res.string.name_someone)
     }
     return when (e.type) {
-        GroupEventType.GROUP_CREATED -> stringResource(R.string.group_activity_created, actor, group)
+        GroupEventType.GROUP_CREATED -> stringResource(Res.string.group_activity_created, actor, group)
         GroupEventType.MEMBER_JOINED -> when (e.details[GroupEvent.VIA]) {
-            GroupEvent.VIA_LINK -> stringResource(R.string.group_activity_joined_link, actor, group)
-            GroupEvent.VIA_INVITE -> stringResource(R.string.group_activity_joined_invite, actor, group)
-            else -> stringResource(R.string.group_activity_joined, actor, group)
+            GroupEvent.VIA_LINK -> stringResource(Res.string.group_activity_joined_link, actor, group)
+            GroupEvent.VIA_INVITE -> stringResource(Res.string.group_activity_joined_invite, actor, group)
+            else -> stringResource(Res.string.group_activity_joined, actor, group)
         }
-        GroupEventType.MEMBER_LEFT -> stringResource(R.string.group_activity_left, actor, group)
-        GroupEventType.MEMBER_REMOVED -> stringResource(R.string.group_activity_removed, actor, subject)
-        GroupEventType.MEMBER_ADDED -> stringResource(R.string.group_activity_member_added, actor, subject)
-        GroupEventType.GUEST_ADDED -> stringResource(R.string.group_activity_guest_added, actor, subject)
+        GroupEventType.MEMBER_LEFT -> stringResource(Res.string.group_activity_left, actor, group)
+        GroupEventType.MEMBER_REMOVED -> stringResource(Res.string.group_activity_removed, actor, subject)
+        GroupEventType.MEMBER_ADDED -> stringResource(Res.string.group_activity_member_added, actor, subject)
+        GroupEventType.GUEST_ADDED -> stringResource(Res.string.group_activity_guest_added, actor, subject)
         GroupEventType.GROUP_UPDATED -> {
             val oldName = e.details[GroupEvent.OLD_NAME] ?: group
             val newName = e.details[GroupEvent.NEW_NAME]
             val category = e.details[GroupEvent.NEW_CATEGORY]?.let { GroupCategory.of(it)?.displayName ?: it }
             when {
                 newName != null && category != null ->
-                    stringResource(R.string.group_activity_renamed_recategorized, actor, oldName, newName, category)
-                newName != null -> stringResource(R.string.group_activity_renamed, actor, oldName, newName)
-                else -> stringResource(R.string.group_activity_recategorized, actor, group, category.orEmpty())
+                    stringResource(Res.string.group_activity_renamed_recategorized, actor, oldName, newName, category)
+                newName != null -> stringResource(Res.string.group_activity_renamed, actor, oldName, newName)
+                else -> stringResource(Res.string.group_activity_recategorized, actor, group, category.orEmpty())
             }
         }
     }
@@ -119,17 +146,17 @@ internal fun groupEventIcon(type: GroupEventType): ImageVector = when (type) {
 /** "You" for the signed-in user, else the resolved name. */
 @Composable
 internal fun personName(id: String, info: EventInfo, currentUserId: String): String = when {
-    id == currentUserId -> stringResource(R.string.name_you)
-    else -> info.participantNames[id] ?: info.actorName.takeIf { id == info.actorId } ?: stringResource(R.string.name_someone)
+    id == currentUserId -> stringResource(Res.string.name_you)
+    else -> info.participantNames[id] ?: info.actorName.takeIf { id == info.actorId } ?: stringResource(Res.string.name_someone)
 }
 
 @Composable
 internal fun statusLabel(status: ActivityStatus): String? = when (status) {
     ActivityStatus.NONE -> null
-    ActivityStatus.EDITED -> stringResource(R.string.activity_status_edited)
-    ActivityStatus.DELETED -> stringResource(R.string.activity_status_deleted)
-    ActivityStatus.REVERSED -> stringResource(R.string.activity_status_reversed)
-    ActivityStatus.REVERSAL -> stringResource(R.string.srow_reversal)
+    ActivityStatus.EDITED -> stringResource(Res.string.activity_status_edited)
+    ActivityStatus.DELETED -> stringResource(Res.string.activity_status_deleted)
+    ActivityStatus.REVERSED -> stringResource(Res.string.activity_status_reversed)
+    ActivityStatus.REVERSAL -> stringResource(Res.string.srow_reversal)
 }
 
 /**
@@ -172,19 +199,19 @@ internal fun TimelineRow(
         is ActivityEvent.SettlementRecorded -> {
             val from = personName(event.settlement.fromMemberId, info, currentUserId)
             // Object position: "David Kim paid you", not "paid You".
-            val to = if (event.settlement.toMemberId == currentUserId) stringResource(R.string.name_you_object)
+            val to = if (event.settlement.toMemberId == currentUserId) stringResource(Res.string.name_you_object)
             else personName(event.settlement.toMemberId, info, currentUserId)
-            stringResource(R.string.activity_event_payment_title, from, to) to stringResource(R.string.activity_event_payment_by, actor)
+            stringResource(Res.string.activity_event_payment_title, from, to) to stringResource(Res.string.activity_event_payment_by, actor)
         }
-        is ActivityEvent.ExpenseAdded -> info.title to stringResource(R.string.activity_event_added, actor)
-        is ActivityEvent.ExpenseEdited -> info.title to stringResource(R.string.activity_event_edited, actor)
-        is ActivityEvent.ExpenseDeleted -> info.title to stringResource(R.string.activity_event_deleted, actor)
+        is ActivityEvent.ExpenseAdded -> info.title to stringResource(Res.string.activity_event_added, actor)
+        is ActivityEvent.ExpenseEdited -> info.title to stringResource(Res.string.activity_event_edited, actor)
+        is ActivityEvent.ExpenseDeleted -> info.title to stringResource(Res.string.activity_event_deleted, actor)
         is ActivityEvent.GroupChanged -> groupSentence(event.event, info, currentUserId) to null
     }
     // A personal expense ("Just me") says so where a group expense names its group.
     val personal = event !is ActivityEvent.SettlementRecorded && event !is ActivityEvent.GroupChanged &&
         info.groupId == null && info.participantIds.toSet() == setOf(currentUserId)
-    val where = info.groupName ?: stringResource(R.string.ecomp_personal_hint).takeIf { personal }
+    val where = info.groupName ?: stringResource(Res.string.ecomp_personal_hint).takeIf { personal }
     val subtitle = listOfNotNull(verb, where, if (showDate) Formatters.shortDate(info.timestamp).replace(' ', ' ') else null) // keep "Oct 21" on one line
         .joinToString(" • ")
     val status = statusLabel(event.status)
@@ -324,16 +351,16 @@ fun DeletedExpenseDialog(event: ActivityEvent.ExpenseDeleted, currentUserId: Str
     val info = event.info
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.activity_deleted_title)) },
+        title = { Text(stringResource(Res.string.activity_deleted_title)) },
         text = {
             Text(
                 stringResource(
-                    R.string.activity_deleted_body,
+                    Res.string.activity_deleted_body,
                     info.title, Formatters.money(event.expense.total), personName(info.actorId, info, currentUserId),
                     Formatters.dateTime(info.timestamp),
                 ),
             )
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.activity_close)) } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.activity_close)) } },
     )
 }

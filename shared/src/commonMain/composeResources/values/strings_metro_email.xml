@@ -7,6 +7,6 @@
     <string name="email_check_typo">Did you mean %1$s?</string>
     <!-- %1$s is the corrected email address; the button puts it in the field -->
     <string name="email_check_use">Use %1$s</string>
-    <string name="email_check_no_domain">This domain doesn\'t exist.</string>
-    <string name="email_check_no_mail">This domain can\'t receive email.</string>
+    <string name="email_check_no_domain">This domain doesn't exist.</string>
+    <string name="email_check_no_mail">This domain can't receive email.</string>
 </resources>

@@ -5,7 +5,7 @@ import androidx.compose.ui.platform.LocalContext
 import android.content.Context
 import com.example.splitwise.ExpenseDetail
 import com.example.splitwise.ExpenseComposer
-import androidx.annotation.StringRes
+import org.jetbrains.compose.resources.StringResource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -66,7 +66,7 @@ import dev.chrisbanes.haze.HazeState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
@@ -75,7 +75,6 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.async
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalDensity
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
@@ -102,7 +101,20 @@ import com.example.splitwise.PersonDetail
 import com.example.splitwise.Search
 import com.example.splitwise.ui.activity.ActivityScreen
 import com.example.splitwise.ui.search.SearchScreen
-import com.example.splitwise.R
+import org.jetbrains.compose.resources.getString
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.error_unknown
+import com.example.splitwise.resources.friend_removed
+import com.example.splitwise.resources.group_deleted
+import com.example.splitwise.resources.group_left
+import com.example.splitwise.resources.nav_account
+import com.example.splitwise.resources.nav_activity
+import com.example.splitwise.resources.nav_groups_people
+import com.example.splitwise.resources.nav_overview
+import com.example.splitwise.resources.pcheck_reason
+import com.example.splitwise.resources.pcheck_reversed
+import com.example.splitwise.resources.search_action
+import com.example.splitwise.resources.shell_add_expense
 import com.example.splitwise.data.SyncState
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.ui.GroupUiModel
@@ -231,7 +243,7 @@ fun AppShell(
                 if (showFab) {
                     GlassFab(
                         backdrop = backdrop,
-                        label = stringResource(R.string.shell_add_expense),
+                        label = stringResource(Res.string.shell_add_expense),
                         onClick = { nav.push(ExpenseComposer()) },
                         modifier = Modifier.align(Alignment.BottomEnd).padding(GlassFabPadding),
                     )
@@ -317,17 +329,15 @@ private fun ShellNavDisplay(
             }
         }
     }
-    val resources = LocalResources.current
-
     /** Leaves or deletes [groupId] ([action]); on success, backs out of its screens and says [done] about [groupName]. */
-    suspend fun exitGroup(groupId: String, groupName: String, @StringRes done: Int, action: suspend () -> Result<Unit>): Result<Unit> {
+    suspend fun exitGroup(groupId: String, groupName: String, done: StringResource, action: suspend () -> Result<Unit>): Result<Unit> {
         leavingGroupId = groupId
         return shellScope.async {
             action().also { result ->
                 if (result.isSuccess) {
                     // Out of the group's screens (these settings, its detail) to where it was opened from.
                     while (nav.currentStack.size > 1 && nav.currentStack.last().belongsToGroup(groupId)) nav.goBack()
-                    showMessage(resources.getString(done, groupName))
+                    showMessage(getString(done, groupName))
                 }
                 leavingGroupId = null
             }
@@ -342,16 +352,16 @@ private fun ShellNavDisplay(
     }
     val notReceived: (com.example.splitwise.data.model.Settlement) -> Unit = { payment ->
         shellScope.launch {
-            viewModel.reverseSettlement(payment.id, resources.getString(R.string.pcheck_reason)).fold(
-                onSuccess = { showMessage(resources.getString(R.string.pcheck_reversed)) },
-                onFailure = { showMessage(it.message ?: resources.getString(R.string.error_unknown)) },
+            viewModel.reverseSettlement(payment.id, getString(Res.string.pcheck_reason)).fold(
+                onSuccess = { showMessage(getString(Res.string.pcheck_reversed)) },
+                onFailure = { showMessage(it.message ?: getString(Res.string.error_unknown)) },
             )
         }
     }
     val provider = entryProvider<NavKey> {
         entry<Overview> {
             val list = rememberLazyListState()
-            TopLevelScaffold(R.string.nav_overview, onSearch = openSearch, scrollState = list) { top ->
+            TopLevelScaffold(Res.string.nav_overview, onSearch = openSearch, scrollState = list) { top ->
                 OverviewScreen(
                     listState = list,
                     topPadding = top,
@@ -374,7 +384,7 @@ private fun ShellNavDisplay(
         entry<GroupsAndPeople> {
             val list = rememberLazyListState()
             // No global search here: the screen has its own search field.
-            TopLevelScaffold(R.string.nav_groups_people, scrollState = list) { top ->
+            TopLevelScaffold(Res.string.nav_groups_people, scrollState = list) { top ->
                 GroupsAndPeopleScreen(
                     listState = list,
                     topPadding = top,
@@ -406,7 +416,7 @@ private fun ShellNavDisplay(
             )
         }
         entry<Activity> {
-            TopLevelScaffold(R.string.nav_activity) {
+            TopLevelScaffold(Res.string.nav_activity) {
                 // ---- M7 ----
                 ActivityScreen(
                     uiState = uiState,
@@ -430,7 +440,7 @@ private fun ShellNavDisplay(
         // ---- end M7 ----
         entry<Account> {
             val scroll = rememberScrollState()
-            TopLevelScaffold(R.string.nav_account, scrollState = scroll) { top ->
+            TopLevelScaffold(Res.string.nav_account, scrollState = scroll) { top ->
                 AccountScreen(member = currentUser, onSignOut = viewModel::signOut, onOpen = nav::push, scrollState = scroll, topPadding = top)
             }
         }
@@ -487,8 +497,8 @@ private fun ShellNavDisplay(
                         invite = { viewModel.inviteToGroup(key.groupId, it) },
                         update = { name, category -> viewModel.updateGroup(key.groupId, name, category) },
                         remove = { viewModel.removeFromGroup(key.groupId, it) },
-                        leave = { exitGroup(key.groupId, groupUi.group.name, R.string.group_left) { viewModel.leaveGroup(key.groupId) } },
-                        delete = { exitGroup(key.groupId, groupUi.group.name, R.string.group_deleted) { viewModel.deleteGroup(key.groupId) } },
+                        leave = { exitGroup(key.groupId, groupUi.group.name, Res.string.group_left) { viewModel.leaveGroup(key.groupId) } },
+                        delete = { exitGroup(key.groupId, groupUi.group.name, Res.string.group_deleted) { viewModel.deleteGroup(key.groupId) } },
                         deleteInvite = { viewModel.deleteInvitation(it) },
                         joinLink = { viewModel.joinLink(key.groupId) },
                         resetJoinLink = { viewModel.resetJoinLink(key.groupId) },
@@ -580,9 +590,9 @@ private fun ShellNavDisplay(
                                     viewModel.removeFriend(person.id).fold(
                                         onSuccess = {
                                             if (nav.currentStack.lastOrNull() == key) nav.goBack()
-                                            showMessage(resources.getString(R.string.friend_removed, person.name))
+                                            showMessage(getString(Res.string.friend_removed, person.name))
                                         },
-                                        onFailure = { showMessage(it.message ?: resources.getString(R.string.error_unknown)) },
+                                        onFailure = { showMessage(it.message ?: getString(Res.string.error_unknown)) },
                                     )
                                 }
                             }
@@ -660,7 +670,7 @@ private fun NavKey.belongsToGroup(groupId: String): Boolean = when (this) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TopLevelScaffold(
-    @StringRes title: Int,
+    title: StringResource,
     onSearch: (() -> Unit)? = null,
     scrollState: ScrollableState? = null,
     content: @Composable (top: Dp) -> Unit,
@@ -679,7 +689,7 @@ private fun TopLevelScaffold(
                 collapse = largeTitle,
                 actions = { // M7: global search entry
                     if (onSearch != null) {
-                        GlassIconButton(onClick = onSearch, icon = Icons.Default.Search, contentDescription = stringResource(R.string.search_action))
+                        GlassIconButton(onClick = onSearch, icon = Icons.Default.Search, contentDescription = stringResource(Res.string.search_action))
                     }
                 },
             )

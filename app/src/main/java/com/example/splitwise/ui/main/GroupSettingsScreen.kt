@@ -37,11 +37,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.example.splitwise.R
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.a11y_back
+import com.example.splitwise.resources.add_people_share_detail
+import com.example.splitwise.resources.group_currency_locked
+import com.example.splitwise.resources.group_edit
+import com.example.splitwise.resources.group_invite_link
+import com.example.splitwise.resources.group_reset_link_detail
+import com.example.splitwise.resources.group_settings
+import com.example.splitwise.resources.join_reset_link
+import com.example.splitwise.resources.join_share_link
 import com.example.splitwise.domain.money.Money
 import com.example.splitwise.ui.GroupUiModel
 import com.example.splitwise.ui.components.LineBadge
@@ -82,9 +91,9 @@ fun GroupSettingsScreen(
             GlassTopAppBar(
                 hazeState = topBarHaze,
                 scrolled = listState.canScrollBackward,
-                title = { Text(stringResource(R.string.group_settings), Modifier.semantics { heading() }) },
+                title = { Text(stringResource(Res.string.group_settings), Modifier.semantics { heading() }) },
                 navigationIcon = {
-                    GlassIconButton(onClick = onBack, icon = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
+                    GlassIconButton(onClick = onBack, icon = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.a11y_back))
                 },
             )
         },
@@ -111,14 +120,14 @@ fun GroupSettingsScreen(
                         Column(Modifier.weight(1f)) {
                             Text(group.name, style = MaterialTheme.typography.titleLarge)
                             Text(
-                                group.category.displayName + " · " + stringResource(R.string.group_currency_locked, group.currency.code),
+                                group.category.displayName + " · " + stringResource(Res.string.group_currency_locked, group.currency.code),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
                     SettingsDivider()
-                    SettingsRow(Icons.Outlined.Edit, stringResource(R.string.group_edit)) { memberDialog = MemberDialog.Edit }
+                    SettingsRow(Icons.Outlined.Edit, stringResource(Res.string.group_edit)) { memberDialog = MemberDialog.Edit }
                 }
             }
 
@@ -134,13 +143,13 @@ fun GroupSettingsScreen(
                 deleteInvite = deleteInvite,
             )
 
-            item(key = "link_header") { SectionHeader(stringResource(R.string.group_invite_link)) }
+            item(key = "link_header") { SectionHeader(stringResource(Res.string.group_invite_link)) }
             item(key = "link") {
                 SettingsCard {
-                    SettingsRow(Icons.Outlined.Share, stringResource(R.string.join_share_link), stringResource(R.string.add_people_share_detail), onClick = shareLink)
+                    SettingsRow(Icons.Outlined.Share, stringResource(Res.string.join_share_link), stringResource(Res.string.add_people_share_detail), onClick = shareLink)
                     if (isOwner) {
                         SettingsDivider()
-                        SettingsRow(Icons.Outlined.LinkOff, stringResource(R.string.join_reset_link), stringResource(R.string.group_reset_link_detail)) {
+                        SettingsRow(Icons.Outlined.LinkOff, stringResource(Res.string.join_reset_link), stringResource(Res.string.group_reset_link_detail)) {
                             memberDialog = MemberDialog.ResetLink
                         }
                     }

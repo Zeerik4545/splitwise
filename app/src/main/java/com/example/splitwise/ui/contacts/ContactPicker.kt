@@ -54,8 +54,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -80,7 +80,25 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import com.example.splitwise.R
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.contacts_add
+import com.example.splitwise.resources.contacts_add_count
+import com.example.splitwise.resources.contacts_add_description
+import com.example.splitwise.resources.contacts_close
+import com.example.splitwise.resources.contacts_continue
+import com.example.splitwise.resources.contacts_denied_body
+import com.example.splitwise.resources.contacts_denied_title
+import com.example.splitwise.resources.contacts_disclosure_body
+import com.example.splitwise.resources.contacts_disclosure_title
+import com.example.splitwise.resources.contacts_empty_body
+import com.example.splitwise.resources.contacts_empty_email_body
+import com.example.splitwise.resources.contacts_empty_email_title
+import com.example.splitwise.resources.contacts_empty_title
+import com.example.splitwise.resources.contacts_hidden_no_email
+import com.example.splitwise.resources.contacts_no_matches
+import com.example.splitwise.resources.contacts_not_now
+import com.example.splitwise.resources.contacts_open_settings
+import com.example.splitwise.resources.contacts_search
 import com.example.splitwise.data.contacts.DeviceContact
 import com.example.splitwise.data.contacts.filterContacts
 import com.example.splitwise.data.contacts.loadDeviceContacts
@@ -142,7 +160,7 @@ fun ContactPickerDialog(
         actions = {
             if (state.access == ContactsAccess.Granted && !single) {
                 val n = selected.size
-                val description = if (n > 0) pluralStringResource(R.plurals.contacts_add_description, n, n) else stringResource(R.string.contacts_add)
+                val description = if (n > 0) pluralStringResource(Res.plurals.contacts_add_description, n, n) else stringResource(Res.string.contacts_add)
                 TextButton(
                     onClick = { onPicked(contacts.orEmpty().filter { it.key in selected }) },
                     enabled = n > 0,
@@ -152,7 +170,7 @@ fun ContactPickerDialog(
                         liveRegion = LiveRegionMode.Polite
                     },
                 ) {
-                    Text(if (n > 0) stringResource(R.string.contacts_add_count, n) else stringResource(R.string.contacts_add))
+                    Text(if (n > 0) stringResource(Res.string.contacts_add_count, n) else stringResource(Res.string.contacts_add))
                 }
             }
         },
@@ -162,9 +180,9 @@ fun ContactPickerDialog(
                 ContactsAccessMessage(state, Modifier.fillMaxSize().verticalScroll(rememberScrollState()), onNotNow = onDismiss)
             contacts == null -> LoadingState()
             contacts.isEmpty() -> if (includePhoneOnly) {
-                EmptyState(title = stringResource(R.string.contacts_empty_title), body = stringResource(R.string.contacts_empty_body))
+                EmptyState(title = stringResource(Res.string.contacts_empty_title), body = stringResource(Res.string.contacts_empty_body))
             } else {
-                EmptyState(title = stringResource(R.string.contacts_empty_email_title), body = stringResource(R.string.contacts_empty_email_body))
+                EmptyState(title = stringResource(Res.string.contacts_empty_email_title), body = stringResource(Res.string.contacts_empty_email_body))
             }
             else -> {
                 val visible = remember(contacts, query) { filterContacts(contacts, query) }
@@ -179,7 +197,7 @@ fun ContactPickerDialog(
                         if (hidden > 0) {
                             item(key = "hidden") {
                                 Text(
-                                    pluralStringResource(R.plurals.contacts_hidden_no_email, hidden, hidden),
+                                    pluralStringResource(Res.plurals.contacts_hidden_no_email, hidden, hidden),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(vertical = 8.dp),
@@ -203,7 +221,7 @@ fun ContactPickerDialog(
                     GlassSearchField(
                         query,
                         { query = it },
-                        stringResource(R.string.contacts_search),
+                        stringResource(Res.string.contacts_search),
                         Modifier
                             .scrollEdge()
                             .onSizeChanged { headerHeight = with(density) { it.height.toDp() } }
@@ -246,7 +264,7 @@ internal fun FullScreenDialog(
                     TopAppBar(
                         title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }) },
                         navigationIcon = {
-                            GlassIconButton(onClick = onDismiss, icon = Icons.Default.Close, contentDescription = stringResource(R.string.contacts_close))
+                            GlassIconButton(onClick = onDismiss, icon = Icons.Default.Close, contentDescription = stringResource(Res.string.contacts_close))
                         },
                         actions = actions,
                     )
@@ -264,17 +282,17 @@ internal fun ContactsAccessMessage(state: DeviceContactsState, modifier: Modifie
     when (state.access) {
         ContactsAccess.Granted -> Unit
         ContactsAccess.Ask -> PermissionMessage(
-            title = stringResource(R.string.contacts_disclosure_title),
-            body = stringResource(R.string.contacts_disclosure_body),
-            actionLabel = stringResource(R.string.contacts_continue),
+            title = stringResource(Res.string.contacts_disclosure_title),
+            body = stringResource(Res.string.contacts_disclosure_body),
+            actionLabel = stringResource(Res.string.contacts_continue),
             onAction = state.ask,
             onNotNow = onNotNow,
             modifier = modifier,
         )
         ContactsAccess.Denied -> PermissionMessage(
-            title = stringResource(R.string.contacts_denied_title),
-            body = stringResource(R.string.contacts_denied_body),
-            actionLabel = stringResource(R.string.contacts_open_settings),
+            title = stringResource(Res.string.contacts_denied_title),
+            body = stringResource(Res.string.contacts_denied_body),
+            actionLabel = stringResource(Res.string.contacts_open_settings),
             onAction = {
                 context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
             },
@@ -310,14 +328,14 @@ private fun PermissionMessage(
             modifier = if (announce) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
         )
         Button(onClick = onAction, shape = MaterialTheme.shapes.small, modifier = Modifier.padding(top = 4.dp)) { Text(actionLabel) }
-        if (onNotNow != null) TextButton(onClick = onNotNow) { Text(stringResource(R.string.contacts_not_now)) }
+        if (onNotNow != null) TextButton(onClick = onNotNow) { Text(stringResource(Res.string.contacts_not_now)) }
     }
 }
 
 @Composable
 internal fun NoMatches(query: String) {
     Text(
-        stringResource(R.string.contacts_no_matches, query.trim()),
+        stringResource(Res.string.contacts_no_matches, query.trim()),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier

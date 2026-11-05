@@ -1,6 +1,6 @@
 package com.example.splitwise.ui.components
 
-import androidx.annotation.StringRes
+import org.jetbrains.compose.resources.StringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -21,23 +21,29 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.splitwise.R
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.currency_select
+import com.example.splitwise.resources.money_error_ambiguous
+import com.example.splitwise.resources.money_error_empty
+import com.example.splitwise.resources.money_error_not_a_number
+import com.example.splitwise.resources.money_error_not_positive
+import com.example.splitwise.resources.money_error_too_large
+import com.example.splitwise.resources.money_error_too_many_decimals
 import com.example.splitwise.domain.money.Currencies
 import com.example.splitwise.domain.money.CurrencyCode
 import com.example.splitwise.domain.money.MoneyParseResult
 
 /** Field error for an amount [com.example.splitwise.domain.money.MoneyParser] rejected. */
-@StringRes
-fun MoneyParseResult.Invalid.Reason.messageRes(): Int = when (this) {
-    MoneyParseResult.Invalid.Reason.EMPTY -> R.string.money_error_empty
-    MoneyParseResult.Invalid.Reason.NOT_A_NUMBER -> R.string.money_error_not_a_number
-    MoneyParseResult.Invalid.Reason.TOO_MANY_DECIMALS -> R.string.money_error_too_many_decimals
-    MoneyParseResult.Invalid.Reason.NOT_POSITIVE -> R.string.money_error_not_positive
-    MoneyParseResult.Invalid.Reason.TOO_LARGE -> R.string.money_error_too_large
-    MoneyParseResult.Invalid.Reason.AMBIGUOUS_SEPARATOR -> R.string.money_error_ambiguous
+fun MoneyParseResult.Invalid.Reason.messageRes(): StringResource = when (this) {
+    MoneyParseResult.Invalid.Reason.EMPTY -> Res.string.money_error_empty
+    MoneyParseResult.Invalid.Reason.NOT_A_NUMBER -> Res.string.money_error_not_a_number
+    MoneyParseResult.Invalid.Reason.TOO_MANY_DECIMALS -> Res.string.money_error_too_many_decimals
+    MoneyParseResult.Invalid.Reason.NOT_POSITIVE -> Res.string.money_error_not_positive
+    MoneyParseResult.Invalid.Reason.TOO_LARGE -> Res.string.money_error_too_large
+    MoneyParseResult.Invalid.Reason.AMBIGUOUS_SEPARATOR -> Res.string.money_error_ambiguous
 }
 
 /** Dropdown over [options] (the supported currencies by default). */
@@ -57,7 +63,7 @@ fun CurrencyPicker(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(text = selected.code, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                Icon(Icons.Default.ArrowDropDown, contentDescription = stringResource(R.string.currency_select))
+                Icon(Icons.Default.ArrowDropDown, contentDescription = stringResource(Res.string.currency_select))
             }
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {

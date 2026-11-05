@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The window and splash ground (themes.xml): the gap before the first Compose frame matches it -->
+    <color name="ink">#101820</color>
+</resources>

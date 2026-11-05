@@ -44,7 +44,7 @@
     <string name="search_hint">Search groups, people and activity</string>
     <string name="search_back">Back</string>
     <string name="search_prompt">Type to search your groups, people and expenses.</string>
-    <string name="search_no_results">No results for \"%1$s\"</string>
+    <string name="search_no_results">No results for "%1$s"</string>
     <string name="search_section_groups">Groups</string>
     <string name="search_section_people">People</string>
     <string name="search_section_activity">Activity</string>

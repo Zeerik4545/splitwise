@@ -1,6 +1,6 @@
 package com.example.splitwise.ui.main
 
-import androidx.annotation.StringRes
+import org.jetbrains.compose.resources.StringResource
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.AccountCircle
@@ -20,14 +20,18 @@ import com.example.splitwise.Account
 import com.example.splitwise.Activity
 import com.example.splitwise.GroupsAndPeople
 import com.example.splitwise.Overview
-import com.example.splitwise.R
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.nav_account
+import com.example.splitwise.resources.nav_activity
+import com.example.splitwise.resources.nav_groups_people
+import com.example.splitwise.resources.nav_overview
 
 /** Bottom-bar destinations, in display order. The first one is the start destination. */
-enum class TopLevelTab(val root: NavKey, @StringRes val label: Int, val icon: ImageVector) {
-    OVERVIEW(Overview, R.string.nav_overview, Icons.Default.Home),
-    GROUPS_AND_PEOPLE(GroupsAndPeople, R.string.nav_groups_people, Icons.Default.Group),
-    ACTIVITY(Activity, R.string.nav_activity, Icons.AutoMirrored.Filled.List),
-    ACCOUNT(Account, R.string.nav_account, Icons.Default.AccountCircle),
+enum class TopLevelTab(val root: NavKey, val label: StringResource, val icon: ImageVector) {
+    OVERVIEW(Overview, Res.string.nav_overview, Icons.Default.Home),
+    GROUPS_AND_PEOPLE(GroupsAndPeople, Res.string.nav_groups_people, Icons.Default.Group),
+    ACTIVITY(Activity, Res.string.nav_activity, Icons.AutoMirrored.Filled.List),
+    ACCOUNT(Account, Res.string.nav_account, Icons.Default.AccountCircle),
 }
 
 /**

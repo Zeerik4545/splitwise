@@ -8,7 +8,7 @@
     <string name="add_people_share_detail">Anyone with the link can join</string>
     <!-- %1$s the typed email -->
     <string name="add_people_invite">Invite “%1$s”</string>
-    <string name="add_people_invite_detail">They\'ll get an invitation to join</string>
+    <string name="add_people_invite_detail">They'll get an invitation to join</string>
     <!-- %1$s the typed name -->
     <string name="add_people_guest">Add “%1$s” as a guest</string>
     <string name="add_people_guest_detail">No account needed. You can split with them right away.</string>

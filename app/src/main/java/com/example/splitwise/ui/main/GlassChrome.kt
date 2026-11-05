@@ -104,7 +104,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -115,7 +115,9 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.example.splitwise.R
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.nav_show_tabs
+import com.example.splitwise.resources.search_clear
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.emptyBackdrop
@@ -434,7 +436,7 @@ internal fun GlassTabBar(
         }
         if (minimized || !open) {
             val press = rememberLiquidPress()
-            val description = stringResource(R.string.nav_show_tabs, stringResource(selected.label))
+            val description = stringResource(Res.string.nav_show_tabs, stringResource(selected.label))
             Box(
                 Modifier
                     .size(64.dp)
@@ -727,7 +729,7 @@ internal fun GlassSearchField(
         trailingIcon = {
             if (query.isNotEmpty()) {
                 IconButton(onClick = { onQueryChange("") }) {
-                    Icon(Icons.Default.Clear, contentDescription = stringResource(R.string.search_clear))
+                    Icon(Icons.Default.Clear, contentDescription = stringResource(Res.string.search_clear))
                 }
             }
         },

@@ -26,11 +26,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
-import com.example.splitwise.R
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.a11y_open_expense
 import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.ExpenseCategory
 import com.example.splitwise.data.model.Member
@@ -97,7 +98,7 @@ fun ExpenseItemRow(
     modifier: Modifier = Modifier,
     dated: Boolean = false,
 ) {
-    val openLabel = stringResource(R.string.a11y_open_expense, expense.title)
+    val openLabel = stringResource(Res.string.a11y_open_expense, expense.title)
     val stacked = LocalDensity.current.fontScale >= 1.5f
 
     Row(

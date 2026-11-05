@@ -14,12 +14,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.example.splitwise.R
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.activity_settlement
+import com.example.splitwise.resources.activity_settlement_subtitle
+import com.example.splitwise.resources.srow_open
+import com.example.splitwise.resources.srow_reversal
+import com.example.splitwise.resources.srow_reversed
 import com.example.splitwise.data.model.Settlement
 import com.example.splitwise.theme.TabularFigures
 import com.example.splitwise.ui.format.Formatters
@@ -39,14 +44,14 @@ fun SettlementRow(
     modifier: Modifier = Modifier,
 ) {
     val text = stringResource(
-        R.string.activity_settlement, nameOf(settlement.fromMemberId), nameOf(settlement.toMemberId), Formatters.money(settlement.amount),
+        Res.string.activity_settlement, nameOf(settlement.fromMemberId), nameOf(settlement.toMemberId), Formatters.money(settlement.amount),
     )
     val label = when {
-        settlement.isReversal -> stringResource(R.string.srow_reversal)
-        reversed -> stringResource(R.string.srow_reversed)
+        settlement.isReversal -> stringResource(Res.string.srow_reversal)
+        reversed -> stringResource(Res.string.srow_reversed)
         else -> null
     }
-    val open = stringResource(R.string.srow_open, listOfNotNull(text, label).joinToString(", "))
+    val open = stringResource(Res.string.srow_open, listOfNotNull(text, label).joinToString(", "))
     Column(modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -65,7 +70,7 @@ fun SettlementRow(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    stringResource(R.string.activity_settlement_subtitle, Formatters.shortDate(settlement.timestamp)),
+                    stringResource(Res.string.activity_settlement_subtitle, Formatters.shortDate(settlement.timestamp)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

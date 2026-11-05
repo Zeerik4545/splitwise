@@ -22,14 +22,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
-import com.example.splitwise.R
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.metro_pay_route_a11y
 import com.example.splitwise.theme.Ink
 import com.example.splitwise.theme.InkSoft
 import com.example.splitwise.ui.components.LineBadge
@@ -97,7 +98,7 @@ internal fun StationPair(
     textColor: Color = MaterialTheme.colorScheme.onSurface,
     mutedColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
-    val a11y = stringResource(R.string.metro_pay_route_a11y, from, to)
+    val a11y = stringResource(Res.string.metro_pay_route_a11y, from, to)
     val line = if (struck) mutedColor else lineColor
     val label = if (struck) mutedColor else textColor
     val strike = if (struck) TextDecoration.LineThrough else null

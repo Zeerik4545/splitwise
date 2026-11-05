@@ -16,7 +16,7 @@
     <string name="acct_profile_not_verified">Email not verified</string>
     <string name="acct_save">Save</string>
     <string name="acct_saved">Saved</string>
-    <string name="acct_save_failed">Couldn\'t save. Please try again.</string>
+    <string name="acct_save_failed">Couldn't save. Please try again.</string>
 
     <string name="acct_currency_title">Default currency</string>
     <string name="acct_currency_body">Preselected for new direct expenses and new groups. You can still pick another currency each time.</string>
@@ -41,12 +41,12 @@
     <string name="acct_password_confirm">Confirm new password</string>
     <string name="acct_password_change">Change password</string>
     <string name="acct_password_changed">Password changed</string>
-    <string name="acct_password_mismatch">The new passwords don\'t match</string>
+    <string name="acct_password_mismatch">The new passwords don't match</string>
     <string name="acct_password_err_wrong">The current password is incorrect</string>
     <string name="acct_password_err_weak">The new password is too weak. Use at least 6 characters.</string>
     <string name="acct_password_err_too_many">Too many attempts. Wait a moment and try again.</string>
-    <string name="acct_password_err_offline">You\'re offline. Check your connection and try again.</string>
-    <string name="acct_password_err_other">Couldn\'t change the password. Please try again.</string>
+    <string name="acct_password_err_offline">You're offline. Check your connection and try again.</string>
+    <string name="acct_password_err_other">Couldn't change the password. Please try again.</string>
     <string name="acct_sessions_heading">Sessions</string>
     <string name="acct_sessions_this_device">This device</string>
     <string name="acct_sessions_method">Signed in with %1$s</string>
@@ -64,7 +64,7 @@
     <string name="acct_privacy_deleted_heading">Deleted expenses</string>
     <string name="acct_privacy_deleted_body">Deleting an expense hides it from balances but keeps it, with its edit history, so it can be restored and so everyone can see what changed. It stays visible to the same people as before.</string>
     <string name="acct_privacy_device_heading">Stored on this device</string>
-    <string name="acct_privacy_device_body">Your sign-in session, a cache of your groups and expenses so the app works offline, and your preferences such as theme. Signing out ends the session; the cache and preferences stay until you clear the app\'s data.</string>
+    <string name="acct_privacy_device_body">Your sign-in session, a cache of your groups and expenses so the app works offline, and your preferences such as theme. Signing out ends the session; the cache and preferences stay until you clear the app's data.</string>
     <string name="acct_privacy_export">Export my data</string>
     <string name="acct_privacy_delete">Delete my account</string>
     <string name="acct_privacy_policy">Read the OweOrbit privacy policy</string>

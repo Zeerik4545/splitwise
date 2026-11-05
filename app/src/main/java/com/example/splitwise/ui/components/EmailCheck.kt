@@ -19,12 +19,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.example.splitwise.R
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.email_check_disposable
+import com.example.splitwise.resources.email_check_no_domain
+import com.example.splitwise.resources.email_check_no_mail
+import com.example.splitwise.resources.email_check_test
+import com.example.splitwise.resources.email_check_typo
+import com.example.splitwise.resources.email_check_use
 import com.example.splitwise.data.email.MailDomainChecker
 import com.example.splitwise.data.email.MailDomainStatus
 import com.example.splitwise.data.isPlausibleEmail
@@ -56,11 +62,11 @@ fun rememberEmailIssue(email: String): EmailIssue? {
 
 @Composable
 fun emailIssueText(issue: EmailIssue): String = when (issue) {
-    is EmailIssue.Typo -> stringResource(R.string.email_check_typo, issue.suggestion)
-    EmailIssue.TestAddress -> stringResource(R.string.email_check_test)
-    EmailIssue.Disposable -> stringResource(R.string.email_check_disposable)
-    EmailIssue.NoDomain -> stringResource(R.string.email_check_no_domain)
-    EmailIssue.NoMailServer -> stringResource(R.string.email_check_no_mail)
+    is EmailIssue.Typo -> stringResource(Res.string.email_check_typo, issue.suggestion)
+    EmailIssue.TestAddress -> stringResource(Res.string.email_check_test)
+    EmailIssue.Disposable -> stringResource(Res.string.email_check_disposable)
+    EmailIssue.NoDomain -> stringResource(Res.string.email_check_no_domain)
+    EmailIssue.NoMailServer -> stringResource(Res.string.email_check_no_mail)
 }
 
 /**
@@ -87,7 +93,7 @@ fun EmailWarning(issue: EmailIssue?, onUseSuggestion: (String) -> Unit, modifier
                 onClick = { onUseSuggestion(issue.suggestion) },
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.secondary),
                 modifier = Modifier.padding(start = 4.dp), // + 12dp content padding: the label lines up with the icon
-            ) { Text(stringResource(R.string.email_check_use, issue.suggestion)) }
+            ) { Text(stringResource(Res.string.email_check_use, issue.suggestion)) }
         }
     }
 }

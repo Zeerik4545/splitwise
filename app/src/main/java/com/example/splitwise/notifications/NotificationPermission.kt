@@ -20,11 +20,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.splitwise.R
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.notif_prompt_allow
+import com.example.splitwise.resources.notif_prompt_body
+import com.example.splitwise.resources.notif_prompt_not_now
+import com.example.splitwise.resources.notif_prompt_title
 import com.example.splitwise.data.SplitwiseRepository
 import com.example.splitwise.data.SyncState
 
@@ -74,10 +78,10 @@ fun NotificationPermissionPrompt(repository: SplitwiseRepository, prefs: SharedP
     if (me != null && circle > (baseline ?: Int.MAX_VALUE)) {
         AlertDialog(
             onDismissRequest = { answer(false) },
-            title = { Text(stringResource(R.string.notif_prompt_title)) },
-            text = { Text(stringResource(R.string.notif_prompt_body)) },
-            confirmButton = { Button(onClick = { answer(true) }) { Text(stringResource(R.string.notif_prompt_allow)) } },
-            dismissButton = { TextButton(onClick = { answer(false) }) { Text(stringResource(R.string.notif_prompt_not_now)) } },
+            title = { Text(stringResource(Res.string.notif_prompt_title)) },
+            text = { Text(stringResource(Res.string.notif_prompt_body)) },
+            confirmButton = { Button(onClick = { answer(true) }) { Text(stringResource(Res.string.notif_prompt_allow)) } },
+            dismissButton = { TextButton(onClick = { answer(false) }) { Text(stringResource(Res.string.notif_prompt_not_now)) } },
         )
     }
 }

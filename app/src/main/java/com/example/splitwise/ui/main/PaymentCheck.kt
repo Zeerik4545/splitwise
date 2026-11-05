@@ -17,10 +17,18 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
-import com.example.splitwise.R
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.action_cancel
+import com.example.splitwise.resources.pay_in_group
+import com.example.splitwise.resources.pcheck_dialog_body
+import com.example.splitwise.resources.pcheck_dialog_title
+import com.example.splitwise.resources.pcheck_looks_right
+import com.example.splitwise.resources.pcheck_not_received
+import com.example.splitwise.resources.pcheck_recorded
+import com.example.splitwise.resources.sdetail_someone
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.model.Settlement
 import com.example.splitwise.theme.OwedGreen
@@ -61,18 +69,18 @@ internal fun PaymentCheckRow(
     onLooksRight: () -> Unit,
     onNotReceived: () -> Unit,
 ) {
-    val name = payer?.name ?: stringResource(R.string.sdetail_someone)
+    val name = payer?.name ?: stringResource(Res.string.sdetail_someone)
     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         payer?.let { Box(Modifier.clearAndSetSemantics {}) { AvatarBadge(initials = it.initials, colorHex = it.avatarColorHex, size = 40.dp) } }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(stringResource(R.string.pcheck_recorded, name), style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(Res.string.pcheck_recorded, name), style = MaterialTheme.typography.bodyMedium)
             Text(
                 Formatters.money(settlement.amount),
                 style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TabularFigures),
                 color = OwedGreen,
             )
             Text(
-                listOfNotNull(groupName?.let { stringResource(R.string.pay_in_group, it) }, Formatters.shortDate(settlement.timestamp)).joinToString(" · "),
+                listOfNotNull(groupName?.let { stringResource(Res.string.pay_in_group, it) }, Formatters.shortDate(settlement.timestamp)).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -82,9 +90,9 @@ internal fun PaymentCheckRow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TextButton(onClick = onNotReceived, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
-                    Text(stringResource(R.string.pcheck_not_received))
+                    Text(stringResource(Res.string.pcheck_not_received))
                 }
-                FilledTonalButton(onClick = onLooksRight, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.pcheck_looks_right)) }
+                FilledTonalButton(onClick = onLooksRight, shape = MaterialTheme.shapes.small) { Text(stringResource(Res.string.pcheck_looks_right)) }
             }
         }
     }
@@ -95,13 +103,13 @@ internal fun PaymentCheckRow(
 internal fun NotReceivedDialog(settlement: Settlement, payerName: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.pcheck_dialog_title)) },
-        text = { Text(stringResource(R.string.pcheck_dialog_body, payerName, Formatters.money(settlement.amount))) },
+        title = { Text(stringResource(Res.string.pcheck_dialog_title)) },
+        text = { Text(stringResource(Res.string.pcheck_dialog_body, payerName, Formatters.money(settlement.amount))) },
         confirmButton = {
             Button(onClick = onConfirm, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) {
-                Text(stringResource(R.string.pcheck_not_received))
+                Text(stringResource(Res.string.pcheck_not_received))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_cancel)) } },
     )
 }

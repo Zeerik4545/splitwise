@@ -25,13 +25,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.example.splitwise.R
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.balance_card_title
+import com.example.splitwise.resources.balance_metric_owe
+import com.example.splitwise.resources.balance_metric_owed
+import com.example.splitwise.resources.balance_settled_up
+import com.example.splitwise.resources.balance_you_are_owed
+import com.example.splitwise.resources.balance_you_owe
+import com.example.splitwise.resources.m8_waiting_to_sync
+import com.example.splitwise.resources.mg_route_now
 import com.example.splitwise.domain.ledger.RouteStop
 import com.example.splitwise.domain.money.Money
 import com.example.splitwise.theme.Ink
@@ -73,7 +81,7 @@ fun BalanceSummaryCard(
             .padding(horizontal = 20.dp, vertical = 18.dp),
     ) {
         Text(
-            text = stringResource(R.string.balance_card_title, net.currency.code),
+            text = stringResource(Res.string.balance_card_title, net.currency.code),
             style = MaterialTheme.typography.labelLarge,
             color = PanelMuted,
         )
@@ -88,9 +96,9 @@ fun BalanceSummaryCard(
             Text(
                 text = stringResource(
                     when {
-                        net.isPositive -> R.string.balance_you_are_owed
-                        net.isNegative -> R.string.balance_you_owe
-                        else -> R.string.balance_settled_up
+                        net.isPositive -> Res.string.balance_you_are_owed
+                        net.isNegative -> Res.string.balance_you_owe
+                        else -> Res.string.balance_settled_up
                     }
                 ),
                 style = MaterialTheme.typography.titleSmall,
@@ -114,8 +122,8 @@ fun BalanceSummaryCard(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             maxItemsInEachRow = if (LocalDensity.current.fontScale >= 1.5f) 1 else 2, // large font: stack, so amounts don't wrap
         ) {
-            BalanceMetric(stringResource(R.string.balance_metric_owed), summary.youAreOwed, OwedGreenOnDark)
-            BalanceMetric(stringResource(R.string.balance_metric_owe), summary.youOwe, OwesOrangeOnDark)
+            BalanceMetric(stringResource(Res.string.balance_metric_owed), summary.youAreOwed, OwedGreenOnDark)
+            BalanceMetric(stringResource(Res.string.balance_metric_owe), summary.youOwe, OwesOrangeOnDark)
         }
     }
 }
@@ -127,7 +135,7 @@ fun BalanceSummaryCard(
 @Composable
 private fun RouteStrip(stops: List<RouteStop>, stopLabel: @Composable (RouteStop) -> String, lineColor: Color, panel: Color) {
     val pending = LocalPendingIds.current
-    val waiting = stringResource(R.string.m8_waiting_to_sync)
+    val waiting = stringResource(Res.string.m8_waiting_to_sync)
     val scale = LocalDensity.current.fontScale.coerceIn(1f, 2f)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val columns = (maxWidth / (88.dp * scale)).toInt().coerceIn(2, 4) // stops + terminus
@@ -143,7 +151,7 @@ private fun RouteStrip(stops: List<RouteStop>, stopLabel: @Composable (RouteStop
                 )
             }
             Station(
-                label = stringResource(R.string.mg_route_now), value = null,
+                label = stringResource(Res.string.mg_route_now), value = null,
                 lineColor = lineColor, panel = panel, hollow = false, terminus = true,
                 modifier = Modifier.weight(1f).semantics(mergeDescendants = true) {},
             )

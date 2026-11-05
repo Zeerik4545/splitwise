@@ -10,7 +10,7 @@
     <!-- TalkBack labels for the overflow items; %1$s is the expense title -->
     <string name="expense_detail_edit_label">Edit %1$s expense</string>
     <string name="expense_detail_delete_label">Delete %1$s expense</string>
-    <string name="expense_detail_unavailable_title">This expense isn\'t available anymore</string>
+    <string name="expense_detail_unavailable_title">This expense isn't available anymore</string>
     <string name="expense_detail_unavailable_body">It may have been deleted, or you no longer have access to it.</string>
     <!-- %1$s is a group name -->
     <string name="expense_detail_in_group">In %1$s</string>
@@ -32,7 +32,7 @@
     <!-- History -->
     <string name="expense_history_heading">History</string>
     <string name="expense_history_empty">No changes since it was added</string>
-    <string name="expense_history_failed">Couldn\'t load the history</string>
+    <string name="expense_history_failed">Couldn't load the history</string>
     <string name="expense_history_edited_by">Edited by %1$s</string>
     <string name="expense_history_deleted_by">Deleted by %1$s</string>
     <string name="expense_history_restored_by">Restored by %1$s</string>
@@ -55,8 +55,8 @@
     <!-- %1$s title, %2$s formatted total -->
     <string name="expense_delete_title">Delete %1$s for %2$s?</string>
     <plurals name="expense_delete_impact">
-        <item quantity="one">The balance for %d person will change.</item>
-        <item quantity="other">Balances for %d people will change.</item>
+        <item quantity="one">The balance for %1$d person will change.</item>
+        <item quantity="other">Balances for %1$d people will change.</item>
     </plurals>
     <string name="expense_delete_confirm">Delete</string>
     <string name="expense_delete_deleting">Deleting</string>
@@ -65,7 +65,7 @@
     <string name="expense_delete_done">Deleted %1$s</string>
     <string name="expense_delete_undo">Undo</string>
     <!-- %1$s is the error -->
-    <string name="expense_delete_error">Couldn\'t delete the expense: %1$s</string>
-    <string name="expense_restore_error">Couldn\'t restore the expense: %1$s</string>
+    <string name="expense_delete_error">Couldn't delete the expense: %1$s</string>
+    <string name="expense_restore_error">Couldn't restore the expense: %1$s</string>
     <string name="expense_delete_unknown_error">Something went wrong</string>
 </resources>

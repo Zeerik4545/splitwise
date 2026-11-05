@@ -46,8 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
@@ -56,7 +55,42 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.splitwise.R
+import org.jetbrains.compose.resources.getString
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.action_cancel
+import com.example.splitwise.resources.m8_waiting_to_sync
+import com.example.splitwise.resources.name_you
+import com.example.splitwise.resources.pay_char_count
+import com.example.splitwise.resources.sdetail_back
+import com.example.splitwise.resources.sdetail_date
+import com.example.splitwise.resources.sdetail_direct
+import com.example.splitwise.resources.sdetail_in_group
+import com.example.splitwise.resources.sdetail_more_options
+import com.example.splitwise.resources.sdetail_note
+import com.example.splitwise.resources.sdetail_paid
+import com.example.splitwise.resources.sdetail_paid_you
+import com.example.splitwise.resources.sdetail_reason
+import com.example.splitwise.resources.sdetail_reason_error
+import com.example.splitwise.resources.sdetail_reason_value
+import com.example.splitwise.resources.sdetail_recorded_by
+import com.example.splitwise.resources.sdetail_reverse
+import com.example.splitwise.resources.sdetail_reverse_body_paid_you
+import com.example.splitwise.resources.sdetail_reverse_body_you_paid
+import com.example.splitwise.resources.sdetail_reverse_confirm
+import com.example.splitwise.resources.sdetail_reverse_failed
+import com.example.splitwise.resources.sdetail_reverse_label
+import com.example.splitwise.resources.sdetail_reverse_title
+import com.example.splitwise.resources.sdetail_someone
+import com.example.splitwise.resources.sdetail_status_reversal
+import com.example.splitwise.resources.sdetail_status_reversal_unknown
+import com.example.splitwise.resources.sdetail_status_reversed
+import com.example.splitwise.resources.sdetail_title
+import com.example.splitwise.resources.sdetail_unavailable_body
+import com.example.splitwise.resources.sdetail_unavailable_title
+import com.example.splitwise.resources.sdetail_view_original
+import com.example.splitwise.resources.sdetail_view_reversal
+import com.example.splitwise.resources.sdetail_you_paid
+import com.example.splitwise.resources.srow_reversal
 import com.example.splitwise.data.SyncState
 import com.example.splitwise.data.model.Settlement
 import com.example.splitwise.domain.ledger.SettlementPolicy
@@ -108,15 +142,15 @@ fun SettlementDetailScreen(
             GlassTopAppBar(
                 hazeState = topBarHaze,
                 scrolled = scroll.canScrollBackward,
-                title = { Text(stringResource(R.string.sdetail_title), Modifier.semantics { heading() }) },
+                title = { Text(stringResource(Res.string.sdetail_title), Modifier.semantics { heading() }) },
                 navigationIcon = {
-                    GlassIconButton(onClick = onBack, icon = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.sdetail_back))
+                    GlassIconButton(onClick = onBack, icon = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.sdetail_back))
                 },
                 actions = {
                     // Reversing is the only action, so there's no menu for who can't reverse.
                     if (settlement != null && me != null && viewModel.canReverse(settlement)) {
-                        val reverseLabel = stringResource(R.string.sdetail_reverse_label, Formatters.money(settlement.amount))
-                        val moreLabel = stringResource(R.string.sdetail_more_options)
+                        val reverseLabel = stringResource(Res.string.sdetail_reverse_label, Formatters.money(settlement.amount))
+                        val moreLabel = stringResource(Res.string.sdetail_more_options)
                         val menuAnchor = rememberGlassMenuAnchor()
                         Box {
                             GlassIconButton(
@@ -127,7 +161,7 @@ fun SettlementDetailScreen(
                             )
                             GlassMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, anchor = menuAnchor, title = moreLabel) {
                                 GlassMenuItem(
-                                    text = stringResource(R.string.sdetail_reverse),
+                                    text = stringResource(Res.string.sdetail_reverse),
                                     onClick = { menuOpen = false; confirming = true },
                                     modifier = Modifier.semantics { contentDescription = reverseLabel },
                                 )
@@ -159,9 +193,9 @@ fun SettlementDetailScreen(
             !uiState.isLoaded || sync == SyncState.Loading -> LoadingState(modifier)
             sync is SyncState.Failed && !sync.permissionDenied -> ErrorState(sync.message, viewModel::retrySync, modifier)
             else -> Column(modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.sdetail_unavailable_title), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.sdetail_unavailable_body), style = MaterialTheme.typography.bodyMedium)
-                Button(onClick = onBack, shape = MaterialTheme.shapes.small, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.sdetail_back)) }
+                Text(stringResource(Res.string.sdetail_unavailable_title), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(Res.string.sdetail_unavailable_body), style = MaterialTheme.typography.bodyMedium)
+                Button(onClick = onBack, shape = MaterialTheme.shapes.small, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.sdetail_back)) }
             }
         }
     }
@@ -179,8 +213,8 @@ private fun SettlementDetailContent(
     modifier: Modifier,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val someone = stringResource(R.string.sdetail_someone)
-    val you = stringResource(R.string.name_you)
+    val someone = stringResource(Res.string.sdetail_someone)
+    val you = stringResource(Res.string.name_you)
     val known = remember(uiState) { uiState.displayMembers.associateBy { it.id } }
     val nameOf: (String) -> String = { known[it]?.name ?: someone }
     val amount = Formatters.money(settlement.amount)
@@ -193,16 +227,15 @@ private fun SettlementDetailContent(
     var reverseError by rememberSaveable { mutableStateOf<String?>(null) }
     var reversing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val resources = LocalResources.current
 
     Column(
         modifier = modifier.padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         val who = when (meId) {
-            settlement.fromMemberId -> stringResource(R.string.sdetail_you_paid, nameOf(settlement.toMemberId))
-            settlement.toMemberId -> stringResource(R.string.sdetail_paid_you, nameOf(settlement.fromMemberId))
-            else -> stringResource(R.string.sdetail_paid, nameOf(settlement.fromMemberId), nameOf(settlement.toMemberId))
+            settlement.fromMemberId -> stringResource(Res.string.sdetail_you_paid, nameOf(settlement.toMemberId))
+            settlement.toMemberId -> stringResource(Res.string.sdetail_paid_you, nameOf(settlement.fromMemberId))
+            else -> stringResource(Res.string.sdetail_paid, nameOf(settlement.fromMemberId), nameOf(settlement.toMemberId))
         }
         val groupName = settlement.groupId?.let { id -> uiState.groups.find { it.group.id == id }?.group?.name }
         val line = settlement.groupId?.let { lineColorFor(it).fill } ?: MaterialTheme.colorScheme.primary
@@ -214,13 +247,13 @@ private fun SettlementDetailContent(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ContextChip(
                         settlement.groupId,
-                        if (settlement.groupId != null) stringResource(R.string.sdetail_in_group, groupName ?: someone) else stringResource(R.string.sdetail_direct),
+                        if (settlement.groupId != null) stringResource(Res.string.sdetail_in_group, groupName ?: someone) else stringResource(Res.string.sdetail_direct),
                         groupName,
                         Modifier.weight(1f, fill = false),
                     )
                     when {
-                        reversal != null -> StatusCapsule(stringResource(R.string.sdetail_status_reversed))
-                        settlement.reversalOf != null -> StatusCapsule(stringResource(R.string.srow_reversal))
+                        reversal != null -> StatusCapsule(stringResource(Res.string.sdetail_status_reversed))
+                        settlement.reversalOf != null -> StatusCapsule(stringResource(Res.string.srow_reversal))
                     }
                 }
                 Column {
@@ -241,7 +274,7 @@ private fun SettlementDetailContent(
                     textColor = PanelText,
                     mutedColor = PanelMuted,
                 )
-                Text(stringResource(R.string.sdetail_date, Formatters.shortDate(settlement.timestamp)), style = MaterialTheme.typography.bodyMedium, color = PanelMuted)
+                Text(stringResource(Res.string.sdetail_date, Formatters.shortDate(settlement.timestamp)), style = MaterialTheme.typography.bodyMedium, color = PanelMuted)
             }
         }
         PendingLabel(settlement.id) // M8
@@ -251,28 +284,28 @@ private fun SettlementDetailContent(
         // the note, who recorded it.
         Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainerLow)) {
             if (reversal != null) {
-                DetailRow(Icons.Outlined.ChatBubbleOutline, stringResource(R.string.sdetail_reason_value, reversal.reason))
+                DetailRow(Icons.Outlined.ChatBubbleOutline, stringResource(Res.string.sdetail_reason_value, reversal.reason))
                 DetailRow(
                     Icons.AutoMirrored.Outlined.Undo,
-                    stringResource(R.string.sdetail_view_reversal),
-                    supporting = if (reversal.id in pending) stringResource(R.string.m8_waiting_to_sync) else null,
+                    stringResource(Res.string.sdetail_view_reversal),
+                    supporting = if (reversal.id in pending) stringResource(Res.string.m8_waiting_to_sync) else null,
                 ) { onOpenSettlement(reversal.id) }
             }
             if (settlement.reversalOf != null) {
                 DetailRow(
                     Icons.AutoMirrored.Outlined.Undo,
-                    original?.let { stringResource(R.string.sdetail_status_reversal, Formatters.shortDate(it.timestamp)) }
-                        ?: stringResource(R.string.sdetail_status_reversal_unknown),
+                    original?.let { stringResource(Res.string.sdetail_status_reversal, Formatters.shortDate(it.timestamp)) }
+                        ?: stringResource(Res.string.sdetail_status_reversal_unknown),
                 )
-                DetailRow(Icons.Outlined.ChatBubbleOutline, stringResource(R.string.sdetail_reason_value, settlement.reason))
-                if (original != null) DetailRow(Icons.Outlined.Payments, stringResource(R.string.sdetail_view_original)) { onOpenSettlement(original.id) }
+                DetailRow(Icons.Outlined.ChatBubbleOutline, stringResource(Res.string.sdetail_reason_value, settlement.reason))
+                if (original != null) DetailRow(Icons.Outlined.Payments, stringResource(Res.string.sdetail_view_original)) { onOpenSettlement(original.id) }
             }
             if (settlement.note.isNotBlank()) {
-                DetailRow(Icons.AutoMirrored.Outlined.Notes, settlement.note, overline = stringResource(R.string.sdetail_note))
+                DetailRow(Icons.AutoMirrored.Outlined.Notes, settlement.note, overline = stringResource(Res.string.sdetail_note))
             }
             DetailRow(
                 Icons.Outlined.Person,
-                stringResource(R.string.sdetail_recorded_by, if (settlement.createdBy == meId) you else nameOf(settlement.createdBy)),
+                stringResource(Res.string.sdetail_recorded_by, if (settlement.createdBy == meId) you else nameOf(settlement.createdBy)),
                 divider = false,
             )
         }
@@ -283,25 +316,25 @@ private fun SettlementDetailContent(
         val other = nameOf(if (youPaid) settlement.toMemberId else settlement.fromMemberId)
         AlertDialog(
             onDismissRequest = { if (!reversing) onDismissConfirm() },
-            title = { Text(stringResource(R.string.sdetail_reverse_title)) },
+            title = { Text(stringResource(Res.string.sdetail_reverse_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
                         stringResource(
-                            if (youPaid) R.string.sdetail_reverse_body_you_paid else R.string.sdetail_reverse_body_paid_you,
+                            if (youPaid) Res.string.sdetail_reverse_body_you_paid else Res.string.sdetail_reverse_body_paid_you,
                             amount, other,
                         ),
                     )
-                    val errorText = if (reasonError) stringResource(R.string.sdetail_reason_error) else null
+                    val errorText = if (reasonError) stringResource(Res.string.sdetail_reason_error) else null
                     OutlinedTextField(
                         value = reason,
                         onValueChange = {
                             if (it.length <= SettlementPolicy.MAX_REASON_LENGTH) reason = it
                             reasonError = false
                         },
-                        label = { Text(stringResource(R.string.sdetail_reason)) },
+                        label = { Text(stringResource(Res.string.sdetail_reason)) },
                         isError = errorText != null,
-                        supportingText = { Text(errorText ?: stringResource(R.string.pay_char_count, reason.length, SettlementPolicy.MAX_REASON_LENGTH)) },
+                        supportingText = { Text(errorText ?: stringResource(Res.string.pay_char_count, reason.length, SettlementPolicy.MAX_REASON_LENGTH)) },
                         modifier = Modifier.fillMaxWidth().semantics { errorText?.let { error(it) } },
                     )
                 }
@@ -319,14 +352,14 @@ private fun SettlementDetailContent(
                             val result = viewModel.reverseSettlement(settlement.id, reason)
                             reversing = false
                             onDismissConfirm()
-                            reverseError = result.exceptionOrNull()?.let { it.message ?: resources.getString(R.string.sdetail_reverse_failed) }
+                            reverseError = result.exceptionOrNull()?.let { it.message ?: getString(Res.string.sdetail_reverse_failed) }
                             if (result.isSuccess) reason = ""
                         }
                     },
-                ) { Text(stringResource(R.string.sdetail_reverse_confirm)) }
+                ) { Text(stringResource(Res.string.sdetail_reverse_confirm)) }
             },
             dismissButton = {
-                TextButton(enabled = !reversing, onClick = onDismissConfirm) { Text(stringResource(R.string.action_cancel)) }
+                TextButton(enabled = !reversing, onClick = onDismissConfirm) { Text(stringResource(Res.string.action_cancel)) }
             },
         )
     }

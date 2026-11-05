@@ -4,7 +4,7 @@
     <string name="pay_title">Record payment</string>
     <string name="pay_cancel">Cancel payment</string>
     <string name="pay_nothing_title">Nothing to settle</string>
-    <string name="pay_nothing_body">You\'re all settled up here, so there\'s no payment to record.</string>
+    <string name="pay_nothing_body">You're all settled up here, so there's no payment to record.</string>
     <string name="pay_not_party">You can only record payments you made or received.</string>
     <!-- %1$s is a person's name, %2$s a formatted amount -->
     <string name="pay_you_owe">You owe %1$s %2$s</string>
@@ -14,13 +14,13 @@
     <string name="pay_direct">Direct, not in a group</string>
     <!-- %1$s is a currency code, e.g. USD -->
     <string name="pay_amount">Amount (%1$s)</string>
-    <string name="pay_amount_over">That\'s more than the %1$s owed. Enter %1$s or less.</string>
+    <string name="pay_amount_over">That's more than the %1$s owed. Enter %1$s or less.</string>
     <string name="pay_settled_now">This debt is already settled.</string>
     <string name="pay_note">Note (optional)</string>
     <string name="pay_char_count">%1$d / %2$d</string>
     <string name="pay_record">Record payment</string>
     <string name="pay_recording">Recording…</string>
-    <string name="pay_save_failed">Couldn\'t record the payment. Try again.</string>
+    <string name="pay_save_failed">Couldn't record the payment. Try again.</string>
 
     <!-- M6 settlement detail (ui/settlement/SettlementDetailScreen.kt) -->
     <string name="sdetail_title">Payment</string>
@@ -49,13 +49,13 @@
     <string name="sdetail_reverse_label">Reverse payment of %1$s</string>
     <string name="sdetail_reverse_title">Reverse this payment?</string>
     <!-- %1$s amount, %2$s the other person's name -->
-    <string name="sdetail_reverse_body_you_paid">This records %1$s going back from %2$s to you, so you\'ll owe %2$s %1$s more than now. The original payment stays in the history.</string>
+    <string name="sdetail_reverse_body_you_paid">This records %1$s going back from %2$s to you, so you'll owe %2$s %1$s more than now. The original payment stays in the history.</string>
     <string name="sdetail_reverse_body_paid_you">This records %1$s going back from you to %2$s, so %2$s will owe you %1$s more than now. The original payment stays in the history.</string>
     <string name="sdetail_reason">Reason (required)</string>
-    <string name="sdetail_reason_error">Say briefly why you\'re reversing it</string>
+    <string name="sdetail_reason_error">Say briefly why you're reversing it</string>
     <string name="sdetail_reverse_confirm">Reverse payment</string>
-    <string name="sdetail_reverse_failed">Couldn\'t reverse the payment. Try again.</string>
-    <string name="sdetail_unavailable_title">This payment isn\'t available</string>
+    <string name="sdetail_reverse_failed">Couldn't reverse the payment. Try again.</string>
+    <string name="sdetail_unavailable_title">This payment isn't available</string>
     <string name="sdetail_unavailable_body">You may no longer have access to it.</string>
     <string name="sdetail_someone">Someone</string>
 
