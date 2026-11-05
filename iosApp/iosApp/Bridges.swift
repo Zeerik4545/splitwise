@@ -13,10 +13,13 @@ final class Bridges: NSObject, IosBridges {
     }
 
     /// Android: PhoneNumberUtils.formatNumber, which keeps the number's original format (international when typed
-    /// with "+", else national) and doesn't require a valid number.
+    /// with "+" or an IDD such as "00", else national) and doesn't require a valid number. PhoneNumberKit strips the
+    /// IDD, so a number from another country ("0092 300 1234567" in AE) is shown international to keep its code.
     func formatPhone(phone: String, countryIso: String) -> String? {
         guard let parsed = try? phones.parse(phone, withRegion: countryIso, ignoreType: true) else { return nil }
-        return phones.format(parsed, toType: phone.trimmingCharacters(in: .whitespaces).hasPrefix("+") ? .international : .national)
+        let national = !phone.trimmingCharacters(in: .whitespaces).hasPrefix("+")
+            && parsed.countryCode == phones.countryCode(for: countryIso)
+        return phones.format(parsed, toType: national ? .national : .international)
     }
 
     /// Phase 5 step B: GIDSignIn.
