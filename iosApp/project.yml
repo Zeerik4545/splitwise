@@ -6,6 +6,12 @@ options:
     iOS: "16.0"
   createIntermediateGroups: true
 
+packages:
+  Firebase:
+    url: https://github.com/firebase/firebase-ios-sdk
+    # GitLive 2.7.0 is compiled against the Firebase iOS 11.8 headers: stay on 11.8.x.
+    minorVersion: 11.8.0
+
 targets:
   iosApp:
     type: application
@@ -40,6 +46,12 @@ targets:
           fi
           cd "$SRCROOT/.."
           ./gradlew :shared:embedAndSignAppleFrameworkForXcode
+    # Phase 3: the shared Firebase layer (GitLive) calls these; the static Shared framework leaves their symbols to this link.
+    dependencies:
+      - package: Firebase
+        product: FirebaseAuth
+      - package: Firebase
+        product: FirebaseFirestore
 
 schemes:
   iosApp:

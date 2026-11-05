@@ -3,6 +3,10 @@ import SwiftUI
 
 @main
 struct iOSApp: App {
+    init() {
+        FirebaseSetup.configure()
+    }
+
     var body: some Scene {
         WindowGroup {
             ComposeView().ignoresSafeArea()

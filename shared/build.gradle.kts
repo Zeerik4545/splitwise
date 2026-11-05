@@ -7,6 +7,13 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// For the iOS test executable's link (see getTest("DEBUG") below)
+val firebaseProducts = rootDir.resolve("iosApp/build/DerivedData/Build/Products/Debug-iphonesimulator")
+val firebaseTestLink = layout.buildDirectory.dir("firebase-test-link")
+val xcodeDeveloper = System.getenv("DEVELOPER_DIR") ?: "/Applications/Xcode.app/Contents/Developer"
+val xcodeToolchain = "$xcodeDeveloper/Toolchains/XcodeDefault.xctoolchain"
+val simulatorSdk = "$xcodeDeveloper/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator.sdk"
+
 kotlin {
     jvmToolchain(17)
     // expect class PlatformLocale / PlatformTimeZone / interface PlatformSerializable (Beta in Kotlin 2.3)
@@ -27,6 +34,16 @@ kotlin {
             isStatic = true
         }
     }
+
+    // The iOS test executable (Phase 3). GitLive's cinterop klibs add `-framework FirebaseAuth / FirebaseCore /
+    // FirebaseFirestore / FirebaseFirestoreInternal` to every executable. The app gets those from SwiftPM; the test links
+    // the same objects from iosApp's Debug simulator build, so build the app first (docs/IOS_PORT.md "Phase 3 log").
+    iosSimulatorArm64().binaries.getTest("DEBUG").linkerOpts(
+        "-F", firebaseProducts.path, "-F", firebaseTestLink.get().asFile.path,
+        "-framework", "absl", "-framework", "grpc", "-framework", "grpcpp", "-framework", "openssl_grpc",
+        "-L", "$xcodeToolchain/usr/lib/swift/iphonesimulator", "-L", "$simulatorSdk/usr/lib/swift",
+        "-lc++", "-lz", "-lsqlite3", "-framework", "Security", "-framework", "SystemConfiguration",
+    )
 
     sourceSets {
         // Phase 1–2: only what the moved domain and data code needs, so the Android app's classpath barely moves
@@ -64,3 +81,26 @@ kotlin {
         }
     }
 }
+
+// SwiftPM builds FirebaseAuth, FirebaseCore, FirebaseFirestore & co. as plain .o files, not frameworks. Pack them into one
+// static archive and give it the three framework names the klibs ask for; the linker then pulls only what the tests use.
+val packFirebaseForIosTests by tasks.registering(Exec::class) {
+    val products = firebaseProducts
+    val out = firebaseTestLink.get().asFile
+    inputs.files(fileTree(products) { include("*.o") })
+    outputs.dir(out)
+    doFirst {
+        if (!products.resolve("FirebaseCore.o").exists()) {
+            throw GradleException("The iOS tests link iosApp's Firebase build: run the iosApp xcodebuild (docs/IOS_PORT.md) first")
+        }
+        out.mkdirs()
+    }
+    workingDir(out)
+    commandLine(
+        "sh", "-c",
+        "libtool -static -no_warning_for_no_symbols -o libFirebaseSPM.a \"\$1\"/*.o && " +
+            "for n in FirebaseAuth FirebaseCore FirebaseFirestore; do mkdir -p \$n.framework && cp libFirebaseSPM.a \$n.framework/\$n; done",
+        "sh", products.path,
+    )
+}
+tasks.matching { it.name == "linkDebugTestIosSimulatorArm64" }.configureEach { dependsOn(packFirebaseForIosTests) }
