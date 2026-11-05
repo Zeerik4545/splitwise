@@ -59,7 +59,7 @@ private val LinesDark = listOf(
 @Composable @ReadOnlyComposable
 fun lineColorFor(groupId: String): LineColor {
     val lines = if (onDarkSurface) LinesDark else LinesLight
-    return lines[Math.floorMod(groupId.hashCode(), lines.size)]
+    return lines[groupId.hashCode().mod(lines.size)]
 }
 
 // Material 3 light roles.

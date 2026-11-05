@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.window.DialogProperties
 import platform.Foundation.NSCharacterSet
 import platform.Foundation.NSMutableCharacterSet
 import platform.Foundation.NSString
@@ -135,6 +136,10 @@ actual fun SystemBarStyle(lightIcons: Boolean) {
         onDispose { app.setStatusBarStyle(before, animated = true) }
     }
 }
+
+// The content pads for the bars and the keyboard itself (windowInsetsPadding), as on Android.
+actual fun edgeToEdgeDialogProperties() =
+    DialogProperties(usePlatformDefaultWidth = false, usePlatformInsets = false, useSoftwareKeyboardInset = false)
 
 @Composable
 actual fun dynamicColorScheme(dark: Boolean): ColorScheme? = null

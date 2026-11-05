@@ -84,7 +84,7 @@ import kotlinx.coroutines.delay
 private const val SUBMIT = "submit"
 private const val GOOGLE = "google"
 private const val RESEND = "resend"
-internal const val RESEND_COOLDOWN_SECONDS = 60
+const val RESEND_COOLDOWN_SECONDS = 60
 
 /** Top-level gate: never renders sign-in UI while the session is still restoring. */
 @Composable

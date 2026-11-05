@@ -4,6 +4,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalAccessorScope
 import androidx.compose.runtime.compositionLocalWithComputedDefaultOf
+import androidx.compose.ui.window.DialogProperties
 
 // What the UI asks of the operating system (docs/IOS_PORT.md, Phase 4 step B). Android: Intents, the Activity's
 // window and SharedPreferences, exactly as the screens did before; iOS: UIKit, UserNotifications, NSUserDefaults.
@@ -58,6 +59,9 @@ expect fun BackHandler(enabled: Boolean = true, onBack: () -> Unit)
  */
 @Composable
 expect fun SystemBarStyle(lightIcons: Boolean)
+
+/** A full-width dialog drawn under the system bars; its content pads for them itself. */
+expect fun edgeToEdgeDialogProperties(): DialogProperties
 
 /** The wallpaper-based colour scheme (Android 12+), or null where there is none (older Android, iOS). */
 @Composable

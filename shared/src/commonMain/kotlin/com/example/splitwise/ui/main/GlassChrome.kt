@@ -250,7 +250,8 @@ internal class LiquidPress(internal val touch: Boolean = true) : IndicationNodeF
 
     override fun create(interactionSource: InteractionSource): DelegatableNode = LiquidLightNode(this, interactionSource)
     override fun equals(other: Any?) = this === other
-    override fun hashCode() = System.identityHashCode(this)
+    // Any's identity hash, as System.identityHashCode was (IndicationNodeFactory re-declares hashCode abstract).
+    override fun hashCode() = super.hashCode()
 }
 
 @Composable
@@ -271,7 +272,7 @@ internal fun Modifier.liquidPress(press: LiquidPress, shape: Shape): Modifier =
  * Scale at press [progress]: [grow] along the [longerSide], at most 8%, so a 40dp button swells 8% and a full-width one
  * about 1%. [progress] overshoots both ways on its spring, so the release dips just under 1 before settling.
  */
-internal fun liquidSwell(progress: Float, longerSide: Float, grow: Float, still: Boolean): Float =
+fun liquidSwell(progress: Float, longerSide: Float, grow: Float, still: Boolean): Float =
     if (still || longerSide <= 0f) 1f else 1f + progress * (grow / longerSide).coerceAtMost(0.08f)
 
 private fun GraphicsLayerScope.swell(press: LiquidPress) {
@@ -436,9 +437,9 @@ private val FoldSpring = spring(dampingRatio = 0.8f, stiffness = 380f, visibilit
  * under a finger counts, so TalkBack's and tests' scroll actions, and scrolling by code, leave the bar as it is.
  */
 @Stable
-internal class TabBarMinimize(private val travel: Float) : NestedScrollConnection {
+class TabBarMinimize(private val travel: Float) : NestedScrollConnection {
     var minimized by mutableStateOf(false)
-    internal var touching = false
+    var touching = false
 
     /** Scrolled so far in one direction: negative is on down the page. */
     private var run = 0f
@@ -474,7 +475,7 @@ internal fun Modifier.minimizeOnScroll(state: TabBarMinimize): Modifier =
  * thumb that slides between them like the tab bar's selection.
  */
 @Composable
-internal fun GlassSegmentedRow(
+fun GlassSegmentedRow(
     options: List<String>,
     selected: Int,
     onSelect: (Int) -> Unit,

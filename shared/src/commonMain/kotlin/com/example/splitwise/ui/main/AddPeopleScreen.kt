@@ -97,7 +97,7 @@ import kotlinx.coroutines.launch
  * The registered user a typed email or phone number belongs to, or null (SplitwiseViewModel.findUser; the shell
  * provides it). Lets Add people offer someone who isn't a friend or co-member yet.
  */
-internal val LocalFindUser = compositionLocalOf<suspend (String) -> Member?> { { null } }
+val LocalFindUser = compositionLocalOf<suspend (String) -> Member?> { { null } }
 
 /**
  * Someone picked on the Add people screen: a Splitwise user ([memberId]: a friend, co-member, or someone found by
@@ -129,7 +129,7 @@ fun planAddPeople(picks: List<PersonPick>, isOwner: Boolean): AddPeoplePlan {
 }
 
 /** The same person: the same account, else (neither has one) the same address, else (neither has that) the same name. */
-internal fun PersonPick.isSame(other: PersonPick): Boolean = when {
+fun PersonPick.isSame(other: PersonPick): Boolean = when {
     memberId != null || other.memberId != null -> memberId == other.memberId
     email != null || other.email != null -> email?.let(Invitation::normalize) == other.email?.let(Invitation::normalize)
     else -> name.trim().equals(other.name.trim(), ignoreCase = true)
@@ -152,7 +152,7 @@ private val PicksSaver = listSaver<List<PersonPick>, String>(
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun AddPeopleScreen(
+fun AddPeopleScreen(
     people: List<Member>,
     myEmail: String,
     takenEmails: Set<String>,

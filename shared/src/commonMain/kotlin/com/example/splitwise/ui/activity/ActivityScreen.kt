@@ -1,5 +1,6 @@
 package com.example.splitwise.ui.activity
 
+import kotlin.time.Clock
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -151,7 +152,7 @@ fun ActivityScreen(
     ) {
         val matches = events.filtered(filter, query)
         val visible = matches.pageWindow(pages)
-        val days = groupByDay(visible, System.currentTimeMillis())
+        val days = groupByDay(visible, Clock.System.now().toEpochMilliseconds())
         Column(Modifier.fillMaxSize()) {
             OutlinedTextField(
                 value = query,

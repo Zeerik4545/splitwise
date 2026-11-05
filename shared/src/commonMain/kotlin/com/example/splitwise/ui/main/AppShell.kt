@@ -1,5 +1,6 @@
 package com.example.splitwise.ui.main
 
+import kotlin.time.Clock
 import com.example.splitwise.ui.platform.rememberStringSetStore
 import com.example.splitwise.domain.ledger.SettlementPolicy
 import com.example.splitwise.ExpenseDetail
@@ -346,7 +347,7 @@ private fun ShellNavDisplay(
     val confirmedPayments = remember { ConfirmedPayments(confirmedStore) }
     val confirmed by confirmedPayments.ids.collectAsStateWithLifecycle()
     val paymentChecks = remember(uiState.allSettlements, confirmed, currentUser.id) {
-        SettlementPolicy.toConfirm(currentUser.id, uiState.allSettlements, confirmed, System.currentTimeMillis())
+        SettlementPolicy.toConfirm(currentUser.id, uiState.allSettlements, confirmed, Clock.System.now().toEpochMilliseconds())
     }
     val notReceived: (com.example.splitwise.data.model.Settlement) -> Unit = { payment ->
         shellScope.launch {

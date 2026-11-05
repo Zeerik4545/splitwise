@@ -22,7 +22,7 @@ import androidx.compose.material.icons.outlined.Work
 import androidx.compose.ui.graphics.vector.ImageVector
 
 /** Decorative icon for a category name the user made up (group or expense), picked from its words; else a generic category icon. */
-internal fun iconForCustomCategory(name: String): ImageVector {
+fun iconForCustomCategory(name: String): ImageVector {
     // The earliest word that names something wins: "Chai with team" is chai, not work.
     return name.lowercase().split(' ').firstNotNullOfOrNull { word ->
         CustomCategoryIcons.firstOrNull { (keys, _) -> keys.any(word::startsWith) }?.second

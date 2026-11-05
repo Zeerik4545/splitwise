@@ -1,5 +1,6 @@
 package com.example.splitwise.ui.expense.composer
 
+import kotlin.time.Clock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -672,13 +673,13 @@ private fun Capsule(
 @Composable
 internal fun DateCapsules(selected: Long, locale: PlatformLocale, onPick: (Long) -> Unit, onChoose: () -> Unit) {
     val yesterday = remember { thisTimeYesterday() }
-    val isToday = sameDay(selected, System.currentTimeMillis())
+    val isToday = sameDay(selected, Clock.System.now().toEpochMilliseconds())
     val isYesterday = sameDay(selected, yesterday)
     Row(
         Modifier.bleed(16.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Capsule(stringResource(Res.string.activity_day_today), isToday, onClick = { onPick(System.currentTimeMillis()) })
+        Capsule(stringResource(Res.string.activity_day_today), isToday, onClick = { onPick(Clock.System.now().toEpochMilliseconds()) })
         Capsule(stringResource(Res.string.activity_day_yesterday), isYesterday, onClick = { onPick(yesterday) })
         val other = !isToday && !isYesterday
         Capsule(

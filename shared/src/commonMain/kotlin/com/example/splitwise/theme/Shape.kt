@@ -83,7 +83,7 @@ private const val Smoothing = 0.6f
  * leaves the first edge, then three cubics (ease-in, the circular arc as one cubic, ease-out), the last ending on the
  * second edge. From Figma's "Desperately seeking squircles" (figma-squircle, MIT).
  */
-internal fun continuousCorner(radius: Float, budget: Float): FloatArray {
+fun continuousCorner(radius: Float, budget: Float): FloatArray {
     val r = radius.coerceIn(0f, budget)
     if (r == 0f) return FloatArray(20)
     val smoothing = min(Smoothing, budget / r - 1f) // gives way where the edges are too short for it

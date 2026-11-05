@@ -63,7 +63,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.window.DialogProperties
+import com.example.splitwise.ui.platform.edgeToEdgeDialogProperties
 import com.example.splitwise.resources.Res
 import com.example.splitwise.resources.contacts_add
 import com.example.splitwise.resources.contacts_add_count
@@ -205,7 +205,7 @@ internal fun FullScreenDialog(
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    Dialog(onDismissRequest = onDismiss, properties = edgeToEdgeDialogProperties()) {
         // No scrim bands at the bars, and bar icons that read on our ground.
         SystemBarStyle(lightIcons = MaterialTheme.colorScheme.background.luminance() <= 0.5f)
         // No tab pill in here, so the state views need no room for it.
@@ -330,4 +330,5 @@ internal fun PickRow(title: String, detail: String?, selected: Boolean?, onToggl
 
 /** First letters of the first two words, whole code points so an emoji initial stays intact. */
 private fun initialsOf(name: String) = name.split(' ').filter { it.isNotBlank() }.take(2)
-    .joinToString("") { String(Character.toChars(it.codePointAt(0))).uppercase() }.ifEmpty { "?" }
+    .joinToString("") { it.take(if (it.length > 1 && it[0].isHighSurrogate() && it[1].isLowSurrogate()) 2 else 1).uppercase() }
+    .ifEmpty { "?" }

@@ -302,7 +302,7 @@ fun ExpenseForm.toExpense(id: String, createdBy: String, version: Int, locale: P
         title = title.trim().ifEmpty { category.displayName },
         total = allocation.total!!,
         paidById = payerId,
-        splits = allocation.shares.toSortedMap().map { (member, amount) -> Split(member, amount) },
+        splits = allocation.shares.entries.sortedBy { it.key }.map { (member, amount) -> Split(member, amount) },
         category = category,
         timestamp = dateMillis,
         notes = notes.trim(),
@@ -354,7 +354,7 @@ fun formFromExpense(expense: Expense, currentUserId: String, locale: PlatformLoc
 }
 
 /** Basis points as a plain percent without trailing zeros: 1250 -> "12.5", 1000 -> "10", 5 -> "0.05", -5 -> "-0.05". */
-internal fun percentText(basisPoints: Long): String {
+fun percentText(basisPoints: Long): String {
     val sign = if (basisPoints < 0) "-" else ""
     val abs = kotlin.math.abs(basisPoints)
     val cents = (abs % 100).toString().padStart(2, '0').trimEnd('0')

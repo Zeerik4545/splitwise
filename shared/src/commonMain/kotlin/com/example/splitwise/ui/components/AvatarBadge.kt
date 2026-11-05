@@ -38,7 +38,7 @@ fun AvatarBadge(
     val (fill, onFill) = if (colorHex == GUEST_COLOR) {
         scheme.surfaceContainerHighest to scheme.onSurfaceVariant
     } else {
-        tones[Math.floorMod(colorHex.hashCode(), tones.size)]
+        tones[colorHex.hashCode().mod(tones.size)]
     }
     Box(
         // Decorative: every avatar sits next to the person's name, so TalkBack skips the initials.

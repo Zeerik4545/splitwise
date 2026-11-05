@@ -1,5 +1,6 @@
 package com.example.splitwise.ui.settlement
 
+import kotlin.time.Clock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -120,7 +121,7 @@ fun SettleAllScreen(
     val balances = personBalance(me.id, personId, uiState.overallDebts)
     val groupNameOf = { id: String -> uiState.groups.find { it.group.id == id }?.group?.name }
 
-    var dateMillis by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
+    var dateMillis by rememberSaveable { mutableLongStateOf(Clock.System.now().toEpochMilliseconds()) }
     var note by rememberSaveable { mutableStateOf("") }
     var pickingDate by rememberSaveable { mutableStateOf(false) }
     var saveError by rememberSaveable { mutableStateOf<String?>(null) }

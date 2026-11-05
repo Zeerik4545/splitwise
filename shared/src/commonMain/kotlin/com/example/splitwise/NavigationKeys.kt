@@ -1,7 +1,11 @@
 package com.example.splitwise
 
 import androidx.navigation3.runtime.NavKey
+import androidx.savedstate.serialization.SavedStateConfiguration
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.modules.SerializersModule
+import kotlinx.serialization.modules.polymorphic
+import kotlinx.serialization.modules.subclass
 
 // Auth flow (own back stack, shown only while signed out).
 @Serializable data object SignIn : NavKey
@@ -73,3 +77,37 @@ import kotlinx.serialization.Serializable
 
 /** "Settle up with" a person everywhere: one payment per group and direct debt between you, recorded together. */
 @Serializable data class SettleUpWith(val personId: String) : NavKey
+
+/**
+ * How every back stack saves its keys (rememberNavBackStack). iOS has no reflection, so each key above must be listed
+ * here: a missing one only fails when its stack is saved. NavigationKeysTest round-trips each one.
+ */
+val NavKeys = SavedStateConfiguration {
+    serializersModule = SerializersModule {
+        polymorphic(NavKey::class) {
+            subclass(SignIn::class)
+            subclass(CreateAccount::class)
+            subclass(ForgotPassword::class)
+            subclass(Overview::class)
+            subclass(GroupsAndPeople::class)
+            subclass(Activity::class)
+            subclass(Account::class)
+            subclass(GroupDetail::class)
+            subclass(PersonDetail::class)
+            subclass(GroupSettings::class)
+            subclass(GroupBalances::class)
+            subclass(NewGroup::class)
+            subclass(ExpenseComposer::class)
+            subclass(ExpenseDetail::class)
+            subclass(Search::class)
+            subclass(AccountProfile::class)
+            subclass(AccountCurrency::class)
+            subclass(AccountAppearance::class)
+            subclass(AccountSecurity::class)
+            subclass(AccountPrivacy::class)
+            subclass(RecordPayment::class)
+            subclass(SettlementDetail::class)
+            subclass(SettleUpWith::class)
+        }
+    }
+}

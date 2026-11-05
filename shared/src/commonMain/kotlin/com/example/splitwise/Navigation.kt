@@ -106,7 +106,7 @@ fun AuthNavigation(
   onGoogleSignIn: suspend () -> AuthResult,
   onSendPasswordReset: suspend (email: String) -> Result<Unit>,
 ) {
-  val backStack = rememberNavBackStack(SignIn)
+  val backStack = rememberNavBackStack(NavKeys, SignIn)
   // Guard against double taps stacking duplicate routes on top of SignIn.
   val pushFromSignIn: (NavKey) -> Unit = { key ->
     if (backStack.size == 1) backStack.add(key)

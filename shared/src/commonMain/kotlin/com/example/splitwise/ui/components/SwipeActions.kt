@@ -217,17 +217,17 @@ fun SwipeActionsRow(
     }
 }
 
-internal enum class SwipeSettle { Closed, Open, Full }
+enum class SwipeSettle { Closed, Open, Full }
 
 /** Where a row released [revealed] px open goes: [actionsWidth] is the buttons' width, [rowWidth] the row's. */
-internal fun swipeSettle(revealed: Float, actionsWidth: Float, rowWidth: Float): SwipeSettle = when {
+fun swipeSettle(revealed: Float, actionsWidth: Float, rowWidth: Float): SwipeSettle = when {
     revealed >= fullSwipeAt(rowWidth, actionsWidth) -> SwipeSettle.Full
     revealed >= actionsWidth / 2 -> SwipeSettle.Open
     else -> SwipeSettle.Closed
 }
 
 /** The full-swipe point: 60% of the row, and always well past the open buttons (a narrow row can't full-swipe). */
-internal fun fullSwipeAt(rowWidth: Float, actionsWidth: Float): Float = maxOf(rowWidth * FULL_SWIPE_FRACTION, actionsWidth * 2)
+fun fullSwipeAt(rowWidth: Float, actionsWidth: Float): Float = maxOf(rowWidth * FULL_SWIPE_FRACTION, actionsWidth * 2)
 
 private const val FULL_SWIPE_FRACTION = 0.6f
 private const val FULL_SWIPE_HOLD_MS = 400L

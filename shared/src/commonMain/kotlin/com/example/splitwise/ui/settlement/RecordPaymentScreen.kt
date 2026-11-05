@@ -1,5 +1,6 @@
 package com.example.splitwise.ui.settlement
 
+import kotlin.time.Clock
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
@@ -158,7 +159,7 @@ fun RecordPaymentScreen(
     fun outstandingOf(debt: DebtRef): Money = viewModel.outstanding(debt.fromId, debt.toId, debt.currencyCode, debt.groupId)
 
     var draft by rememberSerializable(stateSerializer = PaymentDraft.serializer()) {
-        mutableStateOf(PaymentDraft.start(newId(), System.currentTimeMillis(), routeDebt, routeDebt?.let(::outstandingOf), locale))
+        mutableStateOf(PaymentDraft.start(newId(), Clock.System.now().toEpochMilliseconds(), routeDebt, routeDebt?.let(::outstandingOf), locale))
     }
     var pickingDate by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }

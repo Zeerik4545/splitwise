@@ -6,14 +6,20 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.rememberNavBackStack
 import com.example.splitwise.Account
 import com.example.splitwise.Activity
 import com.example.splitwise.GroupsAndPeople
+import com.example.splitwise.NavKeys
 import com.example.splitwise.Overview
 import com.example.splitwise.resources.Res
 import com.example.splitwise.resources.nav_account
@@ -77,4 +83,12 @@ class ShellNavState(
             selectedIndex != 0 -> selectedIndex = 0
         }
     }
+}
+
+/** Selected tab and every back stack survive rotation and process death. */
+@Composable
+fun rememberShellNavState(): ShellNavState {
+    val selected = rememberSaveable { mutableIntStateOf(0) }
+    val stacks = TopLevelTab.entries.map { rememberNavBackStack(NavKeys, it.root) }
+    return remember(selected, stacks) { ShellNavState(selected, stacks) }
 }

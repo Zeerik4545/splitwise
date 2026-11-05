@@ -278,7 +278,7 @@ private fun GlassMenuPanel(
  * anchor's when the anchor sits in the right half (a ⋮, the currency pill), else its left edge on the anchor's; and
  * kept [gutter] inside the area.
  */
-internal fun menuBounds(anchor: Rect, size: Size, space: Size, gutter: Float, gap: Float): Rect {
+fun menuBounds(anchor: Rect, size: Size, space: Size, gutter: Float, gap: Float): Rect {
     val below = space.height - gutter - anchor.bottom - gap
     val above = anchor.top - gap - gutter
     val top = if (size.height <= below || below >= above) anchor.bottom + gap else anchor.top - gap - size.height

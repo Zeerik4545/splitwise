@@ -123,25 +123,25 @@ private val PressSpring = spring(1f, 1000f, 0.001f)
 private val LeanSpring = spring(1f, 300f, 0.5f)
 
 /** Animations off (animator duration scale 0): springs would end at once, so skip them rather than jump through them. */
-internal fun reducedMotion(context: CoroutineContext): Boolean = context[MotionDurationScale]?.scaleFactor == 0f
+fun reducedMotion(context: CoroutineContext): Boolean = context[MotionDurationScale]?.scaleFactor == 0f
 
 /** The slot a drag ends nearest. */
-internal fun nearestSlot(position: Float, count: Int): Int = position.roundToInt().coerceIn(0, count - 1)
+fun nearestSlot(position: Float, count: Int): Int = position.roundToInt().coerceIn(0, count - 1)
 
 /** The slot under [x] on a bar [width] px wide with [inset] px gutters, which belong to the end slots beside them. */
-internal fun slotAt(x: Float, width: Float, inset: Float, count: Int, rtl: Boolean): Int {
+fun slotAt(x: Float, width: Float, inset: Float, count: Int, rtl: Boolean): Int {
     val along = if (rtl) width - x else x
     return ((along - inset) / ((width - 2 * inset) / count)).toInt().coerceIn(0, count - 1)
 }
 
 /** The capsule's position, in slots, that centres it under [x]: where a drag begun off the capsule grabs it. */
-internal fun slotsAt(x: Float, width: Float, inset: Float, count: Int, rtl: Boolean): Float {
+fun slotsAt(x: Float, width: Float, inset: Float, count: Int, rtl: Boolean): Float {
     val along = if (rtl) width - x else x
     return ((along - inset) / ((width - 2 * inset) / count) - 0.5f).coerceIn(0f, (count - 1).toFloat())
 }
 
 /** Kyant's lean: [pull] px of drag moves the bar along, easing out to [max] px once the drag spans its [width]. */
-internal fun rubberBand(pull: Float, width: Float, max: Float): Float {
+fun rubberBand(pull: Float, width: Float, max: Float): Float {
     if (width <= 0f) return 0f
     val f = (pull / width).coerceIn(-1f, 1f)
     return max * sign(f) * EaseOut.transform(abs(f))

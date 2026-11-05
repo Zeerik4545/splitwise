@@ -1,5 +1,6 @@
 package com.example.splitwise.ui.expense
 
+import kotlin.time.Clock
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
@@ -185,7 +186,7 @@ fun ExpenseComposerScreen(
         initial = { ComposerDraft.forEdit(expense, currentUser.id, locale) }
     } else {
         initial = {
-            val blank = ExpenseForm(payerId = currentUser.id, currency = currentUser.preferredCurrency.code, dateMillis = System.currentTimeMillis())
+            val blank = ExpenseForm(payerId = currentUser.id, currency = currentUser.preferredCurrency.code, dateMillis = Clock.System.now().toEpochMilliseconds())
             val group = people.group(route.groupId)
             val form = when {
                 group != null -> blank.withGroup(group.group.id, group.group.currency, group.members.map { it.id }, currentUser.id)

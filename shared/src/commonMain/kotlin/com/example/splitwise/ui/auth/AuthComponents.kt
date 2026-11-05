@@ -84,7 +84,7 @@ import com.example.splitwise.data.AuthResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-internal object AuthTags {
+object AuthTags {
     const val NAME = "auth_name"
     const val EMAIL = "auth_email"
     const val PASSWORD = "auth_password"
@@ -97,13 +97,13 @@ internal object AuthTags {
 private val EmailPattern = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
 
 /** Client-side mirror of PLAN §5 "plausible email"; the server stays the source of truth. */
-internal fun emailError(email: String): StringResource? = when {
+fun emailError(email: String): StringResource? = when {
     email.isBlank() -> Res.string.auth_error_email_required
     !EmailPattern.matches(email.trim()) -> Res.string.auth_error_email_invalid
     else -> null
 }
 
-internal fun AuthResult.errorMessage(): String? = (this as? AuthResult.Error)?.message
+fun AuthResult.errorMessage(): String? = (this as? AuthResult.Error)?.message
 
 /** Tracks which action (if any) is running so a screen can show progress and ignore double taps. */
 @Stable

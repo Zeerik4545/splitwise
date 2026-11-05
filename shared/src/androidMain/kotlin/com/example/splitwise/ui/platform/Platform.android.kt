@@ -21,6 +21,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.view.WindowCompat
@@ -122,6 +123,8 @@ actual fun SystemBarStyle(lightIcons: Boolean) {
         }
     }
 }
+
+actual fun edgeToEdgeDialogProperties() = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
 
 @Composable
 actual fun dynamicColorScheme(dark: Boolean): ColorScheme? {
