@@ -9,7 +9,10 @@ OUT="docs/screenshots/$DATE"
 LOCK=/private/tmp/claude-501/splitwise-emulator.lock
 PKG=app.oweorbit.android
 REMOTE="/sdcard/Android/data/$PKG/files/screenshots"
-VARIANTS=(light dark rtl font200 w320)
+# VARIANTS, TITLE and NOTE: tools/screenshots_ios.sh reuses the gallery (SKIP_RUN=1) with its own.
+read -r -a VARIANTS <<< "${VARIANTS:-light dark rtl font200 w320}"
+TITLE="${TITLE:-Splitwise screenshots}"
+NOTE="${NOTE:-Variants: light, dark, rtl (right-to-left), font200 (font scale 2.0), w320 (320dp width). Click to enlarge.}"
 
 if [ "${SKIP_RUN:-0}" != 1 ]; then  # SKIP_RUN=1: only rebuild the gallery from an existing folder
 mkdir -p "$(dirname "$LOCK")"
@@ -36,9 +39,9 @@ fi
 
 # ---- gallery: rows = screens, columns = variants ----
 {
-  cat <<'HTML'
+  cat <<HTML
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Splitwise screenshots</title>
+<title>$TITLE</title>
 <style>
 body{font:14px system-ui,sans-serif;margin:16px;background:#f4f4f4;color:#111}
 table{border-collapse:collapse}th,td{border:1px solid #ccc;padding:6px;vertical-align:top;background:#fff}
@@ -46,8 +49,8 @@ th{position:sticky;top:0;background:#eee;z-index:1}td.n{font-weight:600;white-sp
 img{width:180px;display:block;cursor:zoom-in}td.miss{color:#b00;text-align:center}
 #big{display:none;position:fixed;inset:0;background:#000d;overflow:auto;cursor:zoom-out;z-index:9}
 #big img{width:auto;max-width:none;margin:16px auto;cursor:zoom-out}
-</style></head><body><h1>Splitwise screenshots</h1>
-<p>Variants: light, dark, rtl (right-to-left), font200 (font scale 2.0), w320 (320dp width). Click to enlarge.</p>
+</style></head><body><h1>$TITLE</h1>
+<p>$NOTE</p>
 <table><tr><th>screen</th>
 HTML
   for v in "${VARIANTS[@]}"; do echo "<th>$v</th>"; done; echo "</tr>"

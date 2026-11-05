@@ -4,6 +4,8 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalAccessorScope
 import androidx.compose.runtime.compositionLocalWithComputedDefaultOf
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.text.input.PlatformImeOptions
 import androidx.compose.ui.window.DialogProperties
 
 // What the UI asks of the operating system (docs/IOS_PORT.md, Phase 4 step B). Android: Intents, the Activity's
@@ -62,6 +64,13 @@ expect fun SystemBarStyle(lightIcons: Boolean)
 
 /** A full-width dialog drawn under the system bars; its content pads for them itself. */
 expect fun edgeToEdgeDialogProperties(): DialogProperties
+
+/**
+ * Keyboard options that tell iOS AutoFill what a field holds (saved passwords, the strong-password suggestion, the
+ * name from the contact card): Compose on iOS reads UITextContentType from here, not from the contentType semantics
+ * that Android's autofill reads. Null on Android, and for types iOS gets from the keyboard type already.
+ */
+expect fun autofillImeOptions(contentType: ContentType): PlatformImeOptions?
 
 /** The wallpaper-based colour scheme (Android 12+), or null where there is none (older Android, iOS). */
 @Composable

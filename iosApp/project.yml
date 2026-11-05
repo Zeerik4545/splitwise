@@ -39,6 +39,14 @@ targets:
         # = contacts_disclosure_body, the text Android shows before its permission dialog.
         NSContactsUsageDescription: OweOrbit reads the contacts on this phone only to help you find people to invite. Your contacts aren't uploaded or stored.
         CADisableMinimumFrameDurationOnPhone: true
+        # Android's activity rotates freely (no screenOrientation): the same here, and all four on iPad (multitasking).
+        UISupportedInterfaceOrientations:
+          [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
         # Debug talks to the local Firebase emulators over plain http.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
@@ -83,10 +91,27 @@ targets:
       # Bridges.swift: Google sign-in.
       - package: GoogleSignIn
 
+  # The screenshot tour (tools/screenshots_ios.sh); Debug against the local emulators.
+  iosAppUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [iosAppUITests]
+    dependencies:
+      - target: iosApp
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: app.oweorbit.ios.uitests
+        TEST_TARGET_NAME: iosApp
+
 schemes:
   iosApp:
     build:
       targets:
         iosApp: all
+        iosAppUITests: [test]
     run:
       config: Debug
+    test:
+      config: Debug
+      targets: [iosAppUITests]

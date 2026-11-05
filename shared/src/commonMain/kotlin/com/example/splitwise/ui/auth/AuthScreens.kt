@@ -1,5 +1,6 @@
 package com.example.splitwise.ui.auth
 
+import com.example.splitwise.ui.platform.autofillImeOptions
 import com.example.splitwise.ui.platform.SystemBarStyle
 import com.example.splitwise.ui.format.Formatters
 import org.jetbrains.compose.resources.StringResource
@@ -226,7 +227,11 @@ fun CreateAccountScreen(
             singleLine = true,
             enabled = !busy.isBusy,
             colors = authFieldColors(),
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Words,
+                imeAction = ImeAction.Next,
+                platformImeOptions = autofillImeOptions(ContentType.PersonFullName),
+            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag(AuthTags.NAME)

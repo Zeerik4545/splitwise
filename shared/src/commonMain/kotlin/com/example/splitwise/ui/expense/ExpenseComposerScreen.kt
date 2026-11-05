@@ -12,6 +12,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import com.example.splitwise.data.firebase.userMessage
 import com.example.splitwise.ui.main.GlassButton
+import com.example.splitwise.ui.main.keyboardDockInset
 import com.example.splitwise.ui.main.liquidGlass
 import com.example.splitwise.ui.main.rememberGlassBackdrop
 import com.example.splitwise.ui.main.GlassBackdrop
@@ -259,7 +260,8 @@ private fun ComposerContent(
         }
     }
 
-    BackHandler(enabled = !saving) { close() }
+    // While saving, back (and iOS's edge swipe) does nothing, like the disabled close button; disabled, it would pop.
+    BackHandler { if (!saving) close() }
 
     val topBarHaze = remember { HazeState() }
     Scaffold(
@@ -289,14 +291,16 @@ private fun ComposerContent(
         val backdrop = rememberGlassBackdrop()
         val density = LocalDensity.current
         var dockHeight by remember { mutableStateOf(0.dp) }
+        val typingInset = keyboardDockInset(dockHeight)
         Box(Modifier.fillMaxSize()) {
             // Scrolls under the glass top bar and the floating dock; its last field still clears the dock.
             val content = Modifier
                 .fillMaxSize()
+                .padding(bottom = typingInset)
                 .hazeSource(topBarHaze)
                 .layerBackdrop(backdrop)
                 .verticalScroll(scroll)
-                .padding(top = padding.calculateTopPadding(), bottom = dockHeight)
+                .padding(top = padding.calculateTopPadding(), bottom = dockHeight - typingInset)
                 .padding(16.dp)
             ComposerFormSections(
                 draft = draft,

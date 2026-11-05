@@ -1,6 +1,10 @@
 package com.example.splitwise.ui.account
 
 import com.example.splitwise.data.firebase.userMessage
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.autofill.ContentType
+import com.example.splitwise.ui.platform.autofillImeOptions
 import com.example.splitwise.ui.main.GlassIconButton
 import com.example.splitwise.ui.format.Formatters
 import org.jetbrains.compose.resources.StringResource
@@ -159,6 +163,8 @@ internal fun SubScreen(title: StringResource, onBack: () -> Unit, content: @Comp
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                // The keyboard shrinks the scrolling viewport, which keeps the focused field in sight above it.
+                .imePadding()
                 .consumeWindowInsets(padding)
                 .hazeSource(topBarHaze)
                 .verticalScroll(scroll)
@@ -243,7 +249,8 @@ fun ProfileScreen(
             isError = clean == null,
             supportingText = { if (clean == null) Text(stringResource(Res.string.acct_profile_name_error)) },
             singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
+            keyboardOptions = KeyboardOptions(platformImeOptions = autofillImeOptions(ContentType.PersonFullName)),
+            modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.PersonFullName },
         )
         Block {
             Text(stringResource(Res.string.acct_profile_email_label), style = MaterialTheme.typography.labelMedium)
@@ -264,7 +271,7 @@ fun ProfileScreen(
             },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.PhoneNumber },
         )
         Button(
             onClick = {
@@ -404,18 +411,18 @@ private fun ChangePasswordForm(viewModel: SplitwiseViewModel, showMessage: (Stri
     val changed = stringResource(Res.string.acct_password_changed)
 
     @Composable
-    fun field(label: StringResource, value: String, onChange: (String) -> Unit) = OutlinedTextField(
+    fun field(label: StringResource, value: String, autofill: ContentType, onChange: (String) -> Unit) = OutlinedTextField(
         value = value,
         onValueChange = { onChange(it); error = null },
         label = { Text(stringResource(label)) },
         singleLine = true,
         visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-        modifier = Modifier.fillMaxWidth(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, platformImeOptions = autofillImeOptions(autofill)),
+        modifier = Modifier.fillMaxWidth().semantics { contentType = autofill },
     )
-    field(Res.string.acct_password_current, current) { current = it }
-    field(Res.string.acct_password_new, new) { new = it }
-    field(Res.string.acct_password_confirm, confirm) { confirm = it }
+    field(Res.string.acct_password_current, current, ContentType.Password) { current = it }
+    field(Res.string.acct_password_new, new, ContentType.NewPassword) { new = it }
+    field(Res.string.acct_password_confirm, confirm, ContentType.NewPassword) { confirm = it }
     error?.let {
         Text(
             stringResource(it),

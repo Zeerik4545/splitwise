@@ -783,3 +783,89 @@ What they show: Figtree, every string (apostrophes, `&`, curly quotes, emoji), t
 - 17.2 drops iOS 16 devices. The ICU object holds only data, so 16.0 would most likely run; 17.2 was chosen for a warning-free link. Revisit if iOS 16 users matter.
 - The cancelled earlier Apple request's system sheet isn't dismissed in code (no `ASAuthorizationController.cancel()`). The UI disables the button while a request runs, so two requests at once should not happen in practice.
 - `UserMessageIosTest` didn't need a new case: the widened receiver is still an exception at every call site.
+
+## Phase 8 part B log (2026-11-05): iOS polish and QA on the simulator
+
+**How it was checked:** iPhone 17 simulator (iOS 26.5), Debug build against the local emulators (Auth 9099, Firestore 8080) with the seeded accounts and the demo data. A throwaway XCUITest runner in a scratch project outside the repo read a steps file (tap, type, edge swipe, rotate, screenshot, accessibility dump) and drove `app.oweorbit.ios`.
+- Screenshots came from `xcrun simctl io screenshot`, because `XCUIScreen.screenshot()` leaves the software keyboard out.
+- The accessibility dumps include each element's UIAccessibility traits (the snapshot's `traits` key; header = `0x10000`).
+- Before/after images are in `docs/screenshots/ios-phase8/`.
+
+**What changed:**
+- **Keyboard:**
+  - `MainViewController` now passes `onFocusBehavior = OnFocusBehavior.DoNothing`. CMP's default, `FocusableAboveKeyboard`, pans the whole view until the focused field clears the keyboard, on top of the app's own `ime` insets. In the expense composer, focusing a split amount lower down pushed the top bar under the status bar and lifted the docked "Add expense" twice (`02-keyboard-double-shift-before`).
+  - The forms with a floating dock that rides the keyboard (expense composer, group composer, record payment, settle all) use the new `keyboardDockInset(dockHeight)` (`GlassChrome.kt`). While the keyboard is up, the scroll viewport stops at the dock instead of running under it. Compose scrolls a focused child back into view when its viewport shrinks (`ContentInViewNode`), so the field being typed in ends above the dock (`02-…-after`). With the keyboard down, nothing changes: the form still scrolls under the glass.
+  - `AuthScaffold` and the account `SubScreen` (Profile, Security, Delete account, …) get `imePadding()` before their `verticalScroll`, for the same reason. Delete account's password field sat half under the keyboard (`05-delete-account-keyboard-before/after`). At large text sizes the auth fields can sit low in the card, so they need it too.
+  - **Hiding the keyboard (iOS only):** a tap that nothing else handles, or a vertical drag, now clears the focus. This is `dismissKeyboardOnTapOrScroll` in `MainViewController`, passed to `SplitwiseRoot` as its modifier, and works like UIScrollView's `keyboardDismissMode`. iOS has no back key, and the decimal pads have no return key, so the composer's amount keyboard couldn't be closed before (`01-keyboard-no-dismiss-before`, `01-…-dismiss-by-tap-after`).
+    - It watches the finger in the Final pass, not nested scrolling: bringing a focused field into view also scrolls.
+    - A tap on another field or a button is consumed by that control, so focus moves as before.
+- **Back during a save:**
+  - The expense composer had `BackHandler(enabled = !saving)`. While it was saving, the handler was off, so the edge swipe (and Android's back) popped the composer mid-save. It is now `BackHandler { if (!saving) close() }`, the pattern `DeleteAccountScreen` already uses.
+  - Record payment, Settle all and the group composer had no handler while their close button is disabled during a save. They gained `BackHandler(enabled = saving) {}`.
+- **Status bar:** iOS `SystemBarStyle` restored "what was there before" on dispose. During a push both screens ask, and they leave in no fixed order. Sign in → Create account → back → sign in left the auth screens' light icons on the white Overview (`03-status-bar-overview-before/after`). It is now a request stack: the newest screen still asking wins, and no request means `UIStatusBarStyleDefault`.
+- **Autofill (`ContentType`):** CMP on iOS ignores the `contentType` semantics. It takes UITextContentType from `KeyboardOptions.platformImeOptions`, else from the keyboard type: Email → emailAddress, Password → password, Phone → telephoneNumber.
+  - New `expect fun autofillImeOptions(contentType)` (`ui/platform/Platform.kt`). iOS maps NewPassword → `newPassword` and PersonFullName → `name`; Android returns null.
+  - It is used by: the Create account name and password, Profile's name, and Security's new and confirm password.
+  - The simulator now offers "Use Strong Password?" on Create account (`04-autofill-strong-password-after`). Before, it only showed the Passwords bar.
+  - Semantics added for Android's autofill: Profile name PersonFullName, phone PhoneNumber, Security current Password and new/confirm NewPassword, Delete account Password.
+  - Add friend's field takes a name, email or phone, so it has no single type and none was added.
+- **Orientation:** Android's activity has no `screenOrientation`, so it rotates. iOS already rotated (no Info.plist key), and `project.yml` now says so explicitly: portrait and both landscapes on iPhone, all four on iPad (iPad multitasking requires them).
+- **Demo data on iOS:** `DemoData.kt` (`DemoData` + `DemoSeeder`) moved from `app/src/debug` to `shared/commonMain/.../debug` (`System.currentTimeMillis()` → `Clock`). Android's `DemoDataActivity` and `DemoDataTest` are unchanged. A Debug iOS build launched with `-seedDemoData` seeds once signed in and logs the summary under `DemoData`. Release binaries ignore the flag (`Platform.isDebugBinary`).
+- **Screenshot script:** `tools/screenshots_ios.sh` is the iOS twin of `tools/screenshots.sh`.
+  - It builds the new `iosAppUITests` target (`project.yml`, test action of the `iosApp` scheme). Then it runs `ScreenshotTests.testTour` once per variant (light, dark, largetext = accessibility XXXL, rtl = `-AppleTextDirection YES -NSForceRightToLeftWritingDirection YES`). Each run sets the simulator's appearance and content size, plus a 9:41 status bar, and restores them at the end.
+  - Variables reach the test through the `TEST_RUNNER_` prefix.
+  - The tour signs out, shoots sign in / create account / forgot password, signs in as demo (seeding with `-seedDemoData`, idempotent), and shoots 18 main screens.
+  - A failed step goes to `failures.txt`, and the tour goes on from a relaunch.
+  - The gallery is `screenshots.sh`'s (now `SKIP_RUN=1` with `VARIANTS`/`TITLE`/`NOTE` overrides), including its JPEG shrink over 15 MB.
+  - Run once: 84 screenshots (21 screens × 4 variants), 5.5 MB as JPEG, in `docs/screenshots/ios-2026-11-05/`.
+  - `failures.txt` lists 5 steps that failed, so their cells show a stale or wrong screen:
+    - largetext: group_detail, expense_detail, group_composer, record_payment;
+    - rtl: search.
+  - The rtl one came from the tour's keyboard-hiding tap landing on the mirrored back button. It now taps the bar's middle, but that wasn't re-run.
+  - The large-text ones are the tour's row taps: at 1.8× a row cut by the fold, or under the floating tab bar or add button, takes the tap elsewhere. Open: make those taps reliable and re-run the script.
+
+**Checked and passed unchanged:**
+- **Keyboard:** checked with the keyboard up on sign in, create account, forgot password, the expense composer (amount, description, exact split amounts, notes), group composer (name, people search), record payment, profile (name, phone), change password, delete account, search, activity search, and the group rename dialog. CMP dialogs sit above the keyboard by themselves (`useSoftwareKeyboardInset`).
+  - The focused field stays visible everywhere, and nothing shifts twice.
+  - On Sign in the "Sign in" button can sit partly under the keyboard while the password is focused. The keyboard's ✓ (Done) submits there, as on Create account and Reset password.
+  - On Delete account the destructive button stays below the fold until you scroll, which also closes the keyboard.
+- **Swipe-back:** the edge swipe pops every pushed screen in both NavDisplays.
+  - Auth: create account and forgot password.
+  - Shell: group detail, expense detail, group settings, balances, settle up, search, the account sub-screens and delete account.
+  - Right to left, the swipe comes from the right edge.
+  - Interceptors:
+    - A dirty composer shows "Discard this expense?".
+    - Swiping while Delete account is deleting does nothing (the deletion then finished).
+    - GlassMenu's `BackHandler(enabled = expanded)` was checked in code only.
+- **Safe areas:** across the tour in light, dark and large text (the gallery), nothing sits under the Dynamic Island or the home indicator: top bars, the glass tab bar, the composer docks, dialogs, the date picker and the contact search. In landscape the content clears the island side.
+- **Dark mode:** every tour screen, the date picker, and the keyboard (which follows the system appearance).
+- **Dynamic Type:** CMP maps `UIContentSizeCategory` to `fontScale` (`uiContentSizeCategoryToFontScaleMap`; accessibility XXXL = 1.8, against Android's 2.0 test scale). Text scales, rows stack (`ExpenseItemRow`'s ≥ 1.5 layout), and nothing clips badly (gallery column largetext). Nothing to wire.
+- **Haptics:** CMP's `CupertinoHapticFeedback` maps both types the app uses. `GestureThresholdActivate` (SwipeActions) → light `UIImpactFeedbackGenerator`. `SegmentTick` (GlassMenu, the tab bar) → `UISelectionFeedbackGenerator.selectionChanged`. Neither is a no-op, so no mapping is needed (code check only; the simulator can't vibrate).
+- **Date picker:** picking 2 Nov 2026 in the simulator's PKT (UTC+5) zone saved and showed "2 Nov". The picker reads correctly in dark mode.
+- **VoiceOver tree:** covers the Android a11y tour's screens: sign in, create account, reset password, overview, search, activity, groups, group detail, balances, settings, add people, people, person detail, group composer (and with errors), expense detail, expense composer (and with errors), record payment, payment detail, account. Every screen has header-trait headings where Android marks them, and no on-screen button lacks a label.
+
+**Tests** (`@Test` counts unchanged; nothing added: the changes are layout, gesture and UIKit wiring, checked on the simulator above):
+- Green with `--max-workers=2`: `:app:compileDebugKotlin`, `:app:compileDebugAndroidTestKotlin`, `:shared:testAndroidHostTest` (246), `:app:testDebugUnitTest` (88), `:shared:iosSimulatorArm64Test` (249), and the iosApp simulator Debug `xcodebuild build` / `build-for-testing`.
+- Android device classes to run for the touched common UI:
+  - `ExpenseComposerTest`, `GroupsAndPeopleM4Test`, `FindPeopleTest`, `SettlementFlowTest` (record payment, settle all).
+  - `AccountScreensTest`, `DeleteAccountFlowTest`, `AuthScreenTest`, `AuthNavigationTest`.
+  - The a11y tours `AuthA11yTest`, `AccountA11yTest`, `ExpenseA11yTest`, `GroupsA11yTest`, `SettlementA11yTest`.
+  - `AppShellTest`, and the screenshot suite (`tools/screenshots.sh`).
+
+**Open issues:**
+- **VoiceOver reading order (CMP behaviour, not fixed):**
+  - A merged clickable row is read TalkBack-style: its own description, then at most 5 child texts in geometric order. Dated expense rows in group detail read "Oct, Bus pass top-up, you lent, 30, You paid $12.00" and drop the amount.
+  - A button with both a content description and text reads both ("Paid by You, You", "Settle up: Farah owes you $34.09, Settle").
+  - Fixing either changes Android's merged semantics, which the Android tests match on, so it needs a design call.
+- **Android `SystemBarStyle`** has the same save-and-restore-on-dispose pattern that was fixed on iOS. Worked out from the code, not run: during the sign in ↔ create account transition it can restore the wrong icon colour. Check on Android, and port the request stack if it shows.
+- The status bar and the keyboard follow the system appearance, not the in-app Appearance setting. Android's `enableEdgeToEdge()` bars do the same.
+- The contact picker (`FullScreenDialog`) is its own window, so tap or drag doesn't hide its keyboard. Its list is padded for the keyboard. Whether the return key closes it wasn't checked.
+- The root modifier hides the keyboard on any vertical drag. That includes a drag inside a multi-line field such as Notes.
+- Firestore emulator: one account deletion failed with "Couldn't delete your account" while the iOS SDK logged gRPC `GOAWAY too_many_pings` (client briefly offline). The two retries, one with an edge swipe mid-deletion, succeeded.
+- Real device / paid Apple account:
+  - haptics felt by hand;
+  - the keyboard with a hardware keyboard and on iPad;
+  - VoiceOver spoken for real;
+  - saving a strong password to iCloud Keychain, which needs the team and a `webcredentials` associated domain;
+  - Dynamic Type changed while the app runs (the script relaunches);
+  - ProMotion and glass cost (Phase 8 part A's list).

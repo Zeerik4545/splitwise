@@ -1,5 +1,6 @@
 package com.example.splitwise.ui.settlement
 
+import com.example.splitwise.ui.platform.BackHandler
 import kotlin.time.Clock
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -17,6 +18,7 @@ import com.example.splitwise.ui.expense.composer.DateCapsules
 import com.example.splitwise.ui.expense.composer.panelFieldColors
 import com.example.splitwise.ui.expense.money
 import com.example.splitwise.ui.main.GlassButton
+import com.example.splitwise.ui.main.keyboardDockInset
 import com.example.splitwise.ui.main.rememberGlassBackdrop
 import com.example.splitwise.ui.main.layerBackdrop
 import com.example.splitwise.ui.main.GlassIconButton
@@ -164,6 +166,8 @@ fun RecordPaymentScreen(
     }
     var pickingDate by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
+    // While saving, back (and iOS's edge swipe) waits, like the disabled close button.
+    BackHandler(enabled = saving) {}
     val scope = rememberCoroutineScope()
 
     val debt = draft.debt
@@ -218,15 +222,17 @@ fun RecordPaymentScreen(
         val density = LocalDensity.current
         var dockHeight by remember { mutableStateOf(0.dp) }
         val canRecord = debt != null && outstanding != null && me.id in setOf(debt.fromId, debt.toId)
+        val typingInset = if (canRecord) keyboardDockInset(dockHeight) else 0.dp
         Box(Modifier.fillMaxSize()) {
         // Scrolls under the glass top bar and the floating button; its last field still clears the button.
         val content = Modifier
             .fillMaxSize()
+            .padding(bottom = typingInset)
             .hazeSource(topBarHaze)
             .layerBackdrop(backdrop)
             .verticalScroll(scroll)
             .padding(top = padding.calculateTopPadding())
-            .then(if (canRecord) Modifier.padding(bottom = dockHeight) else Modifier.navigationBarsPadding())
+            .then(if (canRecord) Modifier.padding(bottom = dockHeight - typingInset) else Modifier.navigationBarsPadding())
             .padding(16.dp)
         when {
             debt == null -> DebtChooser(

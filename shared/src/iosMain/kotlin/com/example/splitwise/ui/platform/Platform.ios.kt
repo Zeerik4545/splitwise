@@ -9,6 +9,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.text.input.PlatformImeOptions
 import androidx.compose.ui.window.DialogProperties
 import platform.Foundation.NSCharacterSet
 import platform.Foundation.NSMutableCharacterSet
@@ -26,13 +28,15 @@ import platform.UIKit.UIApplication
 import platform.UIKit.UIApplicationOpenNotificationSettingsURLString
 import platform.UIKit.UIApplicationOpenSettingsURLString
 import platform.UIKit.UIStatusBarStyleDarkContent
+import platform.UIKit.UIStatusBarStyleDefault
 import platform.UIKit.UIStatusBarStyleLightContent
+import platform.UIKit.UITextContentTypeName
+import platform.UIKit.UITextContentTypeNewPassword
 import platform.UIKit.UIViewController
 import platform.UIKit.UIWindow
 import platform.UIKit.UIWindowScene
 import platform.UIKit.popoverPresentationController
 import platform.UIKit.setStatusBarStyle
-import platform.UIKit.statusBarStyle
 import platform.UserNotifications.UNAuthorizationOptionAlert
 import platform.UserNotifications.UNAuthorizationOptionBadge
 import platform.UserNotifications.UNAuthorizationOptionSound
@@ -126,20 +130,50 @@ actual fun BackHandler(enabled: Boolean, onBack: () -> Unit) = androidx.compose.
 // ponytail: the app-wide status bar style, which iOS applies only with UIViewControllerBasedStatusBarAppearance = NO
 // in Info.plist (docs/IOS_PORT.md, Phase 4 step B); a per-controller style needs the Phase 5 Swift host. iOS has no
 // navigation bar icons to colour.
-@Suppress("DEPRECATION")
+// The newest screen still asking wins, and none asking is the system default (dark icons in light mode, light in dark).
+// Not "restore what was there before": during a push or pop both screens ask, and they leave in no fixed order, so a
+// restore could leave the auth screens' light icons on the white Overview.
 @Composable
 actual fun SystemBarStyle(lightIcons: Boolean) {
     DisposableEffect(lightIcons) {
-        val app = UIApplication.sharedApplication
-        val before = app.statusBarStyle
-        app.setStatusBarStyle(if (lightIcons) UIStatusBarStyleLightContent else UIStatusBarStyleDarkContent, animated = true)
-        onDispose { app.setStatusBarStyle(before, animated = true) }
+        val request = BarStyleRequest(lightIcons)
+        barStyleRequests += request
+        applyBarStyle()
+        onDispose {
+            barStyleRequests -= request
+            applyBarStyle()
+        }
     }
+}
+
+private class BarStyleRequest(val lightIcons: Boolean)
+
+private val barStyleRequests = mutableListOf<BarStyleRequest>()
+
+@Suppress("DEPRECATION")
+private fun applyBarStyle() {
+    val style = when (barStyleRequests.lastOrNull()?.lightIcons) {
+        true -> UIStatusBarStyleLightContent
+        false -> UIStatusBarStyleDarkContent
+        null -> UIStatusBarStyleDefault
+    }
+    UIApplication.sharedApplication.setStatusBarStyle(style, animated = true)
 }
 
 // The content pads for the bars and the keyboard itself (windowInsetsPadding), as on Android.
 actual fun edgeToEdgeDialogProperties() =
     DialogProperties(usePlatformDefaultWidth = false, usePlatformInsets = false, useSoftwareKeyboardInset = false)
+
+// Email, Password and phone fields get emailAddress / password / telephoneNumber from their keyboard type already.
+@OptIn(ExperimentalComposeUiApi::class)
+actual fun autofillImeOptions(contentType: ContentType): PlatformImeOptions? {
+    val type = when (contentType) {
+        ContentType.NewPassword -> UITextContentTypeNewPassword
+        ContentType.PersonFullName -> UITextContentTypeName
+        else -> return null
+    }
+    return PlatformImeOptions { textContentType(type) }
+}
 
 @Composable
 actual fun dynamicColorScheme(dark: Boolean): ColorScheme? = null

@@ -1,5 +1,6 @@
 package com.example.splitwise.ui.settlement
 
+import com.example.splitwise.ui.platform.BackHandler
 import kotlin.time.Clock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -79,6 +80,7 @@ import com.example.splitwise.ui.expense.composer.FieldError
 import com.example.splitwise.ui.expense.composer.SectionLabel
 import com.example.splitwise.ui.format.Formatters
 import com.example.splitwise.ui.main.GlassButton
+import com.example.splitwise.ui.main.keyboardDockInset
 import com.example.splitwise.ui.main.GlassIconButton
 import com.example.splitwise.ui.main.GlassTopAppBar
 import com.example.splitwise.ui.main.InkPanel
@@ -127,6 +129,8 @@ fun SettleAllScreen(
     var pickingDate by rememberSaveable { mutableStateOf(false) }
     var saveError by rememberSaveable { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
+    // While saving, back (and iOS's edge swipe) waits, like the disabled close button.
+    BackHandler(enabled = saving) {}
     val scope = rememberCoroutineScope()
 
     fun save() {
@@ -180,15 +184,17 @@ fun SettleAllScreen(
         val density = LocalDensity.current
         var dockHeight by remember { mutableStateOf(0.dp) }
         val canRecord = balances.isNotEmpty()
+        val typingInset = if (canRecord) keyboardDockInset(dockHeight) else 0.dp
         Box(Modifier.fillMaxSize()) {
             // Scrolls under the glass top bar and the floating button; its last field still clears the button.
             val content = Modifier
                 .fillMaxSize()
+                .padding(bottom = typingInset)
                 .hazeSource(topBarHaze)
                 .layerBackdrop(backdrop)
                 .verticalScroll(scroll)
                 .padding(top = padding.calculateTopPadding())
-                .then(if (canRecord) Modifier.padding(bottom = dockHeight) else Modifier.navigationBarsPadding())
+                .then(if (canRecord) Modifier.padding(bottom = dockHeight - typingInset) else Modifier.navigationBarsPadding())
                 .padding(16.dp)
             if (!canRecord) {
                 Message(stringResource(Res.string.pay_nothing_title), stringResource(Res.string.pay_nothing_body), onCancel, content)
