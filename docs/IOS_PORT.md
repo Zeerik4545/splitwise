@@ -269,3 +269,62 @@ Plan amendments:
 - `app/src/androidTest` stays at 240, and `app/src/testDebug` (`DemoDataTest`) at 1.
 - `ListenerHelpersTest` and `ContactSearchTest` stay in `:app`: half of each tests code that hasn't moved (`normalizeInviteEmails`/`groupInvitation`, `filterContacts`).
 - `AccountSettingsTest` stays too, since it checks `theme_mode` through a fake `SharedPreferences`.
+
+## Phase 4 log, step A (2026-11-05): Compose Multiplatform stack and shared resources
+
+The UI code still lives in `:app`; it now reads every string, drawable and font through the shared module's `Res`.
+
+**Gradle:**
+- `shared` commonMain adds, from the version matrix: `foundation`, `ui`, `material3` (1.9.0), `material-icons-extended` (1.7.3), `lifecycle-viewmodel-compose`, `lifecycle-runtime-compose`, `lifecycle-viewmodel-navigation3` (2.10.0, new catalog key `cmp-lifecycle-viewmodel-navigation3`), `navigation3-ui` (1.1.1) and `haze`. `components-resources` is `api`, so `:app` compiles against `Res` and `stringResource`. iosMain no longer lists foundation/ui/material3.
+- `android { androidResources { enable = true } }` packs `composeResources` into the AAR's assets (`assets/composeResources/com.example.splitwise.resources/…` in the APK).
+- `compose.resources { publicResClass = true; packageOfResClass = "com.example.splitwise.resources" }`.
+- App catalog: `nav3Core` 1.0.1 → 1.1.1, the version CMP navigation3 1.1.1 resolves to. The Compose BOM is unchanged.
+- **Android release runtime classpath** (diffed `:app:dependencies --configuration releaseRuntimeClasspath`):
+  - `androidx.navigation3:navigation3-runtime`/`-ui` 1.0.1 → 1.1.1. The app's `Navigation.kt` and `ShellNavState` compile unchanged.
+  - New jars: `org.jetbrains.compose.components:components-resources-android:1.10.3`, and `org.jetbrains.compose.ui:ui-backhandler-android:1.9.1` (a 4 KB AAR that CMP navigation3 pulls in).
+  - Every other new or bumped `org.jetbrains.*` entry (lifecycle 2.10.0, material3 1.9.0, icons 1.7.3, foundation/ui 1.10.3, …) is a Gradle-metadata redirect to the androidx artifact. Those androidx versions are unchanged, because the BOM still picks them.
+
+**What moved** (`git mv`, in a move-only commit):
+- All 27 `app/src/main/res/values/strings*.xml` → `shared/src/commonMain/composeResources/values/`.
+- `drawable-nodpi/*` → `drawable/`, `drawable-night-nodpi/*` → `drawable-dark/`, `drawable-xxxhdpi/ic_google_g.webp` → `drawable-xxxhdpi/`, and `font/figtree_*.ttf` → `font/`.
+
+**Still in `app/res`** (only what Android reads itself):
+- Launcher mipmaps, `ic_launcher_foreground.xml`, `splash_mark.xml`, `themes.xml` (+ `values-v31`) and `xml/` backup rules.
+- `brand_mark.xml`: launcher, splash and the notification small icon (`Push.kt`). A copy is in `composeResources/drawable` for the auth screen.
+- `values/colors.xml`: `ink`, the window and splash background. It used to sit in `strings_metro_auth.xml`.
+- `values/strings.xml`: `app_name` (the manifest, `Push.kt`) and the six `notif_channel_*` strings (`PushModel.PushChannel` → `Push.kt`). `app_name` is also in `composeResources`, so keep the two copies in step.
+
+**Escapes** (gap 2), converted once in the files:
+- `\'` → `'` (80 lines), `\"` → `"` (6 lines) and `%%` → `%` (`ecomp_percent_left/over`, now `"%: %1$s left"`, which shows the same as before).
+- The plural `expense_delete_impact` used a bare `%d`. CMP only fills `%N$s`/`%N$d` (`replaceWithArgs`, regex `%(\d+)\$[ds]`), so it is now `%1$d`.
+- Guard: `ComposeResourcesEscapesTest` (androidHostTest) fails if a values file contains `\'`, `\"`, `%%`, `%s` or `%d`.
+
+**Code (scripted, then reviewed by hand):**
+- `R.string/plurals/drawable/font.x` → `Res.*.x`, with one import per accessor.
+- `androidx.compose.ui.res.stringResource`/`pluralStringResource`/`painterResource` → `org.jetbrains.compose.resources.*`.
+- `@StringRes Int` → `StringResource` (and the `Int`-typed holders: state, `HubRow`, `TypeChip`, `ExpenseField.label`, …). `@DrawableRes` → `DrawableResource`.
+- `LocalResources.getString` inside coroutines → the suspend `getString`/`getPluralString`. Outside coroutines (click handlers), they are hoisted with `stringResource`.
+- `Resources.placeOf()` → `@Composable placeOf()` + `suspend loadPlaceOf()` (SettleAll's save).
+- `joinShareText(context, …)` → `suspend joinShareText(…)`.
+- `Toast.makeText(app, R.string…)` → the text is resolved before the deletion starts.
+- `theme/Type.kt`: `Figtree` and `Typography` are `@Composable` getters (CMP's `Font(resource)` is composable), with `remember(figtree)`.
+- `RelayEvent` (pure, sent by the data layer) moved to `shared/commonMain/.../notifications/RelayEvent.kt`. `PushChannel`/`PushMessage`/`DeepLinks` stay in `:app` until the nav keys move.
+- androidTest `str()` helpers read `Res` (`runBlocking { getString(id, *args) }`). `AuthViewModelTest` compares `StringResource`s (equality is by id).
+
+**Runtime behavior (Android), checked in the CMP 1.10.3 bytecode:**
+- `stringResource`/`painterResource` load **blocking** on Android (`ResourceState.blocking`, `runBlocking`), so the first frame already has its text and images, as before.
+- The suspend `getString` caches each string in an `AsyncCache` (a `LAZY` `async`). Its first load of a string **dispatches once** on the caller's dispatcher (Compose's `AndroidUiDispatcher` posts). A side effect that can end the coroutine's scope (navigation, closing a dialog) must therefore not run *before* `getString`:
+  - `JoinGroupPrompt` resolves "Joined …" before `onOpenGroup`.
+  - Snackbar texts in `rememberShareJoinLink`, `rememberDeleteInvite`, the invitations list and `GroupMemberDialogs` are hoisted.
+  - The rest only set local state, or run in the shell scope.
+- Images: CMP only downscales a raster (`inDensity > inTargetDensity`), and unqualified `drawable/` counts as mdpi. That matches `drawable-nodpi` on any real device. The xxxhdpi Google G is downscaled as before.
+- `drawable-dark` follows `isSystemInDarkTheme()`, as `drawable-night` followed the Activity configuration: both use the **system** dark mode, not the in-app theme setting (unchanged).
+- **Same text:** `aapt2 dump resources` of the pre-move debug APK vs the generated `.cvr` files, all 671 strings + 7 plurals. Each was rendered the way its runtime renders it (Android `String.format` vs CMP `replaceWithArgs`) with the same arguments: all equal. The `app/res` copies are byte-identical in the new APK.
+
+**Known difference:** Android's `getString(id, n)` formats `%d` with the configuration locale's digits, so an `ar`/`fa`/`bn` device showed native digits in counts. CMP inserts `n.toString()` (ASCII digits). This affects 5 strings (`auth_verify_resend_cooldown`, `contacts_add_count`, `ecomp_char_count`, `pay_char_count`, `picker_selected_count`) and the 7 plurals. Amounts and dates are unaffected (`Formatters`). It shows up only on a device whose locale uses non-Latin digits. To restore the old behavior, pass `"%d".format(n)` at those ~17 call sites.
+
+**Not done in step A (needs files owned elsewhere):**
+- `GoogleIdTokenProvider` → common without `Context`: the app-scoped instance is built in `di/AppContainer.kt` (Phase 3's file) with no Activity in reach. Planned shape: `MainActivity` builds `CredentialManagerGoogleIdTokenProvider(this)` and provides it to `MainNavigation`/`LocalGoogleIdTokenProvider`, and `AppContainer` drops the property.
+- `Push.kt` still reads `R.string.app_name`, `R.string.notif_channel_*` and `R.drawable.brand_mark`, which is why those stay in `app/res`.
+
+**Tests** (`@Test` methods): `app/src/test` 146, `app/src/testDebug` 1 and `app/src/androidTest` 240 are unchanged. `shared/commonTest` is 177 (also run on the iOS simulator), and `shared/androidHostTest` goes 3 → 4 with the guard. The Compose UI tests compile but were **not run on a device** in step A: the emulator was in use by the parallel agent. Run `AuthScreenTest`, `AuthNavigationTest`, the a11y tour and `ScreenshotSuiteTest` (diff against `docs/screenshots/`) before release.
