@@ -23,10 +23,13 @@ actual fun DocumentSnapshot.fieldMap(behavior: ServerTimestampBehavior): Map<Str
         ServerTimestampBehavior.NONE -> FIRServerTimestampBehavior.FIRServerTimestampBehaviorNone
         ServerTimestampBehavior.PREVIOUS -> FIRServerTimestampBehavior.FIRServerTimestampBehaviorPrevious
     }
-    return ios.dataWithServerTimestampBehavior(native).orEmpty().entries.associate { (k, v) -> k as String to common(v) }
+    return fieldMapOf(ios.dataWithServerTimestampBehavior(native))
 }
 
-private fun common(value: Any?): Any? = when (value) {
+/** The conversion itself, apart from the snapshot so iosTest can feed it Foundation values. */
+internal fun fieldMapOf(data: Map<Any?, *>?): Map<String, Any?> = data.orEmpty().entries.associate { (k, v) -> k as String to fieldValue(v) }
+
+private fun fieldValue(value: Any?): Any? = when (value) {
     null, is NSNull -> null
     is NativeTimestamp -> Timestamp(value.seconds, value.nanoseconds)
     // Kotlin/Native hands NSNumber over as-is; its objCType says what Firestore stored ("c" = BOOL, "q" = int64, "d" = double).
@@ -35,7 +38,7 @@ private fun common(value: Any?): Any? = when (value) {
         "d", "f" -> value.doubleValue
         else -> value.longLongValue
     }
-    is Map<*, *> -> value.entries.associate { (k, v) -> k as String to common(v) }
-    is List<*> -> value.map(::common)
+    is Map<*, *> -> value.entries.associate { (k, v) -> k as String to fieldValue(v) }
+    is List<*> -> value.map(::fieldValue)
     else -> value
 }
