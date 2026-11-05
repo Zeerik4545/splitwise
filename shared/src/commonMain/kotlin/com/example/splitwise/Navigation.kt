@@ -15,6 +15,7 @@ import androidx.navigation3.ui.NavDisplay
 import com.example.splitwise.data.AuthResult
 import com.example.splitwise.data.SessionState
 import com.example.splitwise.data.SplitwiseRepository
+import com.example.splitwise.data.auth.AppleSignInProvider
 import com.example.splitwise.data.auth.GoogleIdTokenProvider
 import com.example.splitwise.ui.SplitwiseViewModel
 import com.example.splitwise.ui.auth.AuthViewModel
@@ -25,6 +26,7 @@ import com.example.splitwise.ui.auth.SignInScreen
 import com.example.splitwise.ui.auth.VerifyEmailScreen
 import com.example.splitwise.ui.main.AppShell
 import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.auth_apple_not_configured
 import com.example.splitwise.resources.auth_google_not_configured
 
 /**
@@ -35,6 +37,7 @@ import com.example.splitwise.resources.auth_google_not_configured
 fun MainNavigation(
   repository: SplitwiseRepository,
   googleIdTokenProvider: GoogleIdTokenProvider,
+  appleSignInProvider: AppleSignInProvider,
   joinToken: String? = null,
   onJoinHandled: () -> Unit = {},
   openLink: NavKey? = null,
@@ -46,6 +49,9 @@ fun MainNavigation(
   val onGoogleSignIn: suspend () -> AuthResult = {
     authViewModel.signInWithGoogle(googleIdTokenProvider.getIdToken(), notConfiguredMessage)
   }
+  val appleNotConfigured = stringResource(Res.string.auth_apple_not_configured)
+  val onAppleSignIn: (suspend () -> AuthResult)? =
+    if (appleSignInProvider.available) ({ authViewModel.signInWithApple(appleSignInProvider, appleNotConfigured) }) else null
 
   SessionGate(
     sessionState = sessionState,
@@ -54,6 +60,7 @@ fun MainNavigation(
         onSignIn = authViewModel::signIn,
         onSignUp = authViewModel::signUp,
         onGoogleSignIn = onGoogleSignIn,
+        onAppleSignIn = onAppleSignIn,
         onSendPasswordReset = authViewModel::sendPasswordReset,
       )
     },
@@ -104,6 +111,7 @@ fun AuthNavigation(
   onSignIn: suspend (email: String, password: String) -> AuthResult,
   onSignUp: suspend (name: String, email: String, password: String) -> AuthResult,
   onGoogleSignIn: suspend () -> AuthResult,
+  onAppleSignIn: (suspend () -> AuthResult)?,
   onSendPasswordReset: suspend (email: String) -> Result<Unit>,
 ) {
   val backStack = rememberNavBackStack(NavKeys, SignIn)
@@ -121,6 +129,7 @@ fun AuthNavigation(
           SignInScreen(
             onSignIn = onSignIn,
             onGoogleSignIn = onGoogleSignIn,
+            onAppleSignIn = onAppleSignIn,
             onCreateAccount = { pushFromSignIn(CreateAccount) },
             onForgotPassword = { email -> pushFromSignIn(ForgotPassword(email)) },
           )
@@ -129,6 +138,7 @@ fun AuthNavigation(
           CreateAccountScreen(
             onSignUp = onSignUp,
             onGoogleSignIn = onGoogleSignIn,
+            onAppleSignIn = onAppleSignIn,
             onSignInInstead = { backStack.removeLastOrNull() },
           )
         }

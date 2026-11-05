@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import com.example.splitwise.data.AuthResult
 import com.example.splitwise.data.AuthenticationRepository
 import com.example.splitwise.data.SessionState
+import com.example.splitwise.data.auth.AppleSignInProvider
 import com.example.splitwise.data.auth.GoogleTokenResult
 import kotlinx.coroutines.flow.StateFlow
 
@@ -32,9 +33,16 @@ class AuthViewModel(private val authRepository: AuthenticationRepository) : View
     /** Maps the Credential Manager outcome to an [AuthResult], exchanging the token on success. */
     suspend fun signInWithGoogle(token: GoogleTokenResult, notConfiguredMessage: String): AuthResult =
         when (token) {
-            is GoogleTokenResult.Success -> authRepository.signInWithGoogle(token.idToken)
+            is GoogleTokenResult.Success -> authRepository.signInWithGoogle(token.idToken, token.accessToken)
             GoogleTokenResult.Cancelled -> AuthResult.Cancelled
             GoogleTokenResult.NotConfigured -> AuthResult.Error(notConfiguredMessage)
             is GoogleTokenResult.Error -> AuthResult.Error(token.message)
+        }
+
+    /** Sign in with Apple through [apple] (the platform's flow); [notConfiguredMessage] when it isn't set up. */
+    suspend fun signInWithApple(apple: AppleSignInProvider, notConfiguredMessage: String): AuthResult =
+        when (val result = authRepository.signInWithApple(apple)) {
+            AuthResult.NotConfigured -> AuthResult.Error(notConfiguredMessage)
+            else -> result
         }
 }

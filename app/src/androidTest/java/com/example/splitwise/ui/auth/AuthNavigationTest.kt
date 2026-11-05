@@ -77,6 +77,7 @@ class AuthNavigationTest {
             onSignIn = { _, _ -> AuthResult.Error("unused") },
             onSignUp = { _, _, _ -> AuthResult.Error("unused") },
             onGoogleSignIn = { AuthResult.Cancelled },
+            onAppleSignIn = { AuthResult.Cancelled },
             onSendPasswordReset = { Result.success(Unit) },
         )
     }

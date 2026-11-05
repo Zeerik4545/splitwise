@@ -30,12 +30,14 @@ class AuthA11yTest(mode: A11yMode) : ShellA11yTest(mode) {
                 0 -> SignInScreen(
                     onSignIn = { _, _ -> AuthResult.Cancelled },
                     onGoogleSignIn = { AuthResult.Cancelled },
+                    onAppleSignIn = { AuthResult.Cancelled },
                     onCreateAccount = {},
                     onForgotPassword = {},
                 )
                 1 -> CreateAccountScreen(
                     onSignUp = { _, _, _ -> AuthResult.Cancelled },
                     onGoogleSignIn = { AuthResult.Cancelled },
+                    onAppleSignIn = { AuthResult.Cancelled },
                     onSignInInstead = {},
                 )
                 2 -> ForgotPasswordScreen(initialEmail = "", onSendReset = { Result.success(Unit) }, onBackToSignIn = {})

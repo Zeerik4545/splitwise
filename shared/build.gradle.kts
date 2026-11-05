@@ -88,6 +88,7 @@ kotlin {
         androidMain.dependencies {
             implementation(libs.androidx.core.ktx)
             implementation(libs.androidx.activity.compose)
+            implementation(libs.kotlinx.coroutines.play.services) // Task.await (already on the app's classpath)
             // Liquid Glass on Android only; iOS draws it with haze (Glass.ios.kt). api: GlassBackdrop is its type.
             api(libs.backdrop)
         }

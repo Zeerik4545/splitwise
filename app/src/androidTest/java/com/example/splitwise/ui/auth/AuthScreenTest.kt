@@ -6,6 +6,10 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -18,6 +22,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.auth_apple_not_configured
+import com.example.splitwise.resources.auth_continue_with_apple
 import com.example.splitwise.resources.auth_error_email_invalid
 import com.example.splitwise.resources.auth_error_email_required
 import com.example.splitwise.resources.auth_error_name_required
@@ -53,8 +59,9 @@ class AuthScreenTest {
     private fun setSignIn(
         onSignIn: suspend (String, String) -> AuthResult = { _, _ -> AuthResult.Success(member) },
         onGoogleSignIn: suspend () -> AuthResult = { AuthResult.Cancelled },
+        onAppleSignIn: (suspend () -> AuthResult)? = { AuthResult.Cancelled },
     ) = rule.setContent {
-        SignInScreen(onSignIn = onSignIn, onGoogleSignIn = onGoogleSignIn, onCreateAccount = {}, onForgotPassword = {})
+        SignInScreen(onSignIn = onSignIn, onGoogleSignIn = onGoogleSignIn, onAppleSignIn = onAppleSignIn, onCreateAccount = {}, onForgotPassword = {})
     }
 
     // --- Sign in -------------------------------------------------------------------------------
@@ -144,6 +151,30 @@ class AuthScreenTest {
         rule.onNodeWithText("Google sign-in isn't set up yet.").assertIsDisplayed()
     }
 
+    @Test
+    fun signIn_appleButton_isLabelled_andShowsItsError() {
+        var calls = 0
+        setSignIn(onAppleSignIn = { calls++; AuthResult.Error(str(Res.string.auth_apple_not_configured)) })
+
+        // One button, announced by its text (the logo is decorative), the same 48dp minimum as the Google button.
+        rule.onNodeWithTag(AuthTags.APPLE).performScrollTo().assertHasClickAction()
+            .assert(hasText(str(Res.string.auth_continue_with_apple)))
+            .assertHeightIsAtLeast(48.dp)
+        rule.onNodeWithTag(AuthTags.APPLE).performClick()
+
+        rule.onNodeWithText(str(Res.string.auth_apple_not_configured)).assertIsDisplayed()
+        assertEquals(1, calls)
+        rule.onNodeWithTag(AuthTags.APPLE).assertIsEnabled()
+    }
+
+    @Test
+    fun signIn_appleUnavailable_hasNoAppleButton() {
+        setSignIn(onAppleSignIn = null)
+
+        rule.onNodeWithTag(AuthTags.GOOGLE).assertExists()
+        rule.onNodeWithTag(AuthTags.APPLE).assertDoesNotExist()
+    }
+
     // --- Create account ------------------------------------------------------------------------
 
     @Test
@@ -153,6 +184,7 @@ class AuthScreenTest {
             CreateAccountScreen(
                 onSignUp = { name, email, _ -> submitted += "$name|$email"; AuthResult.Success(member) },
                 onGoogleSignIn = { AuthResult.Cancelled },
+                onAppleSignIn = { AuthResult.Cancelled },
                 onSignInInstead = {},
             )
         }
@@ -177,6 +209,7 @@ class AuthScreenTest {
             CreateAccountScreen(
                 onSignUp = { _, _, _ -> AuthResult.Error("An account with this email already exists") },
                 onGoogleSignIn = { AuthResult.Cancelled },
+                onAppleSignIn = { AuthResult.Cancelled },
                 onSignInInstead = {},
             )
         }

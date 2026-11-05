@@ -11,6 +11,13 @@ packages:
     url: https://github.com/firebase/firebase-ios-sdk
     # GitLive 2.7.0 is compiled against the Firebase iOS 11.8 headers: stay on 11.8.x.
     minorVersion: 11.8.0
+  PhoneNumberKit:
+    url: https://github.com/marmelroy/PhoneNumberKit
+    minorVersion: 4.3.0
+  GoogleSignIn:
+    url: https://github.com/google/GoogleSignIn-iOS
+    # 8.0 shares GTMSessionFetcher 3, AppCheckCore 11 and GoogleUtilities 8 with Firebase 11.8.
+    minorVersion: 8.0.0
 
 targets:
   iosApp:
@@ -21,15 +28,32 @@ targets:
       path: iosApp/Info.plist
       properties:
         CFBundleDisplayName: OweOrbit
-        UILaunchScreen: {}
+        # Android's splash: the brand mark on ink (Assets.xcassets, drawn by make_icons.swift).
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+          UIImageName: LaunchMark
+        # The status bar follows SystemBarStyle (UIApplication.setStatusBarStyle), as Android's follows the window.
+        UIViewControllerBasedStatusBarAppearance: false
+        # = contacts_disclosure_body, the text Android shows before its permission dialog.
+        NSContactsUsageDescription: OweOrbit reads the contacts on this phone only to help you find people to invite. Your contacts aren't uploaded or stored.
         CADisableMinimumFrameDurationOnPhone: true
         # Debug talks to the local Firebase emulators over plain http.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+        # Non-empty once DEVELOPMENT_TEAM is set: Bridges.swift then offers Sign in with Apple (else "not set up").
+        OweOrbitAppleTeam: $(DEVELOPMENT_TEAM)
+        # Google sign-in's redirect: REVERSED_CLIENT_ID of the iOS app's GoogleService-Info.plist (project splitwise-9d8c08).
+        CFBundleURLTypes:
+          - CFBundleURLSchemes: [com.googleusercontent.apps.53410438047-i7kbog77bo8d2j7b4hrhpknqvi2e8bf2]
+    entitlements:
+      path: iosApp/iosApp.entitlements
+      properties:
+        com.apple.developer.applesignin: [Default]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.oweorbit.ios
         PRODUCT_NAME: OweOrbit
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # No Apple developer team yet: simulator builds only (ad-hoc signed).
         CODE_SIGN_STYLE: Automatic
         # The Kotlin run script writes into ../shared/build.
@@ -52,6 +76,10 @@ targets:
         product: FirebaseAuth
       - package: Firebase
         product: FirebaseFirestore
+      # Bridges.swift: phone numbers, as libphonenumber does on Android.
+      - package: PhoneNumberKit
+      # Bridges.swift: Google sign-in.
+      - package: GoogleSignIn
 
 schemes:
   iosApp:

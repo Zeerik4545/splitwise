@@ -1,5 +1,6 @@
 package com.example.splitwise.data
 
+import com.example.splitwise.data.auth.AppleSignInProvider
 import com.example.splitwise.data.firebase.ExpensesSource
 import com.example.splitwise.data.firebase.FirebaseIdentitySource
 import com.example.splitwise.data.firebase.GroupLinksSource
@@ -178,7 +179,8 @@ class FirestoreSplitwiseRepository(
 
     override suspend fun signUp(name: String, email: String, password: String) = identity.signUp(name, email, password)
     override suspend fun signIn(email: String, password: String) = identity.signIn(email, password)
-    override suspend fun signInWithGoogle(idToken: String) = identity.signInWithGoogle(idToken)
+    override suspend fun signInWithGoogle(idToken: String, accessToken: String?) = identity.signInWithGoogle(idToken, accessToken)
+    override suspend fun signInWithApple(apple: AppleSignInProvider) = identity.signInWithApple(apple)
     override suspend fun sendPasswordReset(email: String) = identity.sendPasswordReset(email)
     override suspend fun resendVerificationEmail() = identity.resendVerificationEmail()
 
@@ -201,6 +203,7 @@ class FirestoreSplitwiseRepository(
     override suspend fun updateDefaultCurrency(code: String) = identity.updateDefaultCurrency(code)
     override fun securityInfo() = identity.securityInfo()
     override suspend fun reauthenticate(currentPassword: String) = identity.reauthenticate(currentPassword)
+    override suspend fun reauthenticateWithApple(apple: AppleSignInProvider) = identity.reauthenticateWithApple(apple)
     override suspend fun changePassword(currentPassword: String, newPassword: String) =
         identity.changePassword(currentPassword, newPassword)
 

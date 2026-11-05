@@ -5,27 +5,19 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import com.example.splitwise.data.auth.CredentialManagerGoogleIdTokenProvider
+import com.example.splitwise.data.auth.WebFlowAppleSignInProvider
 import com.example.splitwise.data.settings.AppPreferences
 import com.example.splitwise.data.sync.SharedPreferencesStore
 import com.example.splitwise.notifications.DeepLinks
 import com.example.splitwise.notifications.NOTIFICATIONS_ASKED_KEY
-import com.example.splitwise.notifications.NotificationPermissionPrompt
-import com.example.splitwise.theme.SplitwiseTheme
-import com.example.splitwise.ui.account.LocalAppPreferences
-import com.example.splitwise.ui.account.LocalGoogleIdTokenProvider
 import com.example.splitwise.ui.join.PendingJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -39,6 +31,8 @@ class MainActivity : ComponentActivity() {
   private val pendingOpen = MutableStateFlow<NavKey?>(null)
   // Google's account picker shows over this Activity (sign-in, and re-authentication before deleting the account).
   private val googleIdTokenProvider by lazy { CredentialManagerGoogleIdTokenProvider(this) }
+  // Sign in with Apple's web flow (a Custom Tab) starts from this Activity too.
+  private val appleSignInProvider by lazy { WebFlowAppleSignInProvider(this, available = BuildConfig.APPLE_SIGN_IN) }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -48,32 +42,22 @@ class MainActivity : ComponentActivity() {
     val container = (application as SplitwiseApp).container
     enableEdgeToEdge()
     setContent {
-      // ---- M9 ----: theme preference (device-local), applied at the root.
-      val themeMode by preferences.themeMode.collectAsStateWithLifecycle()
-      SplitwiseTheme(darkTheme = themeMode.useDark(isSystemInDarkTheme())) {
+      val joinToken by pendingJoin.token.collectAsStateWithLifecycle()
+      val openLink by pendingOpen.collectAsStateWithLifecycle()
+      SplitwiseRoot(
+        repository = container.splitwiseRepository,
+        preferences = preferences,
+        googleIdTokenProvider = googleIdTokenProvider,
+        appleSignInProvider = appleSignInProvider,
         // testTagsAsResourceId: lets UiAutomator (:benchmark) find Compose nodes by testTag.
-        Surface(modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }, color = MaterialTheme.colorScheme.background) {
-          CompositionLocalProvider(LocalAppPreferences provides preferences, LocalGoogleIdTokenProvider provides googleIdTokenProvider) {
-            val joinToken by pendingJoin.token.collectAsStateWithLifecycle()
-            val openLink by pendingOpen.collectAsStateWithLifecycle()
-            MainNavigation(
-              repository = container.splitwiseRepository,
-              googleIdTokenProvider = googleIdTokenProvider,
-              joinToken = joinToken,
-              onJoinHandled = pendingJoin::clear,
-              openLink = openLink,
-              onOpenHandled = { pendingOpen.value = null },
-            )
-            if (container.push != null) {
-              NotificationPermissionPrompt(
-                container.splitwiseRepository,
-                askedBefore = settings.getBoolean(NOTIFICATIONS_ASKED_KEY, false),
-                onAsked = { settings.edit { putBoolean(NOTIFICATIONS_ASKED_KEY, true) } },
-              )
-            }
-          }
-        }
-      }
+        modifier = Modifier.semantics { testTagsAsResourceId = true },
+        joinToken = joinToken,
+        onJoinHandled = pendingJoin::clear,
+        openLink = openLink,
+        onOpenHandled = { pendingOpen.value = null },
+        notificationsAskedBefore = if (container.push != null) settings.getBoolean(NOTIFICATIONS_ASKED_KEY, false) else null,
+        onNotificationsAsked = { settings.edit { putBoolean(NOTIFICATIONS_ASKED_KEY, true) } },
+      )
     }
   }
 

@@ -1,5 +1,6 @@
 package com.example.splitwise.data
 
+import com.example.splitwise.data.auth.AppleSignInProvider
 import com.example.splitwise.data.model.Debt
 import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.ExpenseRevision
@@ -42,6 +43,8 @@ sealed class AuthResult {
     data class Error(val message: String) : AuthResult()
     /** User backed out of an interactive flow (e.g. closed the Google account picker). Show nothing. */
     object Cancelled : AuthResult()
+    /** Sign in with Apple isn't set up in this build or project; the caller shows its "not set up" text. */
+    object NotConfigured : AuthResult()
 }
 
 /** Drives the top-level gate: launch screen → auth flow → verify email → app. */
@@ -60,8 +63,13 @@ interface AuthenticationRepository {
     /** Creates the account and sends a verification email. */
     suspend fun signUp(name: String, email: String, password: String): AuthResult
     suspend fun signIn(email: String, password: String): AuthResult
-    /** Exchanges a Google ID token (from Credential Manager) for a Firebase session. */
-    suspend fun signInWithGoogle(idToken: String): AuthResult
+    /**
+     * Exchanges a Google ID token (Credential Manager on Android, GIDSignIn on iOS) for a Firebase session. iOS also needs
+     * the [accessToken] (Firebase's iOS Google credential requires both); Android passes null.
+     */
+    suspend fun signInWithGoogle(idToken: String, accessToken: String? = null): AuthResult
+    /** Runs Sign in with Apple through [apple] and opens (or first creates) the profile, as Google sign-in does. */
+    suspend fun signInWithApple(apple: AppleSignInProvider): AuthResult = AuthResult.NotConfigured
     suspend fun sendPasswordReset(email: String): Result<Unit>
     suspend fun resendVerificationEmail(): Result<Unit>
     /** Reloads the Firebase user; returns the fresh verified flag and updates [sessionState]. */
@@ -103,14 +111,22 @@ interface AuthenticationRepository {
      */
     suspend fun deleteAccount(proof: Reauthentication): AccountDeletionResult =
         AccountDeletionResult.Failed(PasswordChangeError.OTHER, dataRemoved = false)
+
+    /** Apple's sheet or web flow for deleting the account: null once proven (then [Reauthentication.Apple]); else the result. */
+    suspend fun reauthenticateWithApple(apple: AppleSignInProvider): AccountDeletionResult? =
+        AccountDeletionResult.Failed(PasswordChangeError.OTHER, dataRemoved = false)
 }
 
 /** A fresh sign-in, which deleting an account needs. */
 sealed interface Reauthentication {
     data class Password(val password: String) : Reauthentication
     /** An ID token from [com.example.splitwise.data.auth.GoogleIdTokenProvider], for the same Google account. */
-    data class Google(val idToken: String) : Reauthentication
-    // Sign in with Apple (iOS): add Apple(idToken, rawNonce) here, mapped to an "apple.com" OAuth credential.
+    data class Google(val idToken: String, val accessToken: String? = null) : Reauthentication
+    /**
+     * Apple already re-authenticated through [AuthenticationRepository.reauthenticateWithApple]. Its sheet or web flow
+     * runs in the screen's scope, not the deletion's: on Android it holds the Activity, which must not outlive the screen.
+     */
+    data object Apple : Reauthentication
 }
 
 sealed interface AccountDeletionResult {
@@ -118,7 +134,7 @@ sealed interface AccountDeletionResult {
     data class Blocked(val openBalances: List<Debt>) : AccountDeletionResult
     /** Nothing changed: the server hasn't confirmed the balances yet (still loading, or a write still syncing). */
     object NotSynced : AccountDeletionResult
-    /** Nothing changed: the password was wrong, or the Google account wasn't this one. */
+    /** Nothing changed: the password was wrong, the Google account or Apple ID wasn't this one, or Apple's sheet was closed. */
     object NeedsReauth : AccountDeletionResult
     /** The account is gone and the session has ended. */
     object Done : AccountDeletionResult

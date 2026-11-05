@@ -25,6 +25,8 @@
     <string name="auth_forgot_password">Forgot password?</string>
     <string name="auth_continue_with_google">Continue with Google</string>
     <string name="auth_google_not_configured">Google sign-in isn't set up yet.</string>
+    <string name="auth_continue_with_apple">Continue with Apple</string>
+    <string name="auth_apple_not_configured">Sign in with Apple isn't set up yet.</string>
     <string name="auth_no_account">Don't have an account?</string>
     <string name="auth_create_account_link">Create account</string>
 

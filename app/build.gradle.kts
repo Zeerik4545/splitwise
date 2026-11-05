@@ -26,6 +26,9 @@ android {
         buildConfigField("boolean", "BENCHMARK", "false")
         // Push relay (relay/, docs/NOTIFICATIONS.md). "" = no relay: the app sends no events (benchmark variants too).
         buildConfigField("String", "RELAY_URL", "\"\"")
+        // Sign in with Apple button. Off until the Firebase Apple provider and Apple Services ID exist and the web flow
+        // was tried on a device (docs/GOOGLE_SIGN_IN_SETUP.md, "Sign in with Apple").
+        buildConfigField("boolean", "APPLE_SIGN_IN", "false")
     }
 
     if (playUploadKeystore != null && playUploadStorePassword != null && playUploadKeyAlias != null && playUploadKeyPassword != null) {

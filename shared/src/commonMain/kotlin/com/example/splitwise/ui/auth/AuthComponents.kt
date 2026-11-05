@@ -43,7 +43,11 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.ProgressIndicatorDefaults
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -90,6 +94,7 @@ object AuthTags {
     const val PASSWORD = "auth_password"
     const val SUBMIT = "auth_submit"
     const val GOOGLE = "auth_google"
+    const val APPLE = "auth_apple"
     const val FORM_MESSAGE = "auth_form_message"
     const val RESEND = "auth_resend"
 }
@@ -179,7 +184,7 @@ internal fun AuthScaffold(
     }
 }
 
-/** "or" between the primary action and Google sign-in. */
+/** "or" between the primary action and Google / Apple sign-in. */
 @Composable
 internal fun OrDivider() {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -286,7 +291,10 @@ internal fun FormMessage(message: String?, isError: Boolean = true) {
     }
 }
 
-/** Primary (filled) or secondary (outlined) button that shows a spinner while its action runs. */
+/**
+ * Primary (filled) or secondary (outlined) button that shows a spinner while its action runs. [colors]: a filled
+ * button's own colours; [tintIcon] draws [icon] (and the spinner) in the label colour, for a one-colour logo.
+ */
 @Composable
 internal fun ProgressButton(
     text: String,
@@ -296,13 +304,21 @@ internal fun ProgressButton(
     modifier: Modifier = Modifier,
     outlined: Boolean = false,
     icon: Painter? = null,
+    colors: ButtonColors? = null,
+    tintIcon: Boolean = false,
 ) {
     val content: @Composable () -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            val tint = if (tintIcon) LocalContentColor.current else null
             if (inProgress) {
-                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    color = tint ?: ProgressIndicatorDefaults.circularColor,
+                    strokeWidth = 2.dp,
+                )
             } else if (icon != null) {
-                Image(icon, contentDescription = null, modifier = Modifier.size(20.dp)) // the label names the action
+                // The label names the action.
+                Image(icon, contentDescription = null, modifier = Modifier.size(20.dp), colorFilter = tint?.let(ColorFilter::tint))
             }
             Text(text)
         }
@@ -314,6 +330,9 @@ internal fun ProgressButton(
             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
         ) { content() }
     } else {
-        Button(onClick = onClick, enabled = enabled, shape = MaterialTheme.shapes.small, modifier = modifier.fillMaxWidth().heightIn(min = 48.dp)) { content() }
+        Button(
+            onClick = onClick, enabled = enabled, shape = MaterialTheme.shapes.small, modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
+            colors = colors ?: ButtonDefaults.buttonColors(),
+        ) { content() }
     }
 }

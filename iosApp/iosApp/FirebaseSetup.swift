@@ -1,10 +1,10 @@
 import FirebaseCore
 import Foundation
-import Shared
 
-/// Firebase for the shared Kotlin layer (GitLive wraps these SDKs). Debug builds talk to the local emulators, so they
-/// need no GoogleService-Info.plist: the options only have to name the emulators' project. Release gets the real plist
-/// and `FirebaseApp.configure()` in Phase 5.
+/// Firebase for the shared Kotlin layer (GitLive wraps these SDKs). Debug builds talk to the local emulators (the Kotlin
+/// side points Auth and Firestore at them), so they need no GoogleService-Info.plist: the options only have to name the
+/// emulators' project. Release reads the bundled GoogleService-Info.plist; without one, Firebase stays unconfigured and
+/// the app shows a "no Firebase configuration" screen instead of crashing (MainViewController.kt).
 enum FirebaseSetup {
     static func configure() {
         #if DEBUG
@@ -12,11 +12,11 @@ enum FirebaseSetup {
         options.projectID = "splitwise-9d8c08" // = .firebaserc, so the emulators serve the same data as the Android app
         options.apiKey = "AIzaSyA00000000000000000000000000000000"
         FirebaseApp.configure(options: options)
-
-        // Phase 3 smoke: `-firebaseSmoke <email> <password>` runs the shared Firebase layer against the emulators.
-        let args = ProcessInfo.processInfo.arguments
-        if let i = args.firstIndex(of: "-firebaseSmoke"), i + 2 < args.count {
-            FirebaseSmokeKt.runFirebaseSmoke(email: args[i + 1], password: args[i + 2])
+        #else
+        if Bundle.main.path(forResource: "GoogleService-Info", ofType: "plist") != nil {
+            FirebaseApp.configure()
+        } else {
+            print("E/FirebaseSetup: no GoogleService-Info.plist in the bundle; Firebase is not configured")
         }
         #endif
     }

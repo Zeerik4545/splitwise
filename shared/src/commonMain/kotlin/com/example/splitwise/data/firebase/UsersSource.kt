@@ -90,7 +90,7 @@ internal class UsersSource(
             }
         } catch (e: Exception) {
             log(LogLevel.ERROR, LOG_TAG, "Failed to add friend by email", e)
-            AddFriendResult.Error(e.message ?: "Failed to add friend")
+            AddFriendResult.Error(e.userMessage ?: "Failed to add friend")
         }
     }
 

@@ -556,3 +556,195 @@ What they show: Figtree, every string (apostrophes, `&`, curly quotes, emoji), t
 - The iOS `fieldMap` conversion needs an iosTest. Cache the NSNumberFormatter and NSDateFormatter instances.
 - Regenerate the baseline profile before the next Play release.
 - The `:app` JVM tests of moved UI helpers could move to commonTest so those helpers can be internal again.
+
+## Phase 5 step A log (2026-11-05): the real iOS app shell on Firebase
+
+**What changed:**
+- **One root for both platforms:** `SplitwiseRoot` (`shared/commonMain/.../SplitwiseRoot.kt`) holds what `MainActivity.setContent` and `MainViewController` duplicated: the theme mode from `AppPreferences`, the `Surface`, `LocalAppPreferences` / `LocalGoogleIdTokenProvider`, `MainNavigation` with the join-token and open-link plumbing, and `NotificationPermissionPrompt`. The prompt shows when `notificationsAskedBefore` is non-null, which means push exists.
+- **`MainActivity` keeps only the Android parts:** the `testTagsAsResourceId` semantics (passed in as `modifier`), the `PendingJoin`/intent handling, `CredentialManagerGoogleIdTokenProvider(this)`, and the `"settings"` prefs (`notifications_asked` is still a SharedPreferences boolean; passing it in keeps the stored format). Composition order, providers and values are the same as before.
+- **iOS composition root** (`shared/iosMain/.../MainViewController.kt`), modelled on `di/AppContainer.kt`:
+  - It builds `FirestoreSplitwiseRepository(Firebase.auth, Firebase.firestore, ConnectivityMonitor().isOnline, UserDefaultsStore("sync"), push = null)` once per process.
+  - **Debug binaries** (`Platform.isDebugBinary`, which follows the Xcode configuration through `embedAndSignAppleFrameworkForXcode`) call `useFirebaseEmulators`, as Android does with `connectEmulators = BuildConfig.DEBUG`.
+  - `Currencies.default` comes from the region (`defaultCountry()`). Android uses network, then SIM, then region; iOS has no carrier API. `PhoneNumbers.country` already defaults to the same region.
+  - `MailDomainChecker` and `PeopleLookup` are common objects and need no wiring.
+- **Release without a plist:** `FirebaseSetup.swift` (Release) calls `FirebaseApp.configure()` only when `GoogleService-Info.plist` is in the bundle. Without it, it logs, and Kotlin sees `Firebase.apps()` is empty. The root then shows a one-line "This build has no Firebase configuration (GoogleService-Info.plist), so OweOrbit can't start." screen instead of crashing, or of showing the fake ledger as if it were real. Debug is unchanged: emulator options for project `splitwise-9d8c08`, no plist.
+- **Swift bridges:** `interface IosBridges` (iosMain, beside `MainViewController`), implemented by `iosApp/iosApp/Bridges.swift` (an `NSObject` subclass, which Obj-C protocols require) and passed in as `MainViewController(bridges:)`. It has three members:
+  - `nationalToE164(number, countryIso)`: PhoneNumberKit `parse(_:withRegion:)` (which validates the number) → `.e164`. This is the iOS actual of `nationalToE164`, so `PhoneNumbers.toE164` now reads national numbers on iOS, as `PhoneNumberUtils.formatNumberToE164` does on Android.
+  - `formatPhone(phone, countryIso)`: PhoneNumberKit with `ignoreType: true`, national only when typed without "+" and the number belongs to the device region, else international. This is Android's `formatNumber` (`formatInOriginalFormat`), with one known difference: an IDD-prefixed number shows as "+92 300 1234567" where Android keeps "00 92 300 1234567" (PhoneNumberKit strips the IDD and has no country-code source). Checked against PhoneNumberKit 4.3.0 in a scratch package: "0092 300 1234567" in AE gives "+92 300 1234567" (it gave "0300 1234567", a local-looking number, before the review fix), "050 123 4567" in AE stays national, "00971 50 123 4567" in AE shows national "050 123 4567". `phoneForDisplay` uses it, then adds the RTL bidi wrap it already had.
+  - `googleIdTokenProvider`: `NotConfiguredGoogleIdTokenProvider` until step B. The Google button shows the existing `auth_google_not_configured` message. Step B adds the Apple slot here.
+
+  The bridge sits in an `@Volatile internal var iosBridges`, set before the first frame. It is null in `iosTest`, where national numbers stay unread as before.
+- **SPM:** PhoneNumberKit 4.3.0 (`minorVersion: 4.3.0`, pinned in `Package.resolved`).
+- **iOS auth error text:** the three catch-alls that showed `e.message` (`signUp`, `signIn` in `FirebaseIdentitySource`, `addFriend` in `UsersSource`) now use `e.userMessage ?: <generic text>`. `internal expect val Exception.userMessage` lives in `PasswordErrors.kt`. Android: `message`, so the text is identical. iOS: `null` for GitLive's `FirebaseException` family (auth and firestore errors, whose message is the NSError description), so the generic English fallback shows; the app's own exceptions keep their text (e.g. `InvitationsSource.send`'s "already accepted an earlier invitation" reaches the Add friend error on both platforms). `UserMessageIosTest` (iosTest, 2 tests) pins both branches. The `log(…, e)` calls still get the exception.
+- **`project.yml`:**
+  - `NSContactsUsageDescription` is `contacts_disclosure_body` word for word.
+  - `UIViewControllerBasedStatusBarAppearance: false`, so `SystemBarStyle`'s `setStatusBarStyle` takes effect.
+  - `UILaunchScreen` is `LaunchBackground` (ink `#101820`) with `LaunchMark`, like Android's splash.
+  - `ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon`.
+  - `CFBundleDisplayName` was already OweOrbit.
+  - `iosApp.xcodeproj` is regenerated.
+- **Icon and launch mark:** `design-assets/` has no app icon, only the brand-mark SVGs, so `iosApp/make_icons.swift` (CoreGraphics, `cd iosApp && swift make_icons.swift`) draws mark A2 (`brand_mark.xml` = `mark_A2_colour.svg`) into `Assets.xcassets`. The output is a 1024 px opaque `AppIcon` on ink, at the Android adaptive icon's proportion (the 48-unit box at 91.5 %), and a 160 pt `LaunchMark` @2x/@3x (the splash's 22 % inset of 288 dp).
+- **Deleted:** `debug/FirebaseSmoke.kt` and its `-firebaseSmoke` hook in `FirebaseSetup.swift`. The real app now covers that path end to end.
+
+**Verified** (iPhone 17, iOS 26.5, Debug, against the running emulators: Auth 9099, Firestore 8080; screenshots in `docs/screenshots/ios-phase5/`). A throwaway XCUITest bundle in a scratch project outside the repo drove `app.oweorbit.ios`, as in Phase 4 step C:
+- Launch → the sign-in screen (`02`), with light status-bar icons over the auth backdrop. Signed in as `demo@test.dev` → Overview with the real emulator ledger (`03`), after the debug "Demo data" seeding had run on Android: 4 groups, 20 expenses. The icons are dark on the light pages and light in dark mode (`12`), so the status-bar flip works with `UIViewControllerBasedStatusBarAppearance = NO`.
+- Created group "iOS Phase 5" with Sara (`04`, `05`). It appeared **live** on the Android emulator signed in as demo (`13`). That screenshot also shows Android's notification prompt firing as the circle grew, which is the prompt path in `SplitwiseRoot`. Added "Dinner from iOS", AED 42.50, split equally (`06`, `07`). The Android app shows the expense in the group (`14`). The currency is AED because the simulator's region is AE.
+- Signed out (`08`), signed in again, and the group and expense came back from Firestore (`09`).
+- PhoneNumberKit:
+  - Profile → phone "050 123 4567" was saved as `+971501234567` and reread after a relaunch (`10`).
+  - Add friend → "0527654321" shows "+971 52 765 4321 isn't on OweOrbit yet" (`11`).
+- Launch screen (`00`) and home-screen icon (`01`).
+- No-Firebase fallback (`15`): a Debug build with `FirebaseSetup` skipped temporarily (reverted, not committed) showed the explanatory screen and didn't crash. The Release configuration itself wasn't built (see below).
+- Tests (`@Test` methods, before = after): `app/src/test` 85, `app/src/testDebug` 1, `app/src/androidTest` 240, `shared/commonTest` 241, `shared/androidHostTest` 5. None were added: `SplitwiseRoot` is wiring, covered by the device run below and the manual Android sign-in; the bridge logic is Swift, covered by the simulator run above.
+- Green: `:app:testDebugUnitTest` (86), `:shared:testAndroidHostTest` (246), `:shared:iosSimulatorArm64Test` (241), `:app:compileDebugAndroidTestKotlin`, and the iosApp simulator `xcodebuild build`.
+- Android: `:app:installDebug` on emulator-5554 → signed in as demo, the shell, the Demo data seeding, the live update and the notification prompt all work through `SplitwiseRoot`.
+- Device (emulator-5554, after a restart for 589 qemu zombies): `AuthScreenTest`, `AuthNavigationTest`, `AppShellTest`, `DeleteAccountFlowTest` 34/34 passed (11 min, host swapping). These compose `MainNavigation` in a test Activity, so they guard the navigation the root hosts. `MainActivity` → `SplitwiseRoot` itself was checked by hand, as above.
+
+**Blocked on the user's Apple / Firebase console steps** (nothing here needs code first):
+1. **Firebase iOS app** for bundle id `app.oweorbit.ios`: download `GoogleService-Info.plist` into `iosApp/iosApp/` (`sources: [iosApp]` bundles it; xcodegen again). `iosApp/.gitignore` ignores it. Android's `google-services.json` is committed. The regenerated `project.pbxproj` will then list the plist, so either commit the plist too (it holds no secret beyond the API key Android already ships) or keep that pbxproj change local. Then verify: a **Release** simulator build (`-configuration Release`, the release K/N link, not run here for memory) signs in against the production project. Also check that Debug still uses the emulators (it ignores the plist).
+2. **Apple Developer team id:** set `DEVELOPMENT_TEAM` in `project.yml`, then build to a device. On device, check Firebase Auth's keychain, PhoneNumberKit, the contacts prompt text, and the ICU ld warning / deployment target (gap 9).
+3. **Google sign-in (step B):** the iOS OAuth client id plus the reversed client id URL scheme, then the `GIDSignIn` bridge in `Bridges.swift`.
+4. **Sign in with Apple (step B):** the capability/entitlement (needs the team), the Firebase Apple provider (Services ID, key, team id, the Android return URL), and an `ASAuthorizationController` bridge with a nonce (`rawNonce`, gap 5).
+
+**Open issues:**
+- Other `e.message` paths can still show raw NSError text on iOS. They are outside this step's auth catch-alls: sync `ErrorState` (`SyncState.Failed.message`), the Profile phone/name failures (`AccountSubScreens`), and `SettleAll`'s per-payment errors. Map them as they come up in Phase 8.
+- `make_icons.swift` draws the mark itself (no SVG renderer on the Mac). If the brand mark changes, update its paths too.
+- Still open from the plan: delete `iosApp/spike-emulator/` and `spike-screenshots/`; decide the deployment target (16.0 vs 17.2).
+- **Emulators from an agent:** an Android emulator started from an agent's background shell dies with that shell. Start it with `nohup … & disown`. Right after a restart the device is very slow (ANRs while typing). `cmd package compile -m speed -f app.oweorbit.android` makes the debug app usable.
+- **XCUITest on Compose:** `app.textViews["X"]` matches the accessibility identifier (the test tag). For fields without a tag, match the label with a predicate, and type with `app.typeText` after tapping: the focused field's label changes.
+
+## Phase 5 step B log (2026-11-05): Sign in with Apple on both platforms, Google on iOS
+
+**The common contract** (`shared/.../data/auth/AppleSignIn.kt`):
+- `AppleSignInProvider { signIn(auth); reauthenticate(user) }` returns `AppleSignInResult`: `Success(fullName, revocationToken)`, `Cancelled`, `NotConfigured` or `Error(message)`.
+- The provider signs Firebase Auth in itself. Android has no Apple token without doing so, because its web flow both authorizes and signs in. Firebase's own exceptions are thrown, so `FirebaseIdentitySource` words them once, the way it words Google's.
+- `NotConfiguredAppleSignIn` is the default (UI tests).
+
+**Repository changes:**
+- `AuthenticationRepository.signInWithApple(apple)`. The interface default is `AuthResult.NotConfigured`, which is a new `AuthResult` subtype.
+- `AuthViewModel.signInWithApple(apple, notConfiguredMessage)` turns `NotConfigured` into the `auth_apple_not_configured` text, as the Google path does.
+- `FirebaseIdentitySource.signInWithApple` follows the Google policy: one account per email, the collision text, sign-out when there is no email. In addition:
+  - Apple's first-time name names the new profile, and the Auth display name if it is empty. An existing profile keeps its name.
+  - Apple counts as a verified email provider in `isVerified` (Apple's tokens say `email_verified: true`, relay addresses included).
+  - `SecurityInfo.usesApple` is new (default false). Security shows "You sign in with Apple" and "Signed in with Apple".
+- **Deletion:**
+  - `reauthenticateWithApple(provider)` runs Apple's sheet or page in the screen's scope, then `deleteAccount(Reauthentication.Apple)` (see "review fixes 2"). A closed sheet gives `NeedsReauth` ("Confirm with the Apple ID you use for this app").
+  - The `revocationToken` is revoked in `deleteSignIn`, just before `user.delete()`, through `expect suspend fun FirebaseAuth.revokeAppleToken`.
+    - iOS: `revokeTokenWithAuthorizationCode(authorizationCode)` (Firebase iOS 11.8, reached through GitLive's public `FirebaseAuth.ios`).
+    - Android: `revokeAccessToken(<the web flow OAuthCredential's accessToken>)`, which firebase-auth 24.2.0 has. That is what Firebase's Android Apple guide passes.
+  - A failed revoke is logged and the deletion goes on.
+  - `DeleteAccountScreen` picks password, then Apple (`usesApple`), then Google.
+- **Google on iOS:** GitLive's iOS `GoogleAuthProvider.credential` `requireNotNull`s the access token too. So `GoogleTokenResult.Success`, `signInWithGoogle` and `Reauthentication.Google` gained an `accessToken: String? = null`. Android passes null, as before.
+
+**Seams:**
+- **iOS** (`IosBridges`, implemented by `Bridges.swift`):
+  - `signInWithGoogle(onResult)`: GIDSignIn 8.0. It reads `CLIENT_ID` from the bundled `GoogleService-Info.plist` and returns `NotConfigured` without one. It presents from the key window's top view controller. `iOSApp.swift` passes `onOpenURL` to `GIDSignIn.sharedInstance.handle`.
+  - `appleSignInAvailable`: the Info.plist key `OweOrbitAppleTeam = $(DEVELOPMENT_TEAM)` is non-empty.
+  - `signInWithApple(hashedNonce, onResult(idToken, code, name, NSError?))`: `ASAuthorizationController` with the `fullName` and `email` scopes. The name is formatted with `PersonNameComponentsFormatter`.
+  - The Kotlin side (`SignInBridges.ios.kt`): `IosGoogleIdTokenProvider`, and `IosAppleSignIn`, which:
+    - makes the nonce (two `Uuid.random()` = 244 CSPRNG bits) and hashes it with `sha256Hex`;
+    - maps the `ASAuthorizationError` codes: 1001 → Cancelled, 1000 → NotConfigured, anything else → Error;
+    - builds `OAuthProvider.credential("apple.com", idToken, rawNonce)`.
+  - The old `NotConfiguredGoogleIdTokenProvider` is gone.
+- **Android:** `WebFlowAppleSignInProvider(activity)` (:app, built by `MainActivity` like the Credential Manager provider).
+  - `pendingAuthResult ?: startActivityForSignInWithProvider`, or `startActivityForReauthenticateWithProvider`, with the scopes `email` and `name`.
+  - `ERROR_WEB_CONTEXT_CANCELED` → Cancelled and `ERROR_OPERATION_NOT_ALLOWED` → NotConfigured. Everything else is rethrown.
+- **UI:**
+  - The providers go `SplitwiseRoot(…, appleSignInProvider)` → `LocalAppleSignInProvider` + `MainNavigation`.
+  - `SignInScreen` / `CreateAccountScreen` / `AuthNavigation` take `onAppleSignIn`.
+  - "Continue with Apple" sits under Google. It is the Apple logo (`ic_apple_logo.xml`, a tinted vector) on black when the card is light and on white when it is dark (the same `surface.luminance()` test as `GlassCard`). It has the Google button's size, shape and 48 dp minimum, and the test tag `auth_apple`. The label is the accessible name and the logo is decorative.
+  - `ProgressButton` gained `colors` and `tintIcon`. The defaults leave every other button unchanged.
+  - New strings: `auth_continue_with_apple`, `auth_apple_not_configured`, `acct_apple_only(_body)`, `acct_sessions_method_apple`, `delete_account_apple_body`, `delete_account_err_apple`.
+- **project.yml:**
+  - `entitlements:` writes `iosApp/iosApp.entitlements` with `com.apple.developer.applesignin = [Default]`. **The ad-hoc simulator build without a team still builds, signs and runs with it**, and Firebase Auth's keychain still works: the email sign-in below ran on that build. So no flag gates it.
+  - The GoogleSignIn package is added (`minorVersion: 8.0.0`, resolved 8.0.0; it shares GTMSessionFetcher 3, AppCheckCore 11 and GoogleUtilities 8 with Firebase 11.8).
+  - `OweOrbitAppleTeam` is added.
+  - The `CFBundleURLTypes` edit for the reversed client id is written in a comment, with the exact steps in `docs/GOOGLE_SIGN_IN_SETUP.md`.
+- **Gradle:** shared `androidMain` adds `kotlinx-coroutines-play-services` (`Task.await` for the revoke). The app already had it at the same version, so the release classpath is unchanged.
+
+**"Hide My Email":** these users' email is an `@privaterelay.appleid.com` address. Email invitations to their real address won't match them, but phone lookup still works. This is documented, with no work done. Firebase's emails reach relay addresses only after the sender is registered with Apple (setup step 5 in `GOOGLE_SIGN_IN_SETUP.md`).
+
+**Verified:**
+- **Auth emulator, by hand (REST):** `accounts:signInWithIdp` with `providerId=apple.com` and an unsigned JSON-claims `id_token` plus a nonce returns a new apple.com user, with `emailVerified: true` and `oauthAccessToken = FirebaseAuthEmulatorFakeAccessToken_apple.com`. `accounts:revokeToken` → 404 ("not implemented in the Auth Emulator").
+- **Android device** (emulator-5554, against Auth 9099 / Firestore 8080). New `AppleSignInTest` (5), which signs in with `OAuthProvider.newCredentialBuilder("apple.com").setIdTokenWithRawNonce(fakeJwt, nonce)`, the credential the iOS sheet leads to. It covers:
+  - the first sign-in creates the profile and the Auth display name with Apple's name, verified, `usesApple`;
+  - a second sign-in without a name keeps the profile;
+  - with no name, the name falls back to the email;
+  - deletion re-authenticates with Apple, attempts the revoke (logged: the emulator doesn't implement it), deletes the sign-in, and the same Apple ID then gets a new uid;
+  - a closed sheet during deletion gives `NeedsReauth` and changes nothing.
+
+  Results: `AppleSignInTest` + `FirebaseAuthRepositoryTest` 9/9. `AuthScreenTest` 14 (+1 `signIn_appleButton_isLabelled_andShowsItsError`), `AuthNavigationTest` 3, `DeleteAccountFlowTest` 4, `AuthA11yTest` 3 (the auth a11y tour in its 3 modes) and `AccountScreensTest` 10: 34/34 in 21 min, with the host at 19.9 of 20 GB swap.
+- **Android by hand** (debug build on the emulators): the Apple button shows under Google (`docs/screenshots/ios-phase5/25-android-auth-apple-button.png`). Tapping it opened Firebase's web flow (`GenericIdpActivity` → Chrome on `10.0.2.2:9099/emulator/auth/handler`, the emulator's fake IdP). Chrome's first run then ANR'd under host load, so the fake-IdP page was never completed. Closing Chrome brought back the sign-in screen with no message and the button enabled, which is the `ERROR_WEB_CONTEXT_CANCELED` → Cancelled path.
+- **iOS simulator** (iPhone 17, iOS 26.5, Debug, with the entitlement and no team). The throwaway XCUITest driver from step A was run in light and dark mode:
+  - The Apple button is black on the light card (`20`) and white on the dark one (`22`), with the same size as Google's.
+  - Tapping it shows "Sign in with Apple isn't set up yet." (`21`). Google shows "Google sign-in isn't set up yet." (no plist, `23`).
+  - Email sign-in as `demo@test.dev` against the emulators then works (`24`).
+  - XCUITest finds the button as `app.buttons["auth_apple"]`, labelled "Continue with Apple".
+- **JVM / iOS unit tests:**
+  - `:app:testDebugUnitTest` 88: +2 in `AuthViewModelTest` (the Apple NotConfigured mapping; the iOS access token passed on).
+  - `:shared:testAndroidHostTest` 246.
+  - `:shared:iosSimulatorArm64Test` 249: +6 `AppleSignInIosTest`. It covers the nonce format and freshness, the SHA-256 vector, the ASAuthorization error mapping, the success → `apple.com` credential with the ID token, name and code, blank names dropped, no team → NotConfigured without asking Apple, and cancel → nothing signed in.
+  - `:app:compileDebugAndroidTestKotlin` and the iosApp `xcodebuild build` are green.
+- **`@Test` count** (before → after): `app/src/test` 85 → 87, `app/src/testDebug` 1, `app/src/androidTest` 240 → 246 (+5 `AppleSignInTest`, +1 `AuthScreenTest`), `shared/commonTest` 241, `shared/androidHostTest` 5, `shared/iosTest` 2 → 8. None were lost.
+
+**Blocked on the Apple Developer account / Firebase console** (exact steps: `docs/GOOGLE_SIGN_IN_SETUP.md`):
+1. **iOS Apple, for real.** Set `DEVELOPMENT_TEAM`, then run on a device or on a simulator signed into an Apple ID. Check:
+   - Apple's sheet appears with the name and email scopes;
+   - the first sign-in passes the name, and later ones don't;
+   - Firebase accepts the ID token with the raw nonce in production;
+   - a "Hide My Email" account gets the relay address;
+   - deleting the account revokes the token (the app disappears from Settings → Apple ID → Sign in with Apple).
+2. **Android Apple against production:**
+   - the web flow on a real Firebase project with the Services ID, key and return URL;
+   - what a **disabled** provider returns (assumed `ERROR_OPERATION_NOT_ALLOWED` → "isn't set up yet"; never observed);
+   - Firebase storing Apple's name as the display name;
+   - `revokeAccessToken` succeeding;
+   - the `pendingAuthResult` path after the system kills the Activity mid-flow.
+3. **iOS Google:**
+   - the plist plus the `CFBundleURLTypes` edit;
+   - GIDSignIn's sheet and redirect through `onOpenURL`;
+   - Firebase accepting the ID and access tokens;
+   - re-authentication for deletion with Google on iOS.
+4. **Same email across providers:** an Apple ID with the same real email as an existing password or Google account. Firebase's linking and trust rules for apple.com in production decide whether it is linked or gets the collision text.
+
+**Open issues:**
+- If the system kills the Activity during Android's web flow, Firebase finishes the sign-in, but only a later tap on Apple reads `pendingAuthResult` and creates the profile. Until then the session restores from the Auth user without a `users` doc (the same restore path as any missing profile).
+- The baseline profile names the old `MainNavigation(SplitwiseRepository, GoogleIdTokenProvider, …)` signature. Regenerate it before the next Play release (already on the list).
+- The Android Apple button stays hidden (`BuildConfig.APPLE_SIGN_IN = false`) until the Firebase Apple provider is enabled and the web flow has been tried on a device (review fixes below).
+- Apple's HIG prefers the system font for a custom Sign in with Apple button. Ours uses Figtree, like every other button. Revisit if App Review objects.
+
+### Phase 5 step B review fixes (2026-11-05)
+
+- **iOS Google, plist present but URL scheme missing:** `GIDSignIn.signIn` raises `NSInvalidArgumentException` ("missing support for the following URL schemes"), which nothing can catch. `Bridges.googleClientID` now also needs the plist's `REVERSED_CLIENT_ID` among `CFBundleURLTypes` → `CFBundleURLSchemes` (case-insensitive). Otherwise it returns `NotConfigured`, so the button shows "isn't set up yet" between setup steps 2 and 3. This path builds, but it can't run without the user's plist.
+- **No Apple button on Android until it is set up:**
+  - `AppleSignInProvider.available` is new. When it is false, the provider gives `MainNavigation` a null `onAppleSignIn`, and `SignInScreen` / `CreateAccountScreen` / `AuthNavigation` then draw no Apple button.
+  - Android: `WebFlowAppleSignInProvider(activity, available = BuildConfig.APPLE_SIGN_IN)`, which is `false` in `defaultConfig`. The Play build looks as it did before step B. The Android screenshot suite now passes `null`. `25-android-auth-apple-button.png` shows the button as it will look once the flag is on.
+  - iOS: `IosAppleSignIn.available = true`. App Store guideline 4.8 wants Apple next to Google, and the brief's "not set up yet" tap message (no team) stays.
+  - `NotConfiguredAppleSignIn.available = false`.
+- **One account per email, now tested** (`AppleSignInTest` +4). The Auth emulator does not always give a collision:
+  - A verified Apple email and a verified password account: the emulator links the two (`providerUserInfo` = password + apple.com). REST probe: `signInWithIdp` returns the same `localId`, with no `needConfirmation`.
+  - An Apple token with `email_verified: false`: the emulator returns `needConfirmation`, which the Android SDK throws as `FirebaseAuthUserCollisionException`.
+  - Tests:
+    - `collisionWithAPasswordAccount_isRefused_andTakesNothingOver`: the collision text, `currentUser == null`, `SignedOut`, and the password account keeps its uid, name and providers.
+    - `linkedToAVerifiedPasswordAccount_keepsItsProfileAndPassword`: the same uid, the name "Owner" kept over Apple's "Mallory", and providers password + apple.com.
+    - `unverifiedPasswordAccountsEmail_goesToTheAppleId_keepingTheProfile`: the same uid and name, and providers = apple.com only (Firebase drops the unproven password, as with Google).
+    - `appleIdWithoutEmail_isRefused_andSignedOut`: the no-email branch.
+  - Still to check in production: whether a verified-email Apple ID links or collides.
+  - Also new: `AuthScreenTest.signIn_appleUnavailable_hasNoAppleButton`.
+- **Verified:**
+  - `:app:testDebugUnitTest` 88 and `:shared:testAndroidHostTest` 246, all passing.
+  - `:app:compileDebugAndroidTestKotlin` green.
+  - On device: `AppleSignInTest` 9 + `FirebaseAuthRepositoryTest` 4 = 13/13. `AuthScreenTest` 15 + `AuthNavigationTest` 3 + `DeleteAccountFlowTest` 4 + `AuthA11yTest` 3 = 25/25.
+  - iOS: the iosApp simulator Debug `xcodebuild build` is green, and `:shared:iosSimulatorArm64Test` 249 passes. The scheme check in `Bridges.swift` is compiled but has not been run, because that needs a real plist.
+- **`@Test` count:** `app/src/androidTest` 246 → 251. Every other source set is unchanged. None were lost.
+- **Blocked (added to the list above):** Android with `APPLE_SIGN_IN = true` against the real project, including the disabled-provider error, before the flag ships. iOS Google with the plist present and the scheme missing or added.
+
+### Phase 5 step B review fixes 2 (2026-11-05)
+
+- **Apple re-authentication no longer runs in `viewModelScope`.** Before, `Reauthentication.Apple(provider)` carried `WebFlowAppleSignInProvider(MainActivity)` into `SplitwiseViewModel.deleteAccount`'s `viewModelScope` job. If the Activity was recreated while the Custom Tab was open, that job kept the old Activity, and a Firebase Task that never completed would leave `deleting` true for the life of the ViewModel.
+  - Now: `AuthenticationRepository.reauthenticateWithApple(provider)` (→ `FirebaseIdentitySource.reauthenticateWithApple`) runs from `DeleteAccountScreen`'s `rememberCoroutineScope`, as Google's token fetch already did. A failure shows its text in the screen. Only the proof `Reauthentication.Apple` (now a `data object`) goes to the ViewModel. The revocation token stays in the identity source until `deleteSignIn`, as before.
+  - Order change, Apple only: the sheet or page now comes before the balance gate (as Google's picker always did). The screen hides the button while balances are open, so in practice nothing changes.
+  - `WebFlowAppleSignInProvider.reauthenticate` checks `FirebaseAuth.getInstance().pendingAuthResult` first, as `signIn` does. Firebase's pending result covers sign-in, link and re-authentication. The app only uses the default `FirebaseAuth`.
+  - Shared helper `reauthFailure` maps Firebase failures for both paths, so the mapping is unchanged.
+- **Tests:** `AppleSignInTest`'s two deletion tests call `reauthenticateWithApple` and then `deleteAccount(Reauthentication.Apple)`. `WebFlowAppleSignInProvider` itself still has no test, because it needs a browser and the real Apple provider. It is on the go-live list in `docs/GOOGLE_SIGN_IN_SETUP.md` (rotation and "Don't keep activities" during the web flow, for both sign-in and deletion).
+- **Verified:** `:app:testDebugUnitTest` 88 and `:shared:testAndroidHostTest` 246 pass, and `:app:compileDebugAndroidTestKotlin` is green. On device: `AppleSignInTest` 9, `FirebaseAuthRepositoryTest` 4 and `DeleteAccountFlowTest` 4, so 17/17. iOS: the simulator Debug `xcodebuild build` is green, and `:shared:iosSimulatorArm64Test` 249 passes. The `@Test` counts are unchanged (87 / 251 / 254).

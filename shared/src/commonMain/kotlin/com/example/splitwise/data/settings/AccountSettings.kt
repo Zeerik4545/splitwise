@@ -29,7 +29,7 @@ sealed interface PasswordChangeResult {
 }
 
 /** What the signed-in session knows about itself. Firebase client SDKs can't list other devices' sessions. */
-data class SecurityInfo(val usesPassword: Boolean, val usesGoogle: Boolean, val lastSignInAt: Long?)
+data class SecurityInfo(val usesPassword: Boolean, val usesGoogle: Boolean, val lastSignInAt: Long?, val usesApple: Boolean = false)
 
 enum class ThemeMode {
     SYSTEM, LIGHT, DARK;
