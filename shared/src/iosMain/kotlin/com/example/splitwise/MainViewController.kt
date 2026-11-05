@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -22,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ComposeUIViewController
 import com.example.splitwise.data.FirestoreSplitwiseRepository
 import com.example.splitwise.data.LogLevel
+import com.example.splitwise.data.SessionState
 import com.example.splitwise.data.SplitwiseRepository
 import com.example.splitwise.data.auth.GoogleTokenResult
 import com.example.splitwise.data.auth.IosAppleSignIn
@@ -31,6 +33,7 @@ import com.example.splitwise.data.log
 import com.example.splitwise.data.settings.AppPreferences
 import com.example.splitwise.data.sync.ConnectivityMonitor
 import com.example.splitwise.data.sync.UserDefaultsStore
+import com.example.splitwise.debug.DemoSeeder
 import com.example.splitwise.di.useFirebaseEmulators
 import com.example.splitwise.domain.money.Currencies
 import com.example.splitwise.theme.SplitwiseTheme
@@ -42,7 +45,10 @@ import kotlin.concurrent.Volatile
 import kotlin.experimental.ExperimentalNativeApi
 import kotlin.math.abs
 import kotlin.native.Platform
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import platform.Foundation.NSError
+import platform.Foundation.NSProcessInfo
 import platform.UIKit.UIViewController
 
 /**
@@ -108,6 +114,7 @@ fun MainViewController(bridges: IosBridges): UIViewController {
         val repository = repository
         if (repository != null) {
             SplitwiseRoot(repository, preferences, google, apple, modifier = Modifier.dismissKeyboardOnTapOrScroll())
+            if (seedDemoData) LaunchedEffect(Unit) { seed(repository) }
         } else {
             NotConfigured()
         }
@@ -140,6 +147,15 @@ private fun Modifier.dismissKeyboardOnTapOrScroll(): Modifier {
             }
         }
     }
+}
+
+/** Debug builds launched with -seedDemoData (tools/screenshots_ios.sh): Android's "Demo data", once signed in. */
+private val seedDemoData get() = Platform.isDebugBinary && "-seedDemoData" in NSProcessInfo.processInfo.arguments
+
+private suspend fun seed(repository: SplitwiseRepository) {
+    val session = withTimeoutOrNull(60_000) { repository.sessionState.first { it is SessionState.SignedIn } } as? SessionState.SignedIn
+    val summary = session?.let { DemoSeeder.seed(repository, it.member.id) { line -> log(LogLevel.INFO, "DemoData", line) } }
+    log(LogLevel.INFO, "DemoData", summary ?: "Not signed in: nothing seeded")
 }
 
 // For whoever builds Release before the Firebase console steps; a shipped build always has the plist.

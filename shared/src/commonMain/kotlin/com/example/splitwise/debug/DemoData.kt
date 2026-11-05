@@ -18,8 +18,9 @@ import com.example.splitwise.domain.split.SplitMethod
 import com.example.splitwise.domain.split.SplitResult
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Clock
 
-/** Debug-only usability-test data (docs/beta/USABILITY_TEST_KIT.md). Ids are fixed per user, so re-running never duplicates. */
+/** Debug-only usability-test data (docs/beta/USABILITY_TEST_KIT.md), seeded by Android's DemoDataActivity and iOS debug builds launched with -seedDemoData. Ids are fixed per user, so re-running never duplicates. */
 data class DemoPlan(
     val groups: List<Group>,
     val expenses: List<Expense>,
@@ -43,7 +44,7 @@ object DemoData {
      * With all three [friends] (uids, in [FRIEND_EMAILS] order): Weekend Trip (PKR) with them, plus direct expenses with
      * Ali and Zara, so the People tab has balances and Ali has two places to settle (the trip and direct).
      */
-    fun build(userId: String, now: Long = System.currentTimeMillis(), friends: List<String> = emptyList()): DemoPlan {
+    fun build(userId: String, now: Long = Clock.System.now().toEpochMilliseconds(), friends: List<String> = emptyList()): DemoPlan {
         val p = "demo_${userId.take(8)}_"
         val flat = p + "flatmates"; val club = p + "bookclub"; val beach = p + "beach"
         fun guest(n: String) = Guest("guest_${n.lowercase()}", n)

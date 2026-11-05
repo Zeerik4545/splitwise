@@ -89,10 +89,27 @@ targets:
       # Bridges.swift: Google sign-in.
       - package: GoogleSignIn
 
+  # The screenshot tour (tools/screenshots_ios.sh); Debug against the local emulators.
+  iosAppUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [iosAppUITests]
+    dependencies:
+      - target: iosApp
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: app.oweorbit.ios.uitests
+        TEST_TARGET_NAME: iosApp
+
 schemes:
   iosApp:
     build:
       targets:
         iosApp: all
+        iosAppUITests: [test]
     run:
       config: Debug
+    test:
+      config: Debug
+      targets: [iosAppUITests]
