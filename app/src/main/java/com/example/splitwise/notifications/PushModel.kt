@@ -9,32 +9,12 @@ import com.example.splitwise.GroupsAndPeople
 import com.example.splitwise.PersonDetail
 import com.example.splitwise.R
 import com.example.splitwise.SettlementDetail
-import com.example.splitwise.data.sync.QueuedWrite
 import com.example.splitwise.ui.main.ShellNavState
 import com.example.splitwise.ui.main.TopLevelTab
 
-// Push notifications, the pure part (docs/NOTIFICATIONS.md): what the app tells the relay, how a push from it becomes
-// a notification, and where a tap goes. No Android framework types, so it is JVM unit-tested.
-
-/** What the signed-in user just did, for the relay (relay/src/index.js): a type and ids, never recipients or text. */
-data class RelayEvent(val type: String, val ids: Map<String, String>) {
-    companion object {
-        /** A create the server confirmed ([com.example.splitwise.data.sync.PendingWrites]). */
-        fun confirmed(write: QueuedWrite): RelayEvent = when (write.kind) {
-            QueuedWrite.Kind.EXPENSE -> RelayEvent("expense_added", mapOf("expenseId" to write.id))
-            QueuedWrite.Kind.SETTLEMENT -> RelayEvent("payment_added", mapOf("settlementId" to write.id)) // reversals too
-            QueuedWrite.Kind.GROUP -> RelayEvent("group_created", mapOf("groupId" to write.id)) // its members and invites
-            QueuedWrite.Kind.INVITATION -> RelayEvent("invitation_sent", mapOf("invitationId" to write.id))
-            QueuedWrite.Kind.FRIEND -> RelayEvent("friend_added", mapOf("friendId" to write.id))
-        }
-
-        /** Edited, deleted or restored: the relay reads which from the expense's newest revision. */
-        fun expenseChanged(expenseId: String) = RelayEvent("expense_changed", mapOf("expenseId" to expenseId))
-
-        fun memberAdded(groupId: String, memberId: String) =
-            RelayEvent("member_added", mapOf("groupId" to groupId, "memberId" to memberId))
-    }
-}
+// Push notifications, the pure part (docs/NOTIFICATIONS.md): how a push from the relay becomes a notification, and
+// where a tap goes. What the app tells the relay (RelayEvent) is in shared commonMain. No Android framework types,
+// so it is JVM unit-tested.
 
 /** The notification channels. Muting a kind is the system's per-channel switch; the app has no toggles of its own. */
 enum class PushChannel(val id: String, @StringRes val label: Int, @StringRes val description: Int) {
