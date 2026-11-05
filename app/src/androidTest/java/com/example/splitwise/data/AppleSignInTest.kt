@@ -37,12 +37,23 @@ class AppleSignInTest {
     private lateinit var firestore: FirebaseFirestore
     private lateinit var repo: FirestoreSplitwiseRepository
 
-    /** One Apple ID (stable `sub`); [fullName] is what Apple shares, which it does only the first time. */
-    private class EmulatorApple(private val sub: String, private val email: String, var fullName: String?) : AppleSignInProvider {
+    /**
+     * One Apple ID (stable `sub`); [fullName] is what Apple shares, which it does only the first time. Real Apple tokens
+     * always say email_verified; [emailVerified] = false makes the emulator answer an existing email with
+     * needConfirmation, which the SDK throws as the collision production can give.
+     */
+    private class EmulatorApple(
+        private val sub: String,
+        private val email: String?,
+        var fullName: String?,
+        private val emailVerified: Boolean = true,
+    ) : AppleSignInProvider {
+        override val available = true
         var reauthentications = 0
 
         private fun credential() = UUID.randomUUID().toString().let { rawNonce ->
-            val idToken = """{"sub":"$sub","email":"$email","email_verified":true,"nonce":"${sha256Hex(rawNonce)}"}"""
+            val emailClaims = email?.let { """"email":"$it","email_verified":$emailVerified,""" }.orEmpty()
+            val idToken = """{"sub":"$sub",$emailClaims"nonce":"${sha256Hex(rawNonce)}"}"""
             OAuthProvider.newCredentialBuilder("apple.com").setIdTokenWithRawNonce(idToken, rawNonce).build()
         }
 
@@ -132,6 +143,79 @@ class AppleSignInTest {
         assertTrue((result as AuthResult.Success).member.name.startsWith("ada_"))
     }
 
+    /** A password account for a fresh email, signed out again; [verified] marks its email verified (emulator admin API). */
+    private suspend fun passwordAccount(verified: Boolean): TestUser {
+        val email = "owner_${UUID.randomUUID().toString().take(8)}@test.dev"
+        assertTrue(repo.signUp("Owner", email, "pass123456") is AuthResult.Success)
+        val owner = TestUser(email, auth.currentUser!!.uid)
+        awaitServerConfirmed()
+        if (verified) verifyEmail(owner)
+        repo.signOut()
+        return owner
+    }
+
+    private fun providers() = auth.currentUser!!.providerData.map { it.providerId }.filter { it != "firebase" }.toSet()
+
+    /** Firebase's "account exists with a different credential": the collision text, nobody signed in, nothing changed. */
+    @Test
+    fun collisionWithAPasswordAccount_isRefused_andTakesNothingOver() = runBlocking {
+        val owner = passwordAccount(verified = true)
+
+        val result = repo.signInWithApple(EmulatorApple("apple-${UUID.randomUUID()}", owner.email, "Mallory", emailVerified = false))
+
+        assertTrue("Expected the collision message: $result", (result as? AuthResult.Error)?.message?.contains("different sign-in method") == true)
+        assertNull(auth.currentUser)
+        assertEquals(SessionState.SignedOut, repo.sessionState.value)
+        val back = repo.signIn(owner.email, "pass123456")
+        assertTrue("Password sign-in failed: $back", back is AuthResult.Success)
+        assertEquals(owner.uid, (back as AuthResult.Success).member.id)
+        assertEquals("Owner", profileName(owner.uid))
+        assertEquals(setOf("password"), providers())
+    }
+
+    /**
+     * Where Firebase links instead (the Auth emulator always does for a verified Apple email and a verified account;
+     * production may give the collision above): the same account, its profile and password kept, Apple's name ignored.
+     */
+    @Test
+    fun linkedToAVerifiedPasswordAccount_keepsItsProfileAndPassword() = runBlocking {
+        val owner = passwordAccount(verified = true)
+
+        val result = repo.signInWithApple(EmulatorApple("apple-${UUID.randomUUID()}", owner.email, "Mallory"))
+
+        assertTrue("Apple sign-in failed: $result", result is AuthResult.Success)
+        assertEquals(owner.uid, (result as AuthResult.Success).member.id)
+        assertEquals("Owner", result.member.name)
+        assertEquals("Owner", profileName(owner.uid))
+        assertEquals(setOf("password", "apple.com"), providers())
+    }
+
+    /**
+     * Firebase's rule for an email nobody proved: the provider that vouches for it (Apple's email_verified) gets the
+     * account and the password goes (docs/GOOGLE_SIGN_IN_SETUP.md, as with Google). The profile keeps its name.
+     */
+    @Test
+    fun unverifiedPasswordAccountsEmail_goesToTheAppleId_keepingTheProfile() = runBlocking {
+        val owner = passwordAccount(verified = false)
+
+        val result = repo.signInWithApple(EmulatorApple("apple-${UUID.randomUUID()}", owner.email, "Mallory"))
+
+        assertTrue("Apple sign-in failed: $result", result is AuthResult.Success)
+        assertEquals(owner.uid, (result as AuthResult.Success).member.id)
+        assertEquals("Owner", result.member.name)
+        assertEquals("Owner", profileName(owner.uid))
+        assertEquals(setOf("apple.com"), providers())
+    }
+
+    @Test
+    fun appleIdWithoutEmail_isRefused_andSignedOut() = runBlocking {
+        val result = repo.signInWithApple(EmulatorApple("apple-${UUID.randomUUID()}", email = null, fullName = "No Mail"))
+
+        assertTrue("Expected the no-email message: $result", (result as? AuthResult.Error)?.message?.contains("didn't share an email") == true)
+        assertNull(auth.currentUser)
+        assertEquals(SessionState.SignedOut, repo.sessionState.value)
+    }
+
     @Test
     fun deleteAccount_reauthenticatesWithApple_andEndsTheSession() = runBlocking {
         val apple = newAppleId()
@@ -157,6 +241,7 @@ class AppleSignInTest {
         val uid = auth.currentUser!!.uid
         awaitServerConfirmed()
         val closed = object : AppleSignInProvider {
+            override val available = true
             override suspend fun signIn(auth: FirebaseAuth) = AppleSignInResult.Cancelled
             override suspend fun reauthenticate(user: FirebaseUser) = AppleSignInResult.Cancelled
         }

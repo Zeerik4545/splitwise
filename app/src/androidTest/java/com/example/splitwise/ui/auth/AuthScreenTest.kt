@@ -59,7 +59,7 @@ class AuthScreenTest {
     private fun setSignIn(
         onSignIn: suspend (String, String) -> AuthResult = { _, _ -> AuthResult.Success(member) },
         onGoogleSignIn: suspend () -> AuthResult = { AuthResult.Cancelled },
-        onAppleSignIn: suspend () -> AuthResult = { AuthResult.Cancelled },
+        onAppleSignIn: (suspend () -> AuthResult)? = { AuthResult.Cancelled },
     ) = rule.setContent {
         SignInScreen(onSignIn = onSignIn, onGoogleSignIn = onGoogleSignIn, onAppleSignIn = onAppleSignIn, onCreateAccount = {}, onForgotPassword = {})
     }
@@ -165,6 +165,14 @@ class AuthScreenTest {
         rule.onNodeWithText(str(Res.string.auth_apple_not_configured)).assertIsDisplayed()
         assertEquals(1, calls)
         rule.onNodeWithTag(AuthTags.APPLE).assertIsEnabled()
+    }
+
+    @Test
+    fun signIn_appleUnavailable_hasNoAppleButton() {
+        setSignIn(onAppleSignIn = null)
+
+        rule.onNodeWithTag(AuthTags.GOOGLE).assertExists()
+        rule.onNodeWithTag(AuthTags.APPLE).assertDoesNotExist()
     }
 
     // --- Create account ------------------------------------------------------------------------

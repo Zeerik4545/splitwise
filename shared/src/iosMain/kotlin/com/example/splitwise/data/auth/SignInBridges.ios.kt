@@ -28,6 +28,7 @@ internal class IosGoogleIdTokenProvider(private val bridges: IosBridges) : Googl
  * then an "apple.com" credential with the raw nonce (GitLive needs it: docs/IOS_PORT.md gap 5).
  */
 internal class IosAppleSignIn(private val bridges: IosBridges) : AppleSignInProvider {
+    override val available = true
     override suspend fun signIn(auth: FirebaseAuth) = authorize { auth.signInWithCredential(it) }
     override suspend fun reauthenticate(user: FirebaseUser) = authorize { user.reauthenticate(it) }
 

@@ -33,7 +33,7 @@ Known gap (scheduled for M4): an email someone was "added as a friend" with befo
 
 ## iOS: Google sign-in (Phase 5)
 
-The code is in `iosApp/iosApp/Bridges.swift` (`GIDSignIn`, GoogleSignIn-iOS 8.0 via SwiftPM). It reads `CLIENT_ID` from the bundled `GoogleService-Info.plist`. Without the plist, "Continue with Google" shows *"Google sign-in isn't set up yet"*. Firebase's iOS Google credential needs the access token as well as the ID token, so the iOS bridge passes both; Android still passes only the ID token.
+The code is in `iosApp/iosApp/Bridges.swift` (`GIDSignIn`, GoogleSignIn-iOS 8.0 via SwiftPM). It reads `CLIENT_ID` from the bundled `GoogleService-Info.plist`. Without the plist, or while the plist's `REVERSED_CLIENT_ID` isn't one of the app's URL schemes yet (step 3), "Continue with Google" shows *"Google sign-in isn't set up yet"*. Without that check GIDSignIn would raise an exception that crashes the app. Firebase's iOS Google credential needs the access token as well as the ID token, so the iOS bridge passes both; Android still passes only the ID token.
 
 1. **Enable Google first** (step 1 above), then Firebase Console → Project settings → Add app → **iOS**, bundle id `app.oweorbit.ios`. Download `GoogleService-Info.plist`. Because Google is enabled, it contains `CLIENT_ID` and `REVERSED_CLIENT_ID` (an iOS OAuth client is created for you). If it lacks them, download it again after enabling Google.
 2. Put the file at `iosApp/iosApp/GoogleService-Info.plist`. It is git-ignored (`iosApp/.gitignore`).
@@ -50,7 +50,9 @@ Code: `AppleSignInProvider` (`shared/.../data/auth/AppleSignIn.kt`).
 - iOS: `ASAuthorizationController` in `Bridges.swift`, with the SHA-256 of a Kotlin nonce, then `OAuthProvider.credential("apple.com", idToken, rawNonce)` (`SignInBridges.ios.kt`).
 - Android: Firebase's web flow (`WebFlowAppleSignInProvider`, a Custom Tab).
 
-Until the steps below are done, the button shows *"Sign in with Apple isn't set up yet"*. On iOS that happens while `DEVELOPMENT_TEAM` is empty. On Android it needs the Firebase provider to be off (`ERROR_OPERATION_NOT_ALLOWED`); the exact error Android shows for a disabled provider hasn't been seen yet. **Enable the Firebase Apple provider before the next Play release**, because the Apple button is visible on Android too.
+Until the steps below are done:
+- iOS: the button shows *"Sign in with Apple isn't set up yet"* while `DEVELOPMENT_TEAM` is empty.
+- Android: there is no Apple button. `BuildConfig.APPLE_SIGN_IN` (`app/build.gradle.kts`) is `false`, which makes `AppleSignInProvider.available` false. After steps 1-4, set it to `"true"` and try the web flow on a device against the real project before a Play release. Nobody has yet seen what the web flow shows for a disabled provider; the code assumes `ERROR_OPERATION_NOT_ALLOWED`, which maps to "isn't set up yet".
 
 | | |
 |---|---|
@@ -73,7 +75,12 @@ Until the steps below are done, the button shows *"Sign in with Apple isn't set 
 5. **Private email relay:** Apple Developer → Services → Sign in with Apple for Email Communication → add the sender `noreply@splitwise-9d8c08.firebaseapp.com` (Firebase Auth's emails) and its domain. Otherwise verification and reset emails to `@privaterelay.appleid.com` addresses aren't delivered.
 6. **Xcode project:** set `DEVELOPMENT_TEAM: <Team ID>` under `targets.iosApp.settings.base` in `iosApp/project.yml`, then `cd iosApp && xcodegen`. The `com.apple.developer.applesignin` entitlement (`iosApp/iosApp.entitlements`) is already there. The team also turns on the button (`OweOrbitAppleTeam` in the Info.plist).
 
-**Account linking.** Firebase uses *one account per email address* here too. An Apple ID that shares its real email with an existing email/password account gets the collision message ("…exists with a different sign-in method"), as Google does when Firebase can't link. **"Hide My Email"** users sign in with an `@privaterelay.appleid.com` address. Email invitations sent to their real address won't match them, but a phone number lookup still finds them. No work is planned for this.
+**Account linking.** Firebase uses *one account per email address* here too. An Apple ID can share its real email with an existing email/password account. What happens then (`AppleSignInTest` covers each case against the Auth emulator):
+- If Firebase answers "account exists with a different credential", the app shows the collision message ("…exists with a different sign-in method"), nobody is signed in, and the password account is unchanged.
+- If Firebase links the two (the Auth emulator always does when both emails are verified), it is the same uid. The profile keeps its own name and the password still works. Apple's name is ignored.
+- If the password account's email is unverified, the Apple ID gets that account and Firebase removes the password, as with Google. The profile keeps its name.
+
+Production may choose between the first two cases differently from the emulator. Check it once the provider is on. **"Hide My Email"** users sign in with an `@privaterelay.appleid.com` address. Email invitations sent to their real address won't match them, but a phone number lookup still finds them. No work is planned for this.
 
 **Name.** Apple shares the name only on the first authorization:
 - iOS passes it into the new profile and the Auth display name.

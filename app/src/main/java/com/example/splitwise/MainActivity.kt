@@ -32,7 +32,7 @@ class MainActivity : ComponentActivity() {
   // Google's account picker shows over this Activity (sign-in, and re-authentication before deleting the account).
   private val googleIdTokenProvider by lazy { CredentialManagerGoogleIdTokenProvider(this) }
   // Sign in with Apple's web flow (a Custom Tab) starts from this Activity too.
-  private val appleSignInProvider by lazy { WebFlowAppleSignInProvider(this) }
+  private val appleSignInProvider by lazy { WebFlowAppleSignInProvider(this, available = BuildConfig.APPLE_SIGN_IN) }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)

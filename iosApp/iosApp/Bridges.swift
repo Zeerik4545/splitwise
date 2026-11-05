@@ -27,11 +27,17 @@ final class Bridges: NSObject, IosBridges {
 
     // MARK: Google (GIDSignIn). The redirect comes back through iOSApp's onOpenURL.
 
-    /// The iOS OAuth client id from the bundled GoogleService-Info.plist, as Firebase's iOS setup reads it.
+    /// The iOS OAuth client id from the bundled GoogleService-Info.plist, as Firebase's iOS setup reads it. Nil also
+    /// while the plist's REVERSED_CLIENT_ID isn't a URL scheme of the app yet (the project.yml step in
+    /// docs/GOOGLE_SIGN_IN_SETUP.md): GIDSignIn.signIn raises an uncatchable NSInvalidArgumentException then.
     private static var googleClientID: String? {
         guard let path = Bundle.main.path(forResource: "GoogleService-Info", ofType: "plist"),
-              let id = NSDictionary(contentsOfFile: path)?["CLIENT_ID"] as? String, !id.isEmpty else { return nil }
-        return id
+              let plist = NSDictionary(contentsOfFile: path),
+              let id = plist["CLIENT_ID"] as? String, !id.isEmpty,
+              let reversed = plist["REVERSED_CLIENT_ID"] as? String else { return nil }
+        let urlTypes = Bundle.main.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]] ?? []
+        let schemes = urlTypes.flatMap { $0["CFBundleURLSchemes"] as? [String] ?? [] }
+        return schemes.contains { $0.caseInsensitiveCompare(reversed) == .orderedSame } ? id : nil
     }
 
     func signInWithGoogle(onResult: @escaping (GoogleTokenResult) -> Void) {

@@ -26,6 +26,12 @@ sealed interface AppleSignInResult {
  * re-authentication) are thrown, so the repository words them as it words Google's.
  */
 interface AppleSignInProvider {
+    /**
+     * False hides the Apple button. Android: BuildConfig.APPLE_SIGN_IN, off until the Firebase Apple provider is set up
+     * (docs/GOOGLE_SIGN_IN_SETUP.md); what the web flow shows for a disabled provider was never seen. iOS: always true
+     * (App Store guideline 4.8 wants Apple next to Google); a build without an Apple team answers NotConfigured on tap.
+     */
+    val available: Boolean
     suspend fun signIn(auth: FirebaseAuth): AppleSignInResult
     /** For deleting the account: the signed-in [user] proves it again. */
     suspend fun reauthenticate(user: FirebaseUser): AppleSignInResult
@@ -33,6 +39,7 @@ interface AppleSignInProvider {
 
 /** Where no platform provider is given (UI tests, previews): Apple says it isn't set up. */
 object NotConfiguredAppleSignIn : AppleSignInProvider {
+    override val available = false
     override suspend fun signIn(auth: FirebaseAuth) = AppleSignInResult.NotConfigured
     override suspend fun reauthenticate(user: FirebaseUser) = AppleSignInResult.NotConfigured
 }

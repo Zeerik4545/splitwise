@@ -16,7 +16,10 @@ import kotlinx.coroutines.tasks.await
  * https://<project>.firebaseapp.com/__/auth/handler) over [activity]. Firebase stores the name Apple shares on the first
  * sign-in as the user's display name, so [AppleSignInResult.Success.fullName] stays null here.
  */
-class WebFlowAppleSignInProvider(private val activity: Activity) : AppleSignInProvider {
+class WebFlowAppleSignInProvider(
+    private val activity: Activity,
+    override val available: Boolean,
+) : AppleSignInProvider {
 
     override suspend fun signIn(auth: FirebaseAuth) = run {
         // A flow that outlived this Activity (the system reclaimed it while the Custom Tab showed) finishes here.

@@ -710,5 +710,32 @@ What they show: Figtree, every string (apostrophes, `&`, curly quotes, emoji), t
 **Open issues:**
 - If the system kills the Activity during Android's web flow, Firebase finishes the sign-in, but only a later tap on Apple reads `pendingAuthResult` and creates the profile. Until then the session restores from the Auth user without a `users` doc (the same restore path as any missing profile).
 - The baseline profile names the old `MainNavigation(SplitwiseRepository, GoogleIdTokenProvider, …)` signature. Regenerate it before the next Play release (already on the list).
-- Release the Android Apple button only after the Firebase Apple provider is enabled, or accept the "isn't set up yet" message in the meantime.
+- The Android Apple button stays hidden (`BuildConfig.APPLE_SIGN_IN = false`) until the Firebase Apple provider is enabled and the web flow has been tried on a device (review fixes below).
 - Apple's HIG prefers the system font for a custom Sign in with Apple button. Ours uses Figtree, like every other button. Revisit if App Review objects.
+
+### Phase 5 step B review fixes (2026-11-05)
+
+- **iOS Google, plist present but URL scheme missing:** `GIDSignIn.signIn` raises `NSInvalidArgumentException` ("missing support for the following URL schemes"), which nothing can catch. `Bridges.googleClientID` now also needs the plist's `REVERSED_CLIENT_ID` among `CFBundleURLTypes` → `CFBundleURLSchemes` (case-insensitive). Otherwise it returns `NotConfigured`, so the button shows "isn't set up yet" between setup steps 2 and 3. This path builds, but it can't run without the user's plist.
+- **No Apple button on Android until it is set up:**
+  - `AppleSignInProvider.available` is new. When it is false, the provider gives `MainNavigation` a null `onAppleSignIn`, and `SignInScreen` / `CreateAccountScreen` / `AuthNavigation` then draw no Apple button.
+  - Android: `WebFlowAppleSignInProvider(activity, available = BuildConfig.APPLE_SIGN_IN)`, which is `false` in `defaultConfig`. The Play build looks as it did before step B. The Android screenshot suite now passes `null`. `25-android-auth-apple-button.png` shows the button as it will look once the flag is on.
+  - iOS: `IosAppleSignIn.available = true`. App Store guideline 4.8 wants Apple next to Google, and the brief's "not set up yet" tap message (no team) stays.
+  - `NotConfiguredAppleSignIn.available = false`.
+- **One account per email, now tested** (`AppleSignInTest` +4). The Auth emulator does not always give a collision:
+  - A verified Apple email and a verified password account: the emulator links the two (`providerUserInfo` = password + apple.com). REST probe: `signInWithIdp` returns the same `localId`, with no `needConfirmation`.
+  - An Apple token with `email_verified: false`: the emulator returns `needConfirmation`, which the Android SDK throws as `FirebaseAuthUserCollisionException`.
+  - Tests:
+    - `collisionWithAPasswordAccount_isRefused_andTakesNothingOver`: the collision text, `currentUser == null`, `SignedOut`, and the password account keeps its uid, name and providers.
+    - `linkedToAVerifiedPasswordAccount_keepsItsProfileAndPassword`: the same uid, the name "Owner" kept over Apple's "Mallory", and providers password + apple.com.
+    - `unverifiedPasswordAccountsEmail_goesToTheAppleId_keepingTheProfile`: the same uid and name, and providers = apple.com only (Firebase drops the unproven password, as with Google).
+    - `appleIdWithoutEmail_isRefused_andSignedOut`: the no-email branch.
+  - Still to check in production: whether a verified-email Apple ID links or collides.
+  - Also new: `AuthScreenTest.signIn_appleUnavailable_hasNoAppleButton`.
+- **Verified:**
+  - `:app:testDebugUnitTest` 88 and `:shared:testAndroidHostTest` 246, all passing.
+  - `:app:compileDebugAndroidTestKotlin` green.
+  - On device: `AppleSignInTest` 9 + `FirebaseAuthRepositoryTest` 4 = 13/13. `AuthScreenTest` 15 + `AuthNavigationTest` 3 + `DeleteAccountFlowTest` 4 + `AuthA11yTest` 3 = 25/25.
+  - iOS: the iosApp simulator Debug `xcodebuild build` is green, and `:shared:iosSimulatorArm64Test` 249 passes. The scheme check in `Bridges.swift` is compiled but has not been run, because that needs a real plist.
+- **`@Test` count:** `app/src/androidTest` 246 → 251. Every other source set is unchanged. None were lost.
+- **Blocked (added to the list above):** Android with `APPLE_SIGN_IN = true` against the real project, including the disabled-provider error, before the flag ships. iOS Google with the plist present and the scheme missing or added.
+

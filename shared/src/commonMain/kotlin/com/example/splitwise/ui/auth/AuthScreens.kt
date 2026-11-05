@@ -130,7 +130,8 @@ fun LaunchScreen(modifier: Modifier = Modifier) {
 fun SignInScreen(
     onSignIn: suspend (email: String, password: String) -> AuthResult,
     onGoogleSignIn: suspend () -> AuthResult,
-    onAppleSignIn: suspend () -> AuthResult,
+    /** Null: no Apple button ([com.example.splitwise.data.auth.AppleSignInProvider.available]). */
+    onAppleSignIn: (suspend () -> AuthResult)?,
     onCreateAccount: () -> Unit,
     onForgotPassword: (email: String) -> Unit,
     modifier: Modifier = Modifier,
@@ -182,7 +183,7 @@ fun SignInScreen(
         )
         OrDivider()
         GoogleButton(busy, onGoogleSignIn) { formError = it }
-        AppleButton(busy, onAppleSignIn) { formError = it }
+        onAppleSignIn?.let { signIn -> AppleButton(busy, signIn) { formError = it } }
         LinkRow(Res.string.auth_no_account, Res.string.auth_create_account_link, enabled = !busy.isBusy, onClick = onCreateAccount)
     }
 }
@@ -191,7 +192,7 @@ fun SignInScreen(
 fun CreateAccountScreen(
     onSignUp: suspend (name: String, email: String, password: String) -> AuthResult,
     onGoogleSignIn: suspend () -> AuthResult,
-    onAppleSignIn: suspend () -> AuthResult,
+    onAppleSignIn: (suspend () -> AuthResult)?,
     onSignInInstead: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -255,7 +256,7 @@ fun CreateAccountScreen(
         )
         OrDivider()
         GoogleButton(busy, onGoogleSignIn) { formError = it }
-        AppleButton(busy, onAppleSignIn) { formError = it }
+        onAppleSignIn?.let { signIn -> AppleButton(busy, signIn) { formError = it } }
         LinkRow(Res.string.auth_have_account, Res.string.auth_sign_in_link, enabled = !busy.isBusy, onClick = onSignInInstead)
     }
 }

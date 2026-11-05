@@ -140,8 +140,9 @@ class ScreenshotSuiteTest {
         val synced = SyncState.Synced(fromCache = false, lastSyncedAt = null)
         val ok = AuthResult.Success(me)
         when (mode) {
-            Mode.SIGN_IN -> SignInScreen({ _, _ -> ok }, { ok }, { ok }, {}, {})
-            Mode.CREATE -> CreateAccountScreen({ _, _, _ -> ok }, { ok }, { ok }, {})
+            // No Apple button: Android shows it only with BuildConfig.APPLE_SIGN_IN.
+            Mode.SIGN_IN -> SignInScreen({ _, _ -> ok }, { ok }, null, {}, {})
+            Mode.CREATE -> CreateAccountScreen({ _, _, _ -> ok }, { ok }, null, {})
             Mode.VERIFY -> VerifyEmailScreen("alex@example.com", { Result.success(false) }, { Result.success(Unit) }, {})
             Mode.EMPTY_OVERVIEW -> OverviewScreen(empty, me.id, synced, {}, {}, {}, {}, {})
             Mode.EMPTY_GROUPS -> GroupsAndPeopleScreen(

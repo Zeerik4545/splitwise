@@ -50,7 +50,8 @@ fun MainNavigation(
     authViewModel.signInWithGoogle(googleIdTokenProvider.getIdToken(), notConfiguredMessage)
   }
   val appleNotConfigured = stringResource(Res.string.auth_apple_not_configured)
-  val onAppleSignIn: suspend () -> AuthResult = { authViewModel.signInWithApple(appleSignInProvider, appleNotConfigured) }
+  val onAppleSignIn: (suspend () -> AuthResult)? =
+    if (appleSignInProvider.available) ({ authViewModel.signInWithApple(appleSignInProvider, appleNotConfigured) }) else null
 
   SessionGate(
     sessionState = sessionState,
@@ -110,7 +111,7 @@ fun AuthNavigation(
   onSignIn: suspend (email: String, password: String) -> AuthResult,
   onSignUp: suspend (name: String, email: String, password: String) -> AuthResult,
   onGoogleSignIn: suspend () -> AuthResult,
-  onAppleSignIn: suspend () -> AuthResult,
+  onAppleSignIn: (suspend () -> AuthResult)?,
   onSendPasswordReset: suspend (email: String) -> Result<Unit>,
 ) {
   val backStack = rememberNavBackStack(NavKeys, SignIn)
