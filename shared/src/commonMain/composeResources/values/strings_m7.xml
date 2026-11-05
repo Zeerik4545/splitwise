@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- M7: Activity timeline and global search (ui/activity, ui/search) -->
+    <string name="activity_search_hint">Search activity</string>
+    <string name="activity_filter_expenses">Expenses</string>
+    <string name="activity_filter_payments">Payments</string>
+    <string name="activity_filter_deleted">Deleted</string>
+    <string name="activity_filter_context">Group or person</string>
+    <string name="activity_filter_currency">Currency</string>
+    <string name="activity_filter_dates">Dates</string>
+    <string name="activity_filter_dates_range">%1$s – %2$s</string>
+    <string name="activity_filter_clear">Clear filters</string>
+    <string name="activity_pick_context">Group or person</string>
+    <string name="activity_pick_currency">Currency</string>
+    <string name="activity_pick_all_context">All groups and people</string>
+    <string name="activity_pick_all_currencies">All currencies</string>
+    <string name="activity_badge_group">Group</string>
+    <string name="activity_badge_person">Person</string>
+    <string name="activity_dates_title">Select dates</string>
+
+    <string name="activity_day_today">Today</string>
+    <string name="activity_day_yesterday">Yesterday</string>
+
+    <string name="activity_status_edited">Edited</string>
+    <string name="activity_status_deleted">Deleted</string>
+    <string name="activity_status_reversed">Reversed</string>
+
+    <string name="activity_event_added">%1$s added this</string>
+    <string name="activity_event_edited">%1$s edited this</string>
+    <string name="activity_event_deleted">%1$s deleted this</string>
+    <string name="activity_event_payment_title">%1$s paid %2$s</string>
+    <string name="activity_event_payment_by">Payment recorded by %1$s</string>
+
+    <string name="activity_load_more">Load more</string>
+    <string name="activity_no_matches_title">No matches</string>
+    <string name="activity_no_matches_body">Nothing matches your search or filters.</string>
+
+    <string name="activity_deleted_title">Deleted expense</string>
+    <string name="activity_deleted_body">%1$s (%2$s) was deleted by %3$s on %4$s. It no longer counts toward balances.</string>
+    <string name="activity_close">Close</string>
+
+    <string name="search_action">Search everything</string>
+    <string name="search_title">Search</string>
+    <string name="search_hint">Search groups, people and activity</string>
+    <string name="search_back">Back</string>
+    <string name="search_prompt">Type to search your groups, people and expenses.</string>
+    <string name="search_no_results">No results for "%1$s"</string>
+    <string name="search_section_groups">Groups</string>
+    <string name="search_section_people">People</string>
+    <string name="search_section_activity">Activity</string>
+</resources>

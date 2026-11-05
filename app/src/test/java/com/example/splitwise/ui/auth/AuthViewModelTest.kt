@@ -1,6 +1,8 @@
 package com.example.splitwise.ui.auth
 
-import com.example.splitwise.R
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.auth_error_email_invalid
+import com.example.splitwise.resources.auth_error_email_required
 import com.example.splitwise.data.AuthResult
 import com.example.splitwise.data.AuthenticationRepository
 import com.example.splitwise.data.SessionState
@@ -121,10 +123,10 @@ class AuthViewModelTest {
 
     @Test
     fun emailError_requiresPlausibleAddress() {
-        assertEquals(R.string.auth_error_email_required, emailError("  "))
-        assertEquals(R.string.auth_error_email_invalid, emailError("ana"))
-        assertEquals(R.string.auth_error_email_invalid, emailError("ana@example"))
-        assertEquals(R.string.auth_error_email_invalid, emailError("a na@example.com"))
+        assertEquals(Res.string.auth_error_email_required, emailError("  "))
+        assertEquals(Res.string.auth_error_email_invalid, emailError("ana"))
+        assertEquals(Res.string.auth_error_email_invalid, emailError("ana@example"))
+        assertEquals(Res.string.auth_error_email_invalid, emailError("a na@example.com"))
         assertNull(emailError(" ana@example.com "))
     }
 }

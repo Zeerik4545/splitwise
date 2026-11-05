@@ -1,7 +1,9 @@
 package com.example.splitwise.ui.auth
 
 import androidx.activity.ComponentActivity
-import androidx.annotation.StringRes
+import kotlinx.coroutines.runBlocking
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
@@ -15,7 +17,22 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
-import com.example.splitwise.R
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.auth_error_email_invalid
+import com.example.splitwise.resources.auth_error_email_required
+import com.example.splitwise.resources.auth_error_name_required
+import com.example.splitwise.resources.auth_error_password_required
+import com.example.splitwise.resources.auth_error_password_too_short
+import com.example.splitwise.resources.auth_hide_password
+import com.example.splitwise.resources.auth_reset_failed
+import com.example.splitwise.resources.auth_reset_sent
+import com.example.splitwise.resources.auth_show_password
+import com.example.splitwise.resources.auth_verify_body
+import com.example.splitwise.resources.auth_verify_not_yet
+import com.example.splitwise.resources.auth_verify_resend_button
+import com.example.splitwise.resources.auth_verify_resend_cooldown
+import com.example.splitwise.resources.auth_verify_resent
+import com.example.splitwise.resources.auth_verify_use_different_account
 import com.example.splitwise.data.AuthResult
 import com.example.splitwise.data.model.Member
 import kotlinx.coroutines.CompletableDeferred
@@ -31,7 +48,7 @@ class AuthScreenTest {
 
     private val member = Member(id = "uid_1", name = "Ana", email = "ana@example.com")
 
-    private fun str(@StringRes id: Int, vararg args: Any) = rule.activity.getString(id, *args)
+    private fun str(id: StringResource, vararg args: Any) = runBlocking { getString(id, *args) }
 
     private fun setSignIn(
         onSignIn: suspend (String, String) -> AuthResult = { _, _ -> AuthResult.Success(member) },
@@ -49,8 +66,8 @@ class AuthScreenTest {
 
         rule.onNodeWithTag(AuthTags.SUBMIT).performClick()
 
-        rule.onNodeWithText(str(R.string.auth_error_email_required)).assertIsDisplayed()
-        rule.onNodeWithText(str(R.string.auth_error_password_required)).assertIsDisplayed()
+        rule.onNodeWithText(str(Res.string.auth_error_email_required)).assertIsDisplayed()
+        rule.onNodeWithText(str(Res.string.auth_error_password_required)).assertIsDisplayed()
         assertEquals(0, calls)
     }
 
@@ -61,10 +78,10 @@ class AuthScreenTest {
         rule.onNodeWithTag(AuthTags.EMAIL).performTextInput("ana")
         rule.onNodeWithTag(AuthTags.PASSWORD).performTextInput("secret1")
         rule.onNodeWithTag(AuthTags.SUBMIT).performClick()
-        rule.onNodeWithText(str(R.string.auth_error_email_invalid)).assertIsDisplayed()
+        rule.onNodeWithText(str(Res.string.auth_error_email_invalid)).assertIsDisplayed()
 
         rule.onNodeWithTag(AuthTags.EMAIL).performTextInput("@example.com")
-        rule.onNodeWithText(str(R.string.auth_error_email_invalid)).assertDoesNotExist()
+        rule.onNodeWithText(str(Res.string.auth_error_email_invalid)).assertDoesNotExist()
     }
 
     @Test
@@ -74,9 +91,9 @@ class AuthScreenTest {
         // on the rendered text instead: masked bullets, then plain text after toggling.
         rule.onNodeWithTag(AuthTags.PASSWORD).performTextInput("secret1")
         rule.onNodeWithTag(AuthTags.PASSWORD).assert(hasText("•".repeat(7)))
-        rule.onNodeWithContentDescription(str(R.string.auth_show_password)).performClick()
+        rule.onNodeWithContentDescription(str(Res.string.auth_show_password)).performClick()
 
-        rule.onNodeWithContentDescription(str(R.string.auth_hide_password)).assertIsDisplayed()
+        rule.onNodeWithContentDescription(str(Res.string.auth_hide_password)).assertIsDisplayed()
         rule.onNodeWithTag(AuthTags.PASSWORD).assert(hasText("secret1"))
     }
 
@@ -143,8 +160,8 @@ class AuthScreenTest {
         rule.onNodeWithTag(AuthTags.EMAIL).performTextInput("ana@example.com")
         rule.onNodeWithTag(AuthTags.PASSWORD).performTextInput("12345")
         rule.onNodeWithTag(AuthTags.SUBMIT).performClick()
-        rule.onNodeWithText(str(R.string.auth_error_name_required)).assertIsDisplayed()
-        rule.onNodeWithText(str(R.string.auth_error_password_too_short)).assertIsDisplayed()
+        rule.onNodeWithText(str(Res.string.auth_error_name_required)).assertIsDisplayed()
+        rule.onNodeWithText(str(Res.string.auth_error_password_too_short)).assertIsDisplayed()
         assertTrue(submitted.isEmpty())
 
         rule.onNodeWithTag(AuthTags.NAME).performTextInput(" Ana ")
@@ -187,7 +204,7 @@ class AuthScreenTest {
 
         rule.onNodeWithTag(AuthTags.SUBMIT).performClick()
 
-        rule.onNodeWithText(str(R.string.auth_reset_sent, "ana@example.com")).assertIsDisplayed()
+        rule.onNodeWithText(str(Res.string.auth_reset_sent, "ana@example.com")).assertIsDisplayed()
         assertEquals(listOf("ana@example.com"), sentTo)
     }
 
@@ -203,7 +220,7 @@ class AuthScreenTest {
 
         rule.onNodeWithTag(AuthTags.SUBMIT).performClick()
 
-        rule.onNodeWithText(str(R.string.auth_reset_failed)).assertIsDisplayed()
+        rule.onNodeWithText(str(Res.string.auth_reset_failed)).assertIsDisplayed()
         rule.onNodeWithText("There is no user record").assertDoesNotExist()
     }
 
@@ -226,10 +243,10 @@ class AuthScreenTest {
     fun verifyEmail_showsAddress_andNotVerifiedYetMessage() {
         setVerify(onCheckVerified = { Result.success(false) })
 
-        rule.onNodeWithText(str(R.string.auth_verify_body, "ana@example.com")).assertIsDisplayed()
+        rule.onNodeWithText(str(Res.string.auth_verify_body, "ana@example.com")).assertIsDisplayed()
         rule.onNodeWithTag(AuthTags.SUBMIT).performClick()
 
-        rule.onNodeWithText(str(R.string.auth_verify_not_yet)).assertIsDisplayed()
+        rule.onNodeWithText(str(Res.string.auth_verify_not_yet)).assertIsDisplayed()
     }
 
     @Test
@@ -241,13 +258,13 @@ class AuthScreenTest {
         rule.onNodeWithTag(AuthTags.RESEND).performClick()
         rule.mainClock.advanceTimeByFrame()
 
-        rule.onNodeWithText(str(R.string.auth_verify_resend_cooldown, RESEND_COOLDOWN_SECONDS)).assertExists()
+        rule.onNodeWithText(str(Res.string.auth_verify_resend_cooldown, RESEND_COOLDOWN_SECONDS)).assertExists()
         rule.onNodeWithTag(AuthTags.RESEND).assertIsNotEnabled()
-        rule.onNodeWithText(str(R.string.auth_verify_resent, "ana@example.com")).assertExists()
+        rule.onNodeWithText(str(Res.string.auth_verify_resent, "ana@example.com")).assertExists()
 
         repeat(RESEND_COOLDOWN_SECONDS + 1) { rule.mainClock.advanceTimeBy(1_000) }
 
-        rule.onNodeWithText(str(R.string.auth_verify_resend_button)).assertExists()
+        rule.onNodeWithText(str(Res.string.auth_verify_resend_button)).assertExists()
         rule.onNodeWithTag(AuthTags.RESEND).assertIsEnabled()
         assertEquals(1, resends)
     }
@@ -257,7 +274,7 @@ class AuthScreenTest {
         var signedOut = false
         setVerify(onUseDifferentAccount = { signedOut = true })
 
-        rule.onNodeWithText(str(R.string.auth_verify_use_different_account)).performClick()
+        rule.onNodeWithText(str(Res.string.auth_verify_use_different_account)).performClick()
 
         assertTrue(signedOut)
     }

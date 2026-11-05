@@ -25,6 +25,8 @@ kotlin {
         minSdk = 24
         // commonTest + androidHostTest on the JVM: :shared:testAndroidHostTest
         withHostTest {}
+        // Packs composeResources into the AAR's assets, where Res reads them on Android
+        androidResources { enable = true }
     }
 
     // iosApp links this as a static framework through Xcode's embedAndSignAppleFrameworkForXcode run script.
@@ -66,13 +68,31 @@ kotlin {
             // kotlinx-serialization 1.9.0, which the app's catalog now matches.
             api(libs.gitlive.firebase.auth)
             api(libs.gitlive.firebase.firestore)
-        }
-        iosMain.dependencies {
-            implementation(libs.kotlinx.datetime)
-            // The placeholder screen in MainViewController.kt
+            // Phase 4: the Compose Multiplatform UI stack (docs/IOS_PORT.md version matrix). On Android each one
+            // resolves to the androidx artifact the app already has (its Compose BOM still wins), except
+            // navigation3, which moves the app from 1.0.1 to 1.1.1.
             implementation(libs.cmp.foundation)
             implementation(libs.cmp.ui)
             implementation(libs.cmp.material3)
+            implementation(libs.cmp.material.icons.extended)
+            implementation(libs.cmp.lifecycle.viewmodel.compose)
+            implementation(libs.cmp.lifecycle.runtime.compose)
+            implementation(libs.cmp.navigation3.ui)
+            implementation(libs.cmp.lifecycle.viewmodel.navigation3)
+            implementation(libs.haze)
+            // api: :app's UI code reads strings, drawables and fonts through Res and stringResource()
+            api(libs.cmp.components.resources)
+        }
+        // Phase 4 step B: the Android actuals of the UI seams (ui/platform, Glass, contacts) are the app's code moved
+        // as it was, on the app's own versions of these, so the Android classpath doesn't change.
+        androidMain.dependencies {
+            implementation(libs.androidx.core.ktx)
+            implementation(libs.androidx.activity.compose)
+            // Liquid Glass on Android only; iOS draws it with haze (Glass.ios.kt). api: GlassBackdrop is its type.
+            api(libs.backdrop)
+        }
+        iosMain.dependencies {
+            implementation(libs.kotlinx.datetime)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
@@ -104,3 +124,9 @@ val packFirebaseForIosTests by tasks.registering(Exec::class) {
     )
 }
 tasks.matching { it.name == "linkDebugTestIosSimulatorArm64" }.configureEach { dependsOn(packFirebaseForIosTests) }
+
+// Strings, drawables and fonts for both apps (shared/src/commonMain/composeResources). Public, so :app can use Res.
+compose.resources {
+    publicResClass = true
+    packageOfResClass = "com.example.splitwise.resources"
+}

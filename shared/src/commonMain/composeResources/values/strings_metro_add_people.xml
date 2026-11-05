@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Add people: one screen for friends, contacts, emails and guests (group detail and the new-group composer). -->
+    <string name="add_people">Add people</string>
+    <string name="add_people_search">Name, email or phone</string>
+    <string name="add_people_on_splitwise">On OweOrbit</string>
+    <string name="add_people_contacts">Contacts</string>
+    <string name="add_people_share_detail">Anyone with the link can join</string>
+    <!-- %1$s the typed email -->
+    <string name="add_people_invite">Invite “%1$s”</string>
+    <string name="add_people_invite_detail">They'll get an invitation to join</string>
+    <!-- %1$s the typed name -->
+    <string name="add_people_guest">Add “%1$s” as a guest</string>
+    <string name="add_people_guest_detail">No account needed. You can split with them right away.</string>
+    <!-- %1$s the typed name, already a guest -->
+    <string name="add_people_name_taken">“%1$s” is already on the list</string>
+    <!-- TalkBack for the floating Add (n) button -->
+    <plurals name="add_people_add_description">
+        <item quantity="one">Add %1$d person</item>
+        <item quantity="other">Add %1$d people</item>
+    </plurals>
+    <plurals name="add_people_done">
+        <item quantity="one">Added %1$d person</item>
+        <item quantity="other">Added %1$d people</item>
+    </plurals>
+    <!-- New-group composer: the one People section -->
+    <string name="composer_people_hint">Friends join right away. Anyone else gets an invite by email, or joins as a guest who needs no account.</string>
+    <!-- TalkBack for the button beside the search, which swaps the list between friends and the phone's contacts -->
+    <string name="add_people_show_contacts">Show contacts</string>
+    <string name="add_people_show_friends">Show friends</string>
+    <string name="add_people_no_friends">No friends here yet. Type a name, email or phone number, or show your contacts.</string>
+    <string name="badge_invited">Invited</string>
+</resources>

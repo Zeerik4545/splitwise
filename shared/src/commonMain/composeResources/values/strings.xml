@@ -1,0 +1,228 @@
+<resources>
+    <string name="app_name">OweOrbit</string>
+
+    <!-- Auth: launch -->
+    <string name="auth_restoring_session">Restoring your session</string>
+
+    <!-- Auth: fields -->
+    <string name="auth_name_label">Name</string>
+    <string name="auth_email_label">Email</string>
+    <string name="auth_password_label">Password</string>
+    <string name="auth_show_password">Show password</string>
+    <string name="auth_hide_password">Hide password</string>
+    <string name="auth_password_hint">At least 6 characters</string>
+
+    <!-- Auth: validation -->
+    <string name="auth_error_name_required">Enter your name</string>
+    <string name="auth_error_email_required">Enter your email</string>
+    <string name="auth_error_email_invalid">Enter a valid email address, like name@example.com</string>
+    <string name="auth_error_password_required">Enter your password</string>
+    <string name="auth_error_password_too_short">Password must be at least 6 characters</string>
+
+    <!-- Auth: sign in -->
+    <string name="auth_sign_in_title">Sign in</string>
+    <string name="auth_sign_in_button">Sign in</string>
+    <string name="auth_forgot_password">Forgot password?</string>
+    <string name="auth_continue_with_google">Continue with Google</string>
+    <string name="auth_google_not_configured">Google sign-in isn't set up yet.</string>
+    <string name="auth_no_account">Don't have an account?</string>
+    <string name="auth_create_account_link">Create account</string>
+
+    <!-- Auth: create account -->
+    <string name="auth_create_account_title">Create account</string>
+    <string name="auth_create_account_button">Create account</string>
+    <string name="auth_have_account">Already have an account?</string>
+    <string name="auth_sign_in_link">Sign in</string>
+
+    <!-- Auth: forgot password -->
+    <string name="auth_reset_title">Reset password</string>
+    <string name="auth_reset_body">Enter the email you signed up with and we'll send you a link to reset your password.</string>
+    <string name="auth_reset_button">Send reset link</string>
+    <string name="auth_reset_sent">If an account exists for %1$s, we've sent a reset link.</string>
+    <string name="auth_reset_failed">We couldn't send the reset link. Check your connection and try again.</string>
+    <string name="auth_back_to_sign_in">Back to sign in</string>
+
+    <!-- Auth: verify email -->
+    <string name="auth_verify_title">Verify your email</string>
+    <string name="auth_verify_body">We sent a verification link to %1$s. Open it, then come back here.</string>
+    <string name="auth_verify_check_button">I've verified my email</string>
+    <string name="auth_verify_not_yet">Your email isn't verified yet. Open the link in the email, then try again.</string>
+    <string name="auth_verify_check_failed">We couldn't check your verification status. Try again.</string>
+    <string name="auth_verify_resend_button">Resend email</string>
+    <string name="auth_verify_resend_cooldown">Resend email in %1$d s</string>
+    <string name="auth_verify_resent">Verification email sent to %1$s.</string>
+    <string name="auth_verify_resend_failed">We couldn't resend the email. Try again later.</string>
+    <string name="auth_verify_use_different_account">Use a different account</string>
+
+    <!-- App shell: navigation -->
+    <string name="nav_overview">Overview</string>
+    <string name="nav_groups_people">Groups &amp; People</string>
+    <string name="nav_activity">Activity</string>
+    <string name="nav_account">Account</string>
+    <!-- The minimized tab bar's one button: the selected tab, then what a tap does -->
+    <string name="nav_show_tabs">%1$s. Show all tabs</string>
+    <string name="shell_add_expense">Add expense</string>
+
+    <!-- Overview -->
+    <string name="overview_next_actions">Next actions</string>
+    <string name="overview_all_settled">You're all settled up.</string>
+    <string name="overview_recent_activity">Recent activity</string>
+    <string name="overview_your_lines">Your groups</string>
+    <string name="route_you_paid">Paid %1$s</string>
+    <string name="route_paid_you">%1$s paid</string>
+    <string name="overview_see_all">See all</string>
+    <string name="overview_empty_title">Nothing to split yet</string>
+    <string name="overview_empty_body">Create a group or add a friend, then add your first expense.</string>
+    <string name="overview_create_group">Create a group</string>
+
+    <!-- Groups & People -->
+    <string name="groups_segment">Groups</string>
+    <string name="people_segment">People</string>
+    <string name="groups_new">New group</string>
+    <string name="groups_empty_title">No groups yet</string>
+    <string name="groups_empty_body">Create a group to share expenses with several people.</string>
+    <string name="people_add">Add friend</string>
+    <string name="people_empty_title">No friends yet</string>
+    <string name="people_empty_body">Add a friend by email to split bills one-on-one.</string>
+    <string name="people_owes_you">owes you</string>
+    <string name="people_you_owe">you owe</string>
+    <string name="people_settled">settled</string>
+
+    <!-- Activity -->
+    <string name="activity_empty_title">No activity yet</string>
+    <string name="activity_empty_body">Expenses and payments you're part of show up here.</string>
+    <string name="activity_settlement">%1$s paid %2$s %3$s</string>
+    <string name="activity_settlement_subtitle">Payment settled • %1$s</string>
+    <string name="name_you">You</string>
+    <string name="name_someone">Someone</string>
+
+    <!-- Account -->
+    <string name="account_sign_out">Sign out</string>
+
+    <!-- Shell dialogs -->
+    <string name="error_unknown">Unknown error</string>
+    <string name="add_friend_title">Add a Friend</string>
+    <string name="add_friend_body">Enter your friend's email or phone number. If they already use OweOrbit, you can add them right away. If not, you can send them an invite by email, WhatsApp or text.</string>
+    <string name="add_friend_email_label">Email or phone</string>
+    <string name="add_friend_email_placeholder">friend@example.com</string>
+    <string name="add_friend_error_email_required">Enter an email or phone number</string>
+    <string name="add_friend_error_already_friends">%1$s is already in your friends list</string>
+    <string name="add_friend_error_self">You cannot add yourself as a friend</string>
+    <string name="add_friend_error_invalid_email">Please enter a valid email address (e.g. friend@example.com)</string>
+    <string name="add_friend_confirm">Add Friend</string>
+    <string name="add_friend_cancel">Cancel</string>
+
+    <!-- Money: currency + amount input -->
+    <string name="currency_label">Currency</string>
+    <string name="currency_select">Select currency</string>
+    <string name="money_error_empty">Enter an amount</string>
+    <string name="money_error_not_a_number">Enter a number, like 12.50</string>
+    <string name="money_error_too_many_decimals">Use at most 2 decimal places</string>
+    <string name="money_error_not_positive">Amount must be greater than zero</string>
+    <string name="money_error_too_large">That amount is too large</string>
+    <string name="money_error_ambiguous">Check the separators: use your device's decimal mark, and group thousands correctly</string>
+
+    <!-- Money: balances (one card per currency, never converted) -->
+    <string name="balance_card_title">%1$s balance</string>
+    <string name="balance_you_are_owed">you are owed</string>
+    <string name="balance_you_owe">you owe</string>
+    <string name="balance_settled_up">settled up</string>
+    <string name="balance_metric_owed">You are owed</string>
+    <string name="balance_metric_owe">You owe</string>
+
+    <!-- Settle up -->
+
+    <!-- Common actions -->
+    <string name="action_cancel">Cancel</string>
+    <string name="action_ok">OK</string>
+    <string name="action_save">Save</string>
+
+    <!-- Searchable picker -->
+    <string name="picker_search">Search</string>
+    <string name="search_clear">Clear search</string>
+    <string name="picker_no_matches">No matches</string>
+    <string name="picker_selected_count">%1$d selected</string>
+    <string name="picker_done">Done</string>
+
+    <!-- Group composer -->
+    <string name="composer_title">New group</string>
+    <string name="composer_cancel">Cancel new group</string>
+    <string name="composer_name_label">Group name</string>
+    <string name="composer_error_name">Enter a group name</string>
+    <string name="composer_currency_fixed">The currency can't be changed after the group is created.</string>
+    <!-- TalkBack for the currency capsule on the name panel; %1$s the code, e.g. PKR -->
+    <string name="composer_currency_change">Currency: %1$s, change</string>
+    <string name="group_category_label">Category</string>
+    <string name="composer_people_title">People</string>
+    <string name="composer_remove_item">Remove %1$s</string>
+    <string name="composer_create">Create group</string>
+    <string name="composer_creating">Creating group…</string>
+    <string name="composer_error_no_people">Add at least one person, guest or invitation.</string>
+    <string name="composer_error_generic">Couldn't create the group. Try again.</string>
+    <string name="invite_error_invalid">Enter a valid email address, like name@example.com</string>
+    <string name="invite_error_self">You can't invite yourself</string>
+    <string name="invite_error_duplicate">That email is already on the list</string>
+
+    <!-- Group detail: members -->
+    <string name="group_members_title">Group Members</string>
+    <string name="group_edit">Rename or recategorize</string>
+    <string name="group_edit_title">Edit group</string>
+    <string name="group_currency_locked">Currency: %1$s (fixed)</string>
+    <string name="group_pending_invites">Pending invitations</string>
+    <string name="group_leave">Leave group</string>
+    <string name="group_leave_title">Leave %1$s?</string>
+    <string name="group_leave_body">You'll stop seeing this group and its expenses.</string>
+    <string name="group_leave_blocked_title">You can't leave yet</string>
+    <string name="group_delete">Delete group</string>
+    <string name="group_delete_title">Delete %1$s?</string>
+    <string name="group_delete_body">The group is deleted for everyone in it. Its expenses and payments stay in each person's activity.</string>
+    <string name="group_delete_blocked_title">You can't delete it yet</string>
+    <string name="group_deleted">You deleted %1$s</string>
+    <string name="friend_remove">Remove friend</string>
+    <string name="friend_remove_title">Remove %1$s?</string>
+    <string name="friend_remove_body">You and %1$s leave each other's friends. Groups you share and your history together stay.</string>
+    <string name="friend_removed">Removed %1$s from your friends</string>
+    <string name="group_left">You left %1$s</string>
+    <string name="member_name_you">%1$s (You)</string>
+    <string name="member_name_guest">%1$s (guest)</string>
+    <string name="badge_owner">Owner</string>
+    <string name="badge_guest">Guest</string>
+    <string name="member_balance_owed">is owed %1$s</string>
+    <string name="member_balance_owes">owes %1$s</string>
+    <string name="member_remove_blocked">Has an open balance. Settle up before removing.</string>
+    <string name="member_remove_action">Remove %1$s from %2$s</string>
+    <string name="member_remove_title">Remove %1$s?</string>
+    <string name="member_remove_body">%1$s will be removed from %2$s. Their past expenses stay in the history.</string>
+    <string name="member_remove_confirm">Remove</string>
+    <string name="member_removed">Removed %1$s from %2$s</string>
+
+    <!-- Invitations -->
+    <string name="invite_pending_by">Invited by %1$s · Pending</string>
+    <string name="invitations_title">Pending invitations</string>
+    <string name="invitations_sent_title">Sent invitations</string>
+    <string name="groups_list_title">Your groups</string>
+    <string name="invitation_incoming_group">%1$s invited you to %2$s</string>
+    <string name="invitation_incoming_friend">%1$s wants to add you as a friend</string>
+    <string name="invitation_accept">Accept</string>
+    <string name="invitation_decline">Decline</string>
+    <string name="invitation_accept_group_action">Accept invitation to %1$s</string>
+    <string name="invitation_decline_group_action">Decline invitation to %1$s</string>
+    <string name="invitation_accept_friend_action">Accept friend invitation from %1$s</string>
+    <string name="invitation_decline_friend_action">Decline friend invitation from %1$s</string>
+    <string name="invitation_joined">You joined %1$s</string>
+    <string name="invitation_friend_added">You and %1$s are now friends</string>
+    <string name="invitation_declined">Invitation declined</string>
+    <!-- %1$s is a group name or "Friend invitation"; %2$s is a status such as "Pending" -->
+    <string name="invitation_outgoing_detail">%1$s · %2$s</string>
+    <string name="invitation_friend_context">Friend invitation</string>
+    <!-- %1$s is the invited email -->
+    <string name="invitation_send_again_action">Send the invite to %1$s again</string>
+    <string name="invitation_status_pending">Pending</string>
+    <string name="invitation_status_accepted">Accepted</string>
+    <string name="invitation_status_declined">Declined</string>
+    <string name="invitation_status_cancelled">Cancelled</string>
+
+    <!-- Groups & People search -->
+    <string name="hub_search_label">Search groups and people</string>
+    <string name="hub_no_results">No results for "%1$s"</string>
+</resources>

@@ -1,7 +1,9 @@
 package com.example.splitwise.ui.auth
 
 import androidx.activity.ComponentActivity
-import androidx.annotation.StringRes
+import kotlinx.coroutines.runBlocking
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,7 +17,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.espresso.Espresso
 import com.example.splitwise.AuthNavigation
-import com.example.splitwise.R
+import com.example.splitwise.resources.Res
+import com.example.splitwise.resources.auth_back_to_sign_in
+import com.example.splitwise.resources.auth_create_account_link
+import com.example.splitwise.resources.auth_forgot_password
+import com.example.splitwise.resources.auth_reset_sent
+import com.example.splitwise.resources.auth_reset_title
+import com.example.splitwise.resources.auth_restoring_session
 import com.example.splitwise.data.AuthResult
 import com.example.splitwise.data.SessionState
 import com.example.splitwise.data.model.Member
@@ -29,7 +37,7 @@ class AuthNavigationTest {
 
     private val member = Member(id = "uid_1", name = "Ana", email = "ana@example.com")
 
-    private fun str(@StringRes id: Int, vararg args: Any) = rule.activity.getString(id, *args)
+    private fun str(id: StringResource, vararg args: Any) = runBlocking { getString(id, *args) }
 
     // --- Session gate --------------------------------------------------------------------------
 
@@ -46,12 +54,12 @@ class AuthNavigationTest {
         }
 
         // Restoring: launch screen only, never the sign-in UI.
-        rule.onNodeWithContentDescription(str(R.string.auth_restoring_session)).assertIsDisplayed()
+        rule.onNodeWithContentDescription(str(Res.string.auth_restoring_session)).assertIsDisplayed()
         rule.onNodeWithText("signed-out content").assertDoesNotExist()
 
         state = SessionState.SignedOut
         rule.onNodeWithText("signed-out content").assertIsDisplayed()
-        rule.onNodeWithContentDescription(str(R.string.auth_restoring_session)).assertDoesNotExist()
+        rule.onNodeWithContentDescription(str(Res.string.auth_restoring_session)).assertDoesNotExist()
 
         state = SessionState.SignedIn(member, isEmailVerified = false)
         rule.onNodeWithText("verify ana@example.com").assertIsDisplayed()
@@ -78,12 +86,12 @@ class AuthNavigationTest {
         setAuthNavigation()
         rule.onNodeWithTag(AuthTags.NAME).assertDoesNotExist()
 
-        rule.onNodeWithText(str(R.string.auth_create_account_link)).performClick()
+        rule.onNodeWithText(str(Res.string.auth_create_account_link)).performClick()
         rule.onNodeWithTag(AuthTags.NAME).assertIsDisplayed()
 
         Espresso.pressBack()
         rule.onNodeWithTag(AuthTags.NAME).assertDoesNotExist()
-        rule.onNodeWithText(str(R.string.auth_forgot_password)).assertIsDisplayed()
+        rule.onNodeWithText(str(Res.string.auth_forgot_password)).assertIsDisplayed()
     }
 
     @Test
@@ -91,13 +99,13 @@ class AuthNavigationTest {
         setAuthNavigation()
 
         rule.onNodeWithTag(AuthTags.EMAIL).performTextInput("ana@example.com")
-        rule.onNodeWithText(str(R.string.auth_forgot_password)).performClick()
-        rule.onNodeWithText(str(R.string.auth_reset_title)).assertIsDisplayed()
+        rule.onNodeWithText(str(Res.string.auth_forgot_password)).performClick()
+        rule.onNodeWithText(str(Res.string.auth_reset_title)).assertIsDisplayed()
 
         rule.onNodeWithTag(AuthTags.SUBMIT).performClick()
-        rule.onNodeWithText(str(R.string.auth_reset_sent, "ana@example.com")).assertIsDisplayed()
+        rule.onNodeWithText(str(Res.string.auth_reset_sent, "ana@example.com")).assertIsDisplayed()
 
-        rule.onNodeWithText(str(R.string.auth_back_to_sign_in)).performClick()
-        rule.onNodeWithText(str(R.string.auth_forgot_password)).assertIsDisplayed()
+        rule.onNodeWithText(str(Res.string.auth_back_to_sign_in)).performClick()
+        rule.onNodeWithText(str(Res.string.auth_forgot_password)).assertIsDisplayed()
     }
 }

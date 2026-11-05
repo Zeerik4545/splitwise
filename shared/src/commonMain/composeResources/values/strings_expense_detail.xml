@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Expense detail (ui/expense/ExpenseDetailScreen.kt, ui/expense/detail/) -->
+    <string name="expense_detail_title">Expense</string>
+    <string name="expense_detail_back">Back</string>
+    <!-- %1$s is the expense title -->
+    <string name="expense_detail_more_options">More options for %1$s</string>
+    <string name="expense_detail_edit">Edit</string>
+    <string name="expense_detail_delete">Delete</string>
+    <!-- TalkBack labels for the overflow items; %1$s is the expense title -->
+    <string name="expense_detail_edit_label">Edit %1$s expense</string>
+    <string name="expense_detail_delete_label">Delete %1$s expense</string>
+    <string name="expense_detail_unavailable_title">This expense isn't available anymore</string>
+    <string name="expense_detail_unavailable_body">It may have been deleted, or you no longer have access to it.</string>
+    <!-- %1$s is a group name -->
+    <string name="expense_detail_in_group">In %1$s</string>
+    <!-- %1$s is one or more people, e.g. "Sarah Chen" -->
+    <string name="expense_detail_with_people">With %1$s</string>
+    <string name="expense_detail_paid_by">Paid by %1$s</string>
+    <string name="expense_detail_notes">Notes</string>
+    <string name="expense_detail_shares_heading">Shares</string>
+    <string name="expense_detail_guest">Guest</string>
+    <!-- %1$s is a formatted amount -->
+    <string name="expense_detail_paid_amount">Paid %1$s</string>
+    <string name="expense_detail_added_by">Added by %1$s</string>
+    <string name="expense_detail_edited_by">Edited by %1$s</string>
+    <!-- %1$s name, %2$s date and time -->
+    <string name="expense_detail_edited_by_on">Edited by %1$s · %2$s</string>
+    <string name="expense_detail_someone">Someone</string>
+    <string name="expense_detail_you_suffix">%1$s (you)</string>
+
+    <!-- History -->
+    <string name="expense_history_heading">History</string>
+    <string name="expense_history_empty">No changes since it was added</string>
+    <string name="expense_history_failed">Couldn't load the history</string>
+    <string name="expense_history_edited_by">Edited by %1$s</string>
+    <string name="expense_history_deleted_by">Deleted by %1$s</string>
+    <string name="expense_history_restored_by">Restored by %1$s</string>
+    <!-- %1$s is the reason the editor gave -->
+    <string name="expense_history_reason">“%1$s”</string>
+    <string name="expense_history_show_changes">Show changes</string>
+    <string name="expense_history_hide_changes">Hide changes</string>
+    <!-- %1$s field, %2$s before, %3$s after -->
+    <string name="expense_history_change">%1$s: %2$s → %3$s</string>
+    <string name="expense_history_none">none</string>
+    <string name="expense_field_title">Title</string>
+    <string name="expense_field_total">Total</string>
+    <string name="expense_field_payer">Paid by</string>
+    <string name="expense_field_shares">Shares</string>
+    <string name="expense_field_date">Date</string>
+    <string name="expense_field_notes">Notes</string>
+    <string name="expense_field_category">Category</string>
+
+    <!-- Delete + undo (ui/main/ShellDialogs.kt, ui/dialogs/DeleteExpenseConfirmationDialog.kt) -->
+    <!-- %1$s title, %2$s formatted total -->
+    <string name="expense_delete_title">Delete %1$s for %2$s?</string>
+    <plurals name="expense_delete_impact">
+        <item quantity="one">The balance for %1$d person will change.</item>
+        <item quantity="other">Balances for %1$d people will change.</item>
+    </plurals>
+    <string name="expense_delete_confirm">Delete</string>
+    <string name="expense_delete_deleting">Deleting</string>
+    <string name="expense_delete_cancel">Cancel</string>
+    <!-- %1$s is the expense title -->
+    <string name="expense_delete_done">Deleted %1$s</string>
+    <string name="expense_delete_undo">Undo</string>
+    <!-- %1$s is the error -->
+    <string name="expense_delete_error">Couldn't delete the expense: %1$s</string>
+    <string name="expense_restore_error">Couldn't restore the expense: %1$s</string>
+    <string name="expense_delete_unknown_error">Something went wrong</string>
+</resources>

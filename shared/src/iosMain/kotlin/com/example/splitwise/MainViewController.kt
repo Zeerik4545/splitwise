@@ -1,40 +1,36 @@
 package com.example.splitwise
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ComposeUIViewController
-import com.example.splitwise.domain.money.Currencies
-import com.example.splitwise.domain.money.MoneyParseResult
-import com.example.splitwise.domain.money.MoneyParser
-import com.example.splitwise.domain.split.SplitEngine
-import com.example.splitwise.domain.split.SplitMethod
-import com.example.splitwise.domain.split.SplitResult
-import platform.Foundation.NSLocale
-import platform.Foundation.countryCode
-import platform.Foundation.currentLocale
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.splitwise.data.DefaultSplitwiseRepository
+import com.example.splitwise.data.auth.NotConfiguredGoogleIdTokenProvider
+import com.example.splitwise.data.settings.AppPreferences
+import com.example.splitwise.data.sync.UserDefaultsStore
+import com.example.splitwise.theme.SplitwiseTheme
+import com.example.splitwise.ui.account.LocalAppPreferences
+import com.example.splitwise.ui.account.LocalGoogleIdTokenProvider
 
-/** iosApp's root view controller (hosted by iosApp/iosApp/iOSApp.swift). Phase 1: a placeholder over the shared domain code. */
+// Phase 4: the in-memory sample repository. Phase 5 swaps in the Firebase repository and the real composition root.
+private val repository by lazy { DefaultSplitwiseRepository() }
+private val preferences by lazy { AppPreferences(UserDefaultsStore("settings")) }
+
+/** iosApp's root view controller (iosApp/iosApp/iOSApp.swift): the same root as MainActivity, edge to edge. */
 fun MainViewController() = ComposeUIViewController {
-    val parsed = MoneyParser.parse("1,234.56", Currencies.USD, NSLocale(localeIdentifier = "en_US"))
-    val split = (parsed as? MoneyParseResult.Ok)?.let { SplitEngine.allocate(it.money, SplitMethod.Equal(listOf("ali", "sara", "zara"))) }
-    val lines = listOf(
-        "OweOrbit",
-        "Parsed: $parsed",
-        "Split three ways: " + ((split as? SplitResult.Allocated)?.shares?.joinToString { "${it.memberId} ${it.amount.minorUnits}" } ?: "$split"),
-        "Device currency: ${Currencies.forCountry(NSLocale.currentLocale.countryCode) ?: Currencies.default}",
-    )
-    MaterialTheme {
-        Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.padding(24.dp), Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
-                lines.forEach { Text(it) }
+    val themeMode by preferences.themeMode.collectAsStateWithLifecycle()
+    SplitwiseTheme(darkTheme = themeMode.useDark(isSystemInDarkTheme())) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            CompositionLocalProvider(
+                LocalAppPreferences provides preferences,
+                LocalGoogleIdTokenProvider provides NotConfiguredGoogleIdTokenProvider,
+            ) {
+                MainNavigation(repository = repository, googleIdTokenProvider = NotConfiguredGoogleIdTokenProvider)
             }
         }
     }

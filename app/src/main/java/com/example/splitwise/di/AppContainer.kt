@@ -5,8 +5,6 @@ import com.example.splitwise.BuildConfig
 import com.example.splitwise.data.DefaultSplitwiseRepository
 import com.example.splitwise.data.FirestoreSplitwiseRepository
 import com.example.splitwise.data.SplitwiseRepository
-import com.example.splitwise.data.auth.CredentialManagerGoogleIdTokenProvider
-import com.example.splitwise.data.auth.GoogleIdTokenProvider
 import com.example.splitwise.data.sync.ConnectivityMonitor
 import com.example.splitwise.data.sync.SharedPreferencesStore
 import com.example.splitwise.notifications.Push
@@ -28,7 +26,6 @@ import kotlinx.coroutines.runBlocking
  */
 interface AppContainer : AutoCloseable {
     val splitwiseRepository: SplitwiseRepository
-    val googleIdTokenProvider: GoogleIdTokenProvider
     /** Push notifications (docs/NOTIFICATIONS.md); null where there is no Firebase (benchmark builds). */
     val push: Push? get() = null
 }
@@ -59,7 +56,6 @@ class DefaultAppContainer(
     }
     override val splitwiseRepository: SplitwiseRepository by repositoryDelegate
 
-    override val googleIdTokenProvider: GoogleIdTokenProvider = CredentialManagerGoogleIdTokenProvider()
 
     override fun close() {
         if (repositoryDelegate.isInitialized()) {
@@ -83,7 +79,6 @@ class BenchmarkAppContainer : AppContainer {
         }
     }
 
-    override val googleIdTokenProvider: GoogleIdTokenProvider = CredentialManagerGoogleIdTokenProvider()
 
     override fun close() = splitwiseRepository.close()
 }
