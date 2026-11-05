@@ -16,7 +16,7 @@ import com.example.splitwise.ui.expense.composer.panelFieldColors
 import com.example.splitwise.ui.expense.money
 import com.example.splitwise.ui.main.GlassButton
 import com.example.splitwise.ui.main.rememberGlassBackdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
+import com.example.splitwise.ui.main.layerBackdrop
 import com.example.splitwise.ui.main.GlassIconButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
@@ -124,7 +124,8 @@ import com.example.splitwise.ui.expense.composer.ExpenseDatePicker
 import com.example.splitwise.ui.expense.composer.FieldError
 import com.example.splitwise.ui.expense.composer.SectionLabel
 import com.example.splitwise.ui.format.Formatters
-import java.util.Locale
+import com.example.splitwise.domain.money.PlatformLocale
+import com.example.splitwise.ui.format.defaultLocale
 import kotlinx.coroutines.launch
 
 /**
@@ -148,7 +149,7 @@ fun RecordPaymentScreen(
         LoadingState(Modifier.fillMaxSize())
         return
     }
-    val locale = Locale.getDefault()
+    val locale = defaultLocale()
     val routeDebt = route.fromId?.let { from ->
         val to = route.toId ?: return@let null
         val currency = route.currency?.let(Currencies::fromCode) ?: return@let null
@@ -289,7 +290,7 @@ fun RecordPaymentScreen(
 
 /** "You owe Sarah $30.00" / "Sarah owes you $30.00". */
 @Composable
-private fun debtLine(debt: DebtRef, amount: Money, meId: String, nameOf: (String) -> String, locale: Locale): String =
+private fun debtLine(debt: DebtRef, amount: Money, meId: String, nameOf: (String) -> String, locale: PlatformLocale): String =
     if (debt.fromId == meId) stringResource(Res.string.pay_you_owe, nameOf(debt.toId), Formatters.money(amount, locale))
     else stringResource(Res.string.pay_owes_you, nameOf(debt.fromId), Formatters.money(amount, locale))
 
@@ -306,7 +307,7 @@ private fun DebtChooser(
     nameOf: (String) -> String,
     memberOf: (String) -> Member?,
     groupNameOf: (String) -> String?,
-    locale: Locale,
+    locale: PlatformLocale,
     onPick: (Debt) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier,
@@ -352,7 +353,7 @@ private fun DebtCard(
     nameOf: (String) -> String,
     memberOf: (String) -> Member?,
     place: String?,
-    locale: Locale,
+    locale: PlatformLocale,
     onClick: () -> Unit,
 ) {
     val otherId = if (debt.fromMemberId == meId) debt.toMemberId else debt.fromMemberId
@@ -408,7 +409,7 @@ private fun PaymentForm(
     meId: String,
     nameOf: (String) -> String,
     groupName: String?,
-    locale: Locale,
+    locale: PlatformLocale,
     onChange: (PaymentDraft) -> Unit,
     onPickDate: () -> Unit,
     modifier: Modifier,

@@ -14,9 +14,8 @@ import com.example.splitwise.domain.split.SplitEngine
 import com.example.splitwise.domain.split.SplitMethod
 import com.example.splitwise.domain.split.SplitResult
 import com.example.splitwise.ui.format.Formatters
-import java.math.BigDecimal
-import java.text.DecimalFormatSymbols
-import java.util.Locale
+import com.example.splitwise.ui.format.decimalSeparator
+import com.example.splitwise.domain.money.PlatformLocale
 import kotlinx.serialization.Serializable
 
 // Pure composer state + rules (JVM unit-tested). The screen only renders these and forwards edits.
@@ -46,7 +45,7 @@ data class ExpenseForm(
     val hasContext: Boolean get() = groupId != null || personId != null || personal
     val hasCustomValues: Boolean get() = inputs.values.any { it.isNotBlank() }
 
-    fun total(locale: Locale): MoneyParseResult = MoneyParser.parse(amountText, currencyCode, locale)
+    fun total(locale: PlatformLocale): MoneyParseResult = MoneyParser.parse(amountText, currencyCode, locale)
 
     /** True when switching to [to] would throw away typed values (UC-04: ask first). */
     fun switchNeedsConfirm(to: SplitMethodKind): Boolean = to != method && hasCustomValues
@@ -120,16 +119,16 @@ data class ComposerDraft(
     /** Edit reason: required, at most [ExpensePolicy.MAX_REASON_LENGTH]. */
     val reasonValid: Boolean get() = !editing || (reason.isNotBlank() && reason.trim().length <= ExpensePolicy.MAX_REASON_LENGTH)
 
-    fun expense(locale: Locale): Expense? = form.toExpense(expenseId, createdBy, loadedVersion, locale)
+    fun expense(locale: PlatformLocale): Expense? = form.toExpense(expenseId, createdBy, loadedVersion, locale)
 
     /** Edit "before": the form as loaded, rebuilt the same way (prefill guarantees it reproduces the stored splits). */
-    fun before(locale: Locale): Expense? = initial.toExpense(expenseId, createdBy, loadedVersion, locale)
+    fun before(locale: PlatformLocale): Expense? = initial.toExpense(expenseId, createdBy, loadedVersion, locale)
 
     /** An edit that changes nothing yet: Save stays off. */
-    fun unchanged(locale: Locale): Boolean = editing && expense(locale)?.let { it == before(locale) } == true
+    fun unchanged(locale: PlatformLocale): Boolean = editing && expense(locale)?.let { it == before(locale) } == true
 
     /** A save hit [com.example.splitwise.data.model.ExpenseConflictException]: remember their version for the dialog. */
-    fun withConflict(latest: Expense, currentUserId: String, locale: Locale): ComposerDraft = copy(
+    fun withConflict(latest: Expense, currentUserId: String, locale: PlatformLocale): ComposerDraft = copy(
         conflict = ConflictSnapshot(
             form = formFromExpense(latest, currentUserId, locale),
             version = latest.version,
@@ -150,7 +149,7 @@ data class ComposerDraft(
     companion object {
         fun forCreate(expenseId: String, form: ExpenseForm) = ComposerDraft(expenseId = expenseId, form = form, initial = form)
 
-        fun forEdit(expense: Expense, currentUserId: String, locale: Locale): ComposerDraft {
+        fun forEdit(expense: Expense, currentUserId: String, locale: PlatformLocale): ComposerDraft {
             val form = formFromExpense(expense, currentUserId, locale)
             return ComposerDraft(
                 expenseId = expense.id, form = form, initial = form, editing = true,
@@ -163,12 +162,13 @@ data class ComposerDraft(
 // ---- Split inputs ----
 
 /** Percent with up to 2 decimals (either "." or the locale's mark) → basis points. Blank = 0; null = invalid. */
-fun parsePercentBasisPoints(text: String, locale: Locale): Int? {
+fun parsePercentBasisPoints(text: String, locale: PlatformLocale): Int? {
     val t = text.trim().removeSuffix("%").trim()
     if (t.isEmpty()) return 0
-    val normalized = t.replace(DecimalFormatSymbols.getInstance(locale).decimalSeparator, '.')
+    val normalized = t.replace(decimalSeparator(locale), '.')
     if (!PERCENT.matches(normalized)) return null
-    val bp = BigDecimal(normalized).movePointRight(2).toInt()
+    // PERCENT allows at most 3 whole digits and 2 decimals, so this is exact: "12.5" -> 1250.
+    val bp = normalized.substringBefore('.').toInt() * 100 + normalized.substringAfter('.', "").padEnd(2, '0').toInt()
     return bp.takeIf { it <= SplitEngine.FULL_BASIS_POINTS }
 }
 
@@ -180,7 +180,7 @@ fun parseShareWeight(text: String): Int? {
 }
 
 /** An exact share in minor units. Blank or zero = 0 (allowed in a split); null = invalid. */
-fun parseExactMinor(text: String, currency: CurrencyCode, locale: Locale): Long? {
+fun parseExactMinor(text: String, currency: CurrencyCode, locale: PlatformLocale): Long? {
     if (text.isBlank()) return 0L
     return when (val r = MoneyParser.parse(text, currency, locale)) {
         is MoneyParseResult.Ok -> r.money.minorUnits
@@ -221,7 +221,7 @@ data class Allocation(
     val isComplete: Boolean get() = remainder == Remainder.Balanced
 }
 
-fun ExpenseForm.splitMethod(locale: Locale, bad: MutableSet<String> = mutableSetOf()): SplitMethod {
+fun ExpenseForm.splitMethod(locale: PlatformLocale, bad: MutableSet<String> = mutableSetOf()): SplitMethod {
     fun <T : Any> each(zero: T, parse: (String) -> T?): Map<String, T> =
         participantIds.associateWith { id -> parse(inputs[id].orEmpty()) ?: zero.also { bad += id } }
     return when (method) {
@@ -232,7 +232,7 @@ fun ExpenseForm.splitMethod(locale: Locale, bad: MutableSet<String> = mutableSet
     }
 }
 
-fun ExpenseForm.allocation(locale: Locale): Allocation {
+fun ExpenseForm.allocation(locale: PlatformLocale): Allocation {
     val bad = mutableSetOf<String>()
     val method = splitMethod(locale, bad)
     val total = (total(locale) as? MoneyParseResult.Ok)?.money
@@ -273,7 +273,7 @@ data class FormErrors(
     val hasAny: Boolean get() = context || amount != null || payer || split
 }
 
-fun ExpenseForm.validate(locale: Locale): FormErrors {
+fun ExpenseForm.validate(locale: PlatformLocale): FormErrors {
     val amount = (total(locale) as? MoneyParseResult.Invalid)?.reason
     return FormErrors(
         context = !hasContext,
@@ -287,7 +287,7 @@ fun ExpenseForm.validate(locale: Locale): FormErrors {
  * The expense to save, or null while the form doesn't allocate exactly. The description is optional:
  * left blank, the expense is titled with its category's name, so the stored title is never empty.
  */
-fun ExpenseForm.toExpense(id: String, createdBy: String, version: Int, locale: Locale): Expense? {
+fun ExpenseForm.toExpense(id: String, createdBy: String, version: Int, locale: PlatformLocale): Expense? {
     val allocation = allocation(locale)
     if (!allocation.isComplete || !hasContext || payerId.isBlank()) return null
     val inputs: Map<String, Long> = when (val m = splitMethod(locale)) {
@@ -317,7 +317,7 @@ fun ExpenseForm.toExpense(id: String, createdBy: String, version: Int, locale: L
  * Prefill for an edit: the stored method and inputs when they reproduce the stored splits, otherwise
  * (older records, e.g. "they owe the full amount" saved without inputs) exact amounts from the splits.
  */
-fun formFromExpense(expense: Expense, currentUserId: String, locale: Locale): ExpenseForm {
+fun formFromExpense(expense: Expense, currentUserId: String, locale: PlatformLocale): ExpenseForm {
     val currency = expense.total.currency
     val personId = if (expense.groupId == null) expense.participantIds.firstOrNull { it != currentUserId } else null
     val base = ExpenseForm(
@@ -333,14 +333,14 @@ fun formFromExpense(expense: Expense, currentUserId: String, locale: Locale): Ex
         category = expense.category,
         notes = expense.notes,
     )
-    val decimal = DecimalFormatSymbols.getInstance(locale).decimalSeparator
+    val decimal = decimalSeparator(locale)
     val stored = base.copy(
         method = expense.splitMethod,
         inputs = expense.splitInputs.mapValues { (_, v) ->
             when (expense.splitMethod) {
                 SplitMethodKind.EQUAL -> ""
                 SplitMethodKind.EXACT -> Formatters.plainAmount(Money(v, currency), locale)
-                SplitMethodKind.PERCENTAGE -> BigDecimal.valueOf(v, 2).stripTrailingZeros().toPlainString().replace('.', decimal)
+                SplitMethodKind.PERCENTAGE -> percentText(v).replace('.', decimal)
                 SplitMethodKind.SHARES -> v.toString()
             }
         },
@@ -351,4 +351,12 @@ fun formFromExpense(expense: Expense, currentUserId: String, locale: Locale): Ex
         method = SplitMethodKind.EXACT,
         inputs = expense.splits.associate { it.memberId to Formatters.plainAmount(it.amount, locale) },
     )
+}
+
+/** Basis points as a plain percent without trailing zeros: 1250 -> "12.5", 1000 -> "10", 5 -> "0.05", -5 -> "-0.05". */
+internal fun percentText(basisPoints: Long): String {
+    val sign = if (basisPoints < 0) "-" else ""
+    val abs = kotlin.math.abs(basisPoints)
+    val cents = (abs % 100).toString().padStart(2, '0').trimEnd('0')
+    return sign + (abs / 100) + (if (cents.isEmpty()) "" else ".$cents")
 }

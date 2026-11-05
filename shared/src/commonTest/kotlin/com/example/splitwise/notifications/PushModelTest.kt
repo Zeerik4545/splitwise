@@ -12,9 +12,9 @@ import com.example.splitwise.SettlementDetail
 import com.example.splitwise.data.sync.QueuedWrite
 import com.example.splitwise.ui.main.ShellNavState
 import com.example.splitwise.ui.main.TopLevelTab
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.Test
 
 class PushModelTest {
 
@@ -86,8 +86,8 @@ class PushModelTest {
 
     @Test
     fun aPushForSomeoneElse_anUnknownKind_orAMissingId_isDropped() {
-        assertNull("signed out since", PushMessage.parse(expenseAdded, signedInUid = null))
-        assertNull("another account on this phone", PushMessage.parse(expenseAdded, signedInUid = "carol"))
+        assertNull(PushMessage.parse(expenseAdded, signedInUid = null), "signed out since")
+        assertNull(PushMessage.parse(expenseAdded, signedInUid = "carol"), "another account on this phone")
         assertNull(PushMessage.parse(expenseAdded + ("kind" to "lottery_won"), "bob"))
         assertNull(PushMessage.parse(expenseAdded - "expenseId", "bob"))
         assertNull(PushMessage.parse(expenseAdded - "body", "bob"))
@@ -102,7 +102,7 @@ class PushModelTest {
         assertEquals(Activity, DeepLinks.parse(DeepLinks.ACTIVITY))
         assertEquals(GroupsAndPeople, DeepLinks.parse(DeepLinks.PEOPLE))
         for (bad in listOf(null, "", "expense", "expense/", "expense/a/b", "settings/x", "https://evil.example/expense/e1")) {
-            assertNull(bad, DeepLinks.parse(bad))
+            assertNull(DeepLinks.parse(bad), bad)
         }
     }
 
@@ -122,7 +122,7 @@ class PushModelTest {
 
         nav.open(GroupsAndPeople) // invitations: the tab's root
         assertEquals(listOf(GroupsAndPeople), nav.currentStack)
-        assertEquals(listOf(Overview), nav.stacks[TopLevelTab.OVERVIEW.ordinal])
+        assertEquals<List<NavKey>>(listOf(Overview), nav.stacks[TopLevelTab.OVERVIEW.ordinal])
     }
 
     @Test

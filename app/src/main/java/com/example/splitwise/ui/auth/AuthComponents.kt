@@ -1,5 +1,6 @@
 package com.example.splitwise.ui.auth
 
+import com.example.splitwise.ui.platform.SystemBarStyle
 import org.jetbrains.compose.resources.StringResource
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -144,7 +145,8 @@ internal fun AuthScaffold(
 ) {
     val hazeState = remember { HazeState() }
     val animate = rememberFirstBackdrop()
-    LightSystemBarIcons()
+    // Light status- and navigation-bar icons while the ink ground shows, in both themes; restored on leave.
+    SystemBarStyle(lightIcons = true)
     BoxWithConstraints(modifier.fillMaxSize().background(Ink)) {
         val fullLockup = hero && LocalDensity.current.fontScale < 1.5f && maxWidth >= 340.dp
         val skyline = fullLockup && maxHeight >= 600.dp

@@ -1,6 +1,5 @@
 package com.example.splitwise.ui.main
 
-import android.content.SharedPreferences
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +34,7 @@ import com.example.splitwise.theme.OwedGreen
 import com.example.splitwise.theme.TabularFigures
 import com.example.splitwise.ui.components.AvatarBadge
 import com.example.splitwise.ui.format.Formatters
+import com.example.splitwise.ui.platform.StringSetStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -43,16 +43,17 @@ import kotlinx.coroutines.flow.asStateFlow
  * Payments the user confirmed with "Looks right", so Next actions stops asking. Kept on this device only:
  * ponytail: another phone asks once more; move to the user's doc if that ever annoys anyone.
  */
-class ConfirmedPayments(private val prefs: SharedPreferences) {
-    private val _ids = MutableStateFlow(prefs.getStringSet(KEY, emptySet()).orEmpty())
+class ConfirmedPayments(private val store: StringSetStore) {
+    private val _ids = MutableStateFlow(store.get())
     val ids: StateFlow<Set<String>> = _ids.asStateFlow()
 
     fun confirm(id: String) {
         _ids.value += id
-        prefs.edit().putStringSet(KEY, _ids.value).apply()
+        store.put(_ids.value)
     }
 
-    private companion object {
+    companion object {
+        /** The "settings" store's key ([com.example.splitwise.ui.platform.rememberStringSetStore]). */
         const val KEY = "confirmed_payments"
     }
 }

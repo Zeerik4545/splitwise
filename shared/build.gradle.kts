@@ -61,6 +61,14 @@ kotlin {
             // api: :app's UI code reads strings, drawables and fonts through Res and stringResource()
             api(libs.cmp.components.resources)
         }
+        // Phase 4 step B: the Android actuals of the UI seams (ui/platform, Glass, contacts) are the app's code moved
+        // as it was, on the app's own versions of these, so the Android classpath doesn't change.
+        androidMain.dependencies {
+            implementation(libs.androidx.core.ktx)
+            implementation(libs.androidx.activity.compose)
+            // Liquid Glass on Android only; iOS draws it with haze (Glass.ios.kt). api: GlassBackdrop is its type.
+            api(libs.backdrop)
+        }
         iosMain.dependencies {
             implementation(libs.kotlinx.datetime)
         }

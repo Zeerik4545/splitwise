@@ -230,4 +230,17 @@ class ComposerStateTest {
         assertTrue(formFromExpense(expense, "a", us).personal)
         assertFalse(formFromExpense(expense.copy(splits = listOf(Split("a", usd(625)), Split("b", usd(625)))), "a", us).personal)
     }
+
+    /** The BigDecimal code these replaced (docs/IOS_PORT.md, Phase 4 step B), for every value they can meet and more. */
+    @Test
+    fun percentParsingAndText_matchBigDecimal() {
+        for (bp in -10_050L..100_050L) {
+            assertEquals(java.math.BigDecimal.valueOf(bp, 2).stripTrailingZeros().toPlainString(), percentText(bp))
+        }
+        for (whole in listOf("0", "00", "007", "5", "12", "99", "100", "101", "999")) for (frac in listOf("", ".", ".0", ".5", ".05", ".50", ".99")) {
+            val text = "$whole$frac"
+            val old = java.math.BigDecimal(text).movePointRight(2).toInt().takeIf { it <= 10_000 }
+            assertEquals(text, old, parsePercentBasisPoints(text, us))
+        }
+    }
 }

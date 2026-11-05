@@ -1,8 +1,8 @@
 package com.example.splitwise.data.contacts
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.Test
 
 class ContactSearchTest {
     private val jose = DeviceContact("e:1:jose@example.com", "José Müller", "jose@example.com", null)

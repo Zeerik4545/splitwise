@@ -1,8 +1,5 @@
 package com.example.splitwise.ui.main
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -26,7 +23,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import com.example.splitwise.ui.format.Formatters
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -47,7 +43,7 @@ import com.example.splitwise.resources.invite_send_group_one
 import com.example.splitwise.resources.invite_send_group_subject
 import com.example.splitwise.resources.invite_send_title
 import com.example.splitwise.ui.join.joinShareText
-import com.example.splitwise.ui.join.shareText
+import com.example.splitwise.ui.platform.LocalPlatformActions
 import kotlinx.coroutines.launch
 
 /** [SendInviteDialog] with the group's join link, for people just added to [groupName] by email or phone. */
@@ -85,22 +81,18 @@ internal fun SendInviteDialog(
     message: suspend () -> Result<String>,
     onDismiss: () -> Unit,
 ) {
-    val context = LocalContext.current
+    val platform = LocalPlatformActions.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    fun send(intentFor: (String) -> Intent) {
+    fun send(open: (String) -> Boolean) {
         scope.launch {
             busy = true
             error = null
             message().fold(
                 onSuccess = { text ->
-                    try {
-                        context.startActivity(intentFor(text))
-                    } catch (_: ActivityNotFoundException) {
-                        shareText(context, text) // no email / WhatsApp / SMS app: let the user pick one
-                    }
+                    if (!open(text)) platform.share(text) // no email / WhatsApp / SMS app: let the user pick one
                     onDismiss()
                 },
                 onFailure = { error = it.message ?: getString(Res.string.error_unknown) },
@@ -113,17 +105,10 @@ internal fun SendInviteDialog(
     val whatsApp = phones.singleOrNull()?.takeIf { it.startsWith("+") }?.removePrefix("+").orEmpty()
     val channels = listOfNotNull(
         if (emails.isEmpty()) null else Triple(Res.string.invite_send_email, Icons.Outlined.Email) { text: String ->
-            Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:"))
-                .putExtra(Intent.EXTRA_EMAIL, emails.toTypedArray())
-                .putExtra(Intent.EXTRA_SUBJECT, subject)
-                .putExtra(Intent.EXTRA_TEXT, text)
+            platform.email(emails, subject, text)
         },
-        Triple(Res.string.contacts_send_whatsapp, Icons.AutoMirrored.Outlined.Chat) { text: String ->
-            Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$whatsApp?text=${Uri.encode(text)}"))
-        },
-        Triple(Res.string.contacts_send_sms, Icons.Outlined.Sms) { text: String ->
-            Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + phones.joinToString(";"))).putExtra("sms_body", text)
-        },
+        Triple(Res.string.contacts_send_whatsapp, Icons.AutoMirrored.Outlined.Chat) { text: String -> platform.whatsApp(whatsApp, text) },
+        Triple(Res.string.contacts_send_sms, Icons.Outlined.Sms) { text: String -> platform.sms(phones, text) },
     )
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
@@ -131,8 +116,8 @@ internal fun SendInviteDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(body)
-                channels.forEach { (label, icon, intentFor) ->
-                    OutlinedButton(onClick = { send(intentFor) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                channels.forEach { (label, icon, open) ->
+                    OutlinedButton(onClick = { send(open) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                         Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(label))

@@ -40,7 +40,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,8 +64,7 @@ import com.example.splitwise.resources.acct_row_profile
 import com.example.splitwise.resources.acct_row_security
 import com.example.splitwise.data.model.Member
 import com.example.splitwise.data.settings.preferredCurrency
-import com.example.splitwise.notifications.notificationsEnabled
-import com.example.splitwise.notifications.openNotificationSettings
+import com.example.splitwise.ui.platform.LocalPlatformActions
 import com.example.splitwise.ui.components.AvatarBadge
 
 /** Account hub (M9): who you are, then one row per settings screen, then sign out. */
@@ -125,14 +123,15 @@ fun AccountScreen(
 /** On or off as the system has it (re-read on return from its settings, where each kind is switched). */
 @Composable
 private fun NotificationsRow() {
-    val context = LocalContext.current
-    var on by remember { mutableStateOf(notificationsEnabled(context)) }
+    val actions = LocalPlatformActions.current
+    // Android answers at once, so the first frame already has it; iOS a moment later.
+    var on by remember { mutableStateOf(false).apply { actions.notificationsEnabled { value = it } } }
     LifecycleResumeEffect(Unit) {
-        on = notificationsEnabled(context)
+        actions.notificationsEnabled { on = it }
         onPauseOrDispose {}
     }
     val state = stringResource(if (on) Res.string.acct_notifications_on else Res.string.acct_notifications_off)
-    HubRow(Icons.Outlined.Notifications, Res.string.acct_row_notifications, state) { openNotificationSettings(context) }
+    HubRow(Icons.Outlined.Notifications, Res.string.acct_row_notifications, state) { actions.openNotificationSettings() }
 }
 
 @Composable

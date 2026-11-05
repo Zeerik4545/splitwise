@@ -71,7 +71,6 @@ import com.example.splitwise.ui.components.AvatarBadge
 import com.example.splitwise.ui.components.ExpenseItemRow
 import com.example.splitwise.ui.components.LineBadge
 import com.example.splitwise.ui.format.Formatters
-import com.kyant.backdrop.backdrops.layerBackdrop
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 

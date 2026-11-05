@@ -142,9 +142,7 @@ import com.example.splitwise.ui.components.icon
 import com.example.splitwise.ui.components.messageRes
 import com.example.splitwise.ui.expense.money
 import com.example.splitwise.ui.format.Formatters
-import java.util.Calendar
-import java.util.Locale
-import java.util.TimeZone
+import com.example.splitwise.domain.money.PlatformLocale
 
 /** Who can appear in the composer and how they're named. */
 internal class ComposerPeople(
@@ -198,7 +196,7 @@ internal fun ComposerFormSections(
     draft: ComposerDraft,
     people: ComposerPeople,
     allocation: Allocation,
-    locale: Locale,
+    locale: PlatformLocale,
     onChange: (ExpenseForm) -> Unit,
     onMethod: (SplitMethodKind) -> Unit,
     onReason: (String) -> Unit,
@@ -360,7 +358,7 @@ private fun SplitSection(
     people: ComposerPeople,
     allocation: Allocation,
     showSplitError: Boolean,
-    locale: Locale,
+    locale: PlatformLocale,
     onChange: (ExpenseForm) -> Unit,
     onMethod: (SplitMethodKind) -> Unit,
 ) {
@@ -432,7 +430,7 @@ internal fun equalLeftover(form: ExpenseForm, allocation: Allocation): Pair<Mone
 }
 
 @Composable
-private fun SplitInput(form: ExpenseForm, id: String, people: ComposerPeople, allocation: Allocation, locale: Locale, onChange: (ExpenseForm) -> Unit) {
+private fun SplitInput(form: ExpenseForm, id: String, people: ComposerPeople, allocation: Allocation, locale: PlatformLocale, onChange: (ExpenseForm) -> Unit) {
     val you = id == people.currentUserId
     val name = people.name(id)
     val (label, invalid, keyboard) = when (form.method) {
@@ -490,24 +488,6 @@ internal fun ExpenseDatePicker(selected: Long, onPick: (Long) -> Unit, onDismiss
     ) { DatePicker(state = state) }
 }
 
-/** The local calendar date of [millis] as UTC midnight (what DatePicker works in). */
-internal fun localDateAsUtc(millis: Long): Long {
-    val local = Calendar.getInstance().apply { timeInMillis = millis }
-    return Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
-        clear()
-        set(local.get(Calendar.YEAR), local.get(Calendar.MONTH), local.get(Calendar.DAY_OF_MONTH))
-    }.timeInMillis
-}
-
-/** A DatePicker UTC date at [keepTimeOf]'s local time of day. */
-internal fun utcDateAsLocal(utcMillis: Long, keepTimeOf: Long): Long {
-    val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = utcMillis }
-    return Calendar.getInstance().apply {
-        timeInMillis = keepTimeOf
-        set(utc.get(Calendar.YEAR), utc.get(Calendar.MONTH), utc.get(Calendar.DAY_OF_MONTH))
-    }.timeInMillis
-}
-
 /**
  * The signage panel: what the expense belongs to (a glass capsule), its amount as the screen's headline figure, and
  * what it was for. Ink like the balance panels (InkSoft in dark theme), white text, muted captions.
@@ -517,7 +497,7 @@ private fun HeroPanel(
     draft: ComposerDraft,
     people: ComposerPeople,
     errors: FormErrors,
-    locale: Locale,
+    locale: PlatformLocale,
     onChange: (ExpenseForm) -> Unit,
     onPickContext: () -> Unit,
 ) {
@@ -690,8 +670,8 @@ private fun Capsule(
  * padding). The third shows the picked date once it's neither; [onChoose] opens the date picker.
  */
 @Composable
-internal fun DateCapsules(selected: Long, locale: Locale, onPick: (Long) -> Unit, onChoose: () -> Unit) {
-    val yesterday = remember { Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }.timeInMillis }
+internal fun DateCapsules(selected: Long, locale: PlatformLocale, onPick: (Long) -> Unit, onChoose: () -> Unit) {
+    val yesterday = remember { thisTimeYesterday() }
     val isToday = sameDay(selected, System.currentTimeMillis())
     val isYesterday = sameDay(selected, yesterday)
     Row(
@@ -717,12 +697,6 @@ private fun Modifier.bleed(by: Dp) = layout { measurable, constraints ->
     val extra = (by * 2).roundToPx()
     val placeable = measurable.measure(constraints.copy(minWidth = constraints.minWidth + extra, maxWidth = constraints.maxWidth + extra))
     layout(placeable.width - extra, placeable.height) { placeable.place(-by.roundToPx(), 0) }
-}
-
-private fun sameDay(a: Long, b: Long): Boolean {
-    val ca = Calendar.getInstance().apply { timeInMillis = a }
-    val cb = Calendar.getInstance().apply { timeInMillis = b }
-    return ca.get(Calendar.YEAR) == cb.get(Calendar.YEAR) && ca.get(Calendar.DAY_OF_YEAR) == cb.get(Calendar.DAY_OF_YEAR)
 }
 
 /** Section header in Overview's SectionHeader style: titleMedium, a heading, more space above than below. */

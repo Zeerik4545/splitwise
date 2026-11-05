@@ -8,7 +8,7 @@ import com.example.splitwise.domain.money.Money
 import com.example.splitwise.domain.money.MoneyParseResult
 import com.example.splitwise.domain.money.MoneyParser
 import com.example.splitwise.ui.format.Formatters
-import java.util.Locale
+import com.example.splitwise.domain.money.PlatformLocale
 import kotlinx.serialization.Serializable
 
 // Pure record-payment composer state (JVM unit-tested). The screen renders it and forwards edits;
@@ -48,7 +48,7 @@ data class PaymentDraft(
     val showErrors: Boolean = false,
     val saveError: String? = null,
 ) {
-    fun checkAmount(outstanding: Money, locale: Locale): AmountCheck {
+    fun checkAmount(outstanding: Money, locale: PlatformLocale): AmountCheck {
         val currency = debt?.currencyCode ?: return AmountCheck.NothingOwed
         if (!outstanding.isPositive) return AmountCheck.NothingOwed
         return when (val parsed = MoneyParser.parse(amountText, currency, locale)) {
@@ -58,14 +58,14 @@ data class PaymentDraft(
     }
 
     /** Picks the debt to settle; the amount defaults to all of it. */
-    fun withDebt(debt: DebtRef, outstanding: Money, locale: Locale): PaymentDraft = copy(
+    fun withDebt(debt: DebtRef, outstanding: Money, locale: PlatformLocale): PaymentDraft = copy(
         debt = debt,
         amountText = if (outstanding.isPositive) Formatters.plainAmount(outstanding, locale) else "",
         showErrors = false, saveError = null,
     )
 
     /** The payment to record, or null while the amount doesn't fit [outstanding] (pass it fresh at save time). */
-    fun settlement(outstanding: Money, locale: Locale): Settlement? {
+    fun settlement(outstanding: Money, locale: PlatformLocale): Settlement? {
         val d = debt ?: return null
         val amount = (checkAmount(outstanding, locale) as? AmountCheck.Ok)?.amount ?: return null
         return Settlement(
@@ -80,7 +80,7 @@ data class PaymentDraft(
     }
 
     companion object {
-        fun start(settlementId: String, now: Long, debt: DebtRef?, outstanding: Money?, locale: Locale): PaymentDraft {
+        fun start(settlementId: String, now: Long, debt: DebtRef?, outstanding: Money?, locale: PlatformLocale): PaymentDraft {
             val blank = PaymentDraft(settlementId = settlementId, dateMillis = now)
             return if (debt != null && outstanding != null) blank.withDebt(debt, outstanding, locale) else blank
         }

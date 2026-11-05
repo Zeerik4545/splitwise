@@ -333,3 +333,74 @@ The UI code still lives in `:app`; it now reads every string, drawable and font 
 - 51/51 pass: `AuthNavigationTest`, `AuthScreenTest`, `StateViewsTest`, `OfflineUiTest`, `DeleteAccountFlowTest`, `AppShellTest` (incl. `eachTabKeepsItsOwnBackStack`, `systemBack_atNonOverviewRoot_returnsToOverview`, `groupRow_opensGroupDetail_andBackReturnsToList`) and `ExpenseA11yTest`. The shell's back handling on navigation3 1.1.1 is covered by `AppShellTest` (Espresso back → `OnBackPressedDispatcher`).
 - By hand on the auth `NavDisplay`: a full left-edge swipe (predictive back) pops Reset password → Sign in, a 40 px swipe cancels and stays, the back key pops, and back at the root leaves the app. Texts with apostrophes ("Don't have an account?", "we'll send you a link") render unescaped.
 - **Not done:** the full 152-test `ui` package and `ScreenshotSuiteTest`. The host was memory-starved (a ~10 GB VM plus the emulator, 13 of 14 GB swap in use): tests ran ~1/min, one `ExpenseA11yTest` case timed out on an Activity lifecycle wait (it passed on the rerun), and after that the whole device ANR'd (system, Settings, GMS), even after an emulator restart. So the shell's predictive-back gesture was not checked by hand. Before merging, on an idle host: `./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.package=com.example.splitwise.ui`, then `tools/screenshots.sh phase4a` here and `tools/screenshots.sh base` on `4386ff7`. Compare the two folders, not the stale `docs/screenshots/2026-10-29`, which predates the account deletion and tab changes.
+
+## Phase 4 log, step B (2026-11-05): platform seams, UI still in `:app`
+
+The UI code is still in `:app`, but it no longer calls Android or the JVM for anything the seams below cover. Each seam is in `shared`: an `expect` or an interface in commonMain, the Android actual is the app's code moved as it was, and the iOS actual is real (UIKit/Foundation/Contacts/UserNotifications).
+
+**What moved** (`git mv` in a move-only commit, then edited):
+- `ui/format/Formatters.kt` → `shared/androidMain/.../Formatters.android.kt` (the actual). The `expect object Formatters` is in commonMain.
+- `data/contacts/DeviceContacts.kt` → commonMain (`DeviceContact`, `filterContacts`). The ContentResolver loader went to androidMain unchanged.
+- `notifications/PushModel.kt` → commonMain (`PushMessage.parse`, `DeepLinks`, `ShellNavState.open`).
+  - `PushChannel` keeps only its `id`. The Android string resources moved to the extension properties `label` and `description` in `:app` `notifications/PushChannels.kt`, so `Push.kt` compiles unchanged.
+- `NavigationKeys.kt` and `ui/main/ShellNavState.kt` (`ShellNavState`, `TopLevelTab`) → commonMain, because `DeepLinks` and `open` need them.
+  - `rememberShellNavState()` stays in `:app` (a new `ui/main/ShellNavState.kt`, so the class is still `ShellNavStateKt`). It uses the reflective `rememberNavBackStack(vararg)`, which iOS doesn't have. It moves once every key is registered in one `SavedStateConfiguration`.
+- `data/auth/GoogleIdTokenProvider.kt` → commonMain.
+- Tests: `FormattersTest`, `ContactSearchTest`, `PushModelTest` and `ShellNavStateTest` → commonTest (kotlin.test, with the JUnit assert messages moved last).
+
+**Seams** (all in `shared`; the package is the same as the code that uses them):
+
+| Seam | Android actual | iOS actual |
+|---|---|---|
+| `ui/format/Formatters` (`expect object`): `money`, `count`, `plainAmount`, `shortDate`, `monthAndDay`, `monthYear`, `dateTime`, plus `percent` and `currencyName`. Also `defaultLocale()`, and `decimalSeparator(locale)` (common, from `numberSymbols`). | The old object. `percent` is the composer's `NumberFormat.getNumberInstance(locale).format(BigDecimal.valueOf(bp, 2).stripTrailingZeros())`, and `currencyName` is `Currency.getInstance(code).displayName` | `NSNumberFormatter` with an exact `NSDecimalNumber(mantissa, exponent)` (no Double). `NSDateFormatter`, where `shortDate` uses the `"MMMd"` skeleton (`setLocalizedDateFormatFromTemplate`) instead of the Android pattern surgery. `NSLocale.displayNameForKey(NSLocaleCurrencyCode)` |
+| `ui/expense/composer/PickerDates.kt`: `localDateAsUtc`, `utcDateAsLocal`, `sameDay`, `thisTimeYesterday` | The `Calendar` code from `ComposerSections.kt` (kotlinx-datetime's JVM side needs `java.time`, and minSdk is 24) | kotlinx-datetime |
+| `ui/platform/Platform.kt`: `PlatformActions` through `LocalPlatformActions`, a `compositionLocalWithComputedDefaultOf`, so screens and UI tests get it without a provider: `share`, `openUrl`, `email`/`sms`/`whatsApp` (false when there's no app: the caller shares instead), `openAppSettings`, `openNotificationSettings`, `hasLanguageSettings`/`openLanguageSettings`, `notificationsEnabled(callback)`, `showToast` | `AndroidPlatformActions(LocalContext)`: the Intents from `JoinGroup`, `GroupContactsInvite`, `AccountSubScreens`, `ContactPicker` and `NotificationPermission`, word for word. `notificationsEnabled` calls back before it returns. The toast uses the application context. | `UIActivityViewController` (with a popover anchor for iPad), `UIApplication.openURL` (`mailto:`, `sms:/open?addresses=…`, `wa.me`; if the URL doesn't open, the share sheet takes over), `UIApplicationOpenSettingsURLString`, `UIApplicationOpenNotificationSettingsURLString`. `UNUserNotificationCenter.getNotificationSettings`, called back on the main queue. A `UIAlertController` instead of a toast. `hasLanguageSettings = false` (one language). |
+| `BackHandler` | `androidx.activity.compose.BackHandler` | CMP `androidx.compose.ui.backhandler.BackHandler` |
+| `SystemBarStyle(lightIcons)`: `AuthBackdrop`'s `LightSystemBarIcons` and `FullScreenDialog`'s window code | In a `Dialog`: the old `SideEffect` on its window. Otherwise: the old `DisposableEffect` on the Activity window, restored on leave. | `UIApplication.setStatusBarStyle` (deprecated). See open issues. |
+| `dynamicColorScheme(dark)` (`Theme.kt`) | Android 12+ `dynamic*ColorScheme`, null below | null |
+| `rememberNotificationPermission()`: `granted` + `request()` | null below Android 13. Otherwise `areNotificationsEnabled()` (read live, as before) and the `RequestPermission` launcher | `requestAuthorization(alert, badge, sound)`; `granted` is snapshot state, filled in asynchronously |
+| `rememberStringSetStore(key)` (`ConfirmedPayments`) | The same `"settings"` SharedPreferences `getStringSet`/`putStringSet("confirmed_payments")`, so existing data is read as it is and nothing migrates | An `NSUserDefaults(suiteName = "settings")` string array |
+| `ui/contacts/DeviceContactsAccess.kt`: `ContactsAccess`, `DeviceContactsState`, `rememberDeviceContacts()`, `phoneForDisplay()` | The `ContactPicker` permission flow + `loadDeviceContacts(context)`, unchanged. `PhoneNumberUtils.formatNumber` + `BidiFormatter` | `CNContactStore`: authorization status (a denial shows "open Settings" at once, since iOS can tell it apart from "not asked"), `requestAccessForEntityType`, `enumerateContacts` on `Dispatchers.IO`, sorted with `localizedCompare`. The same rows as Android: one per (contact, email), else the first phone. `phoneForDisplay` adds the RLM/LRE…PDF/RLM wrap that `BidiFormatter` adds in an RTL locale, without grouping (PhoneNumberKit comes in Phase 5). |
+| `data/contacts` `fold()` (search) | `Normalizer` NFD | `decomposedStringWithCanonicalMapping`; then both strip `\p{Mn}` and lowercase |
+| `ui/main/Glass.kt`: `GlassBackdrop`, `GlassLayer`, `rememberGlassBackdrop()`, `Modifier.layerBackdrop`, `emptyGlassBackdrop()`, `glassBlurs`, `Modifier.drawGlass(...)`. `liquidGlass` (surface, rim, press swell) stays common in `GlassChrome.kt`; only the backdrop drawing is behind the seam. | `typealias`es to Kyant's `Backdrop`/`LayerBackdrop`, and the old `drawBackdrop(vibrancy, blur 4dp, lens 16/32dp, Hue tint + surface)` call | haze: `hazeSource` on the content; `hazeEffect` (8dp blur over the page colour) clipped to the shape, under the same tint and surface. No lens (an approximation, as decided). |
+| `GoogleIdTokenProvider.getIdToken()` (no `Context`) | `CredentialManagerGoogleIdTokenProvider(activity)`, built by `MainActivity`. It is passed to `MainNavigation` and provided as `LocalGoogleIdTokenProvider` (whose default now answers NotConfigured, not a real picker). | `NotConfiguredGoogleIdTokenProvider` until the Phase 5 Swift bridge |
+
+**Other call-site changes:**
+- `java.util.Locale` in UI signatures → `PlatformLocale`, and `Locale.getDefault()` → `defaultLocale()`. Both are `typealias`/same call on Android, so the app's unit tests still pass `Locale.US`.
+- `ComposerState`: the two `BigDecimal` uses are now integer arithmetic. The PERCENT regex caps input at 3 whole digits and 2 decimals, so it's exact. `percentParsingAndText_matchBigDecimal` (app unit test) diffs both directions against the old BigDecimal code.
+- `NotificationPermissionPrompt(repository, askedBefore, onAsked)`: `MainActivity` reads and writes the same `notifications_asked` boolean in `"settings"`.
+- `AccountSubScreens` "last sign-in": `DateFormat.getDateTimeInstance(MEDIUM, SHORT)` → `Formatters.dateTime`. The same formatter with `Locale.getDefault()` instead of `Locale.getDefault(FORMAT)`, which Android sets to the same locale.
+- `ExpenseComposerScreen`: three nav-key properties are read into locals, because smart casts don't cross modules.
+- `backdrop` moved from `:app` to `shared` androidMain (`api`, because `GlassBackdrop` is its type). androidMain also lists `core-ktx` and `activity-compose`, at the app's versions. **The release runtime classpath is unchanged**, apart from the step A changes.
+
+**Platform differences the common `FormattersTest` allows for** (it checks what both platforms must produce):
+- iOS's `dateTime` reads "Oct 20, 2026 at 6:37 PM" where Android has ", ". The test checks the date, time and AM/PM parts.
+- `shortDate` in the same year is the `MMMd` skeleton on iOS ("20. Okt." in de) but the stripped MEDIUM pattern on Android. The test checks the day, no year and no dangling punctuation.
+- `dateTime_usesDefaultTimeZone` needs `TimeZone.setDefault`, so it moved to androidHostTest as `FormattersJvmTest`. The common tests build their timestamps in the device zone with kotlinx-datetime, instead of forcing UTC.
+- `usesDefaultLocale` compares with `defaultLocale()` explicitly; iOS can't set the default locale.
+- Exact huge amounts (2^53+1 cents), ar-SA round trips through `MoneyParser`, and fa-IR digits in `count` pass on both.
+
+**Gotchas:**
+- UIKit category members are extensions in Kotlin/Native, so they need their own import: `popoverPresentationController`, `setStatusBarStyle` and `statusBarStyle` are in `platform.UIKit`.
+- `compositionLocalWithComputedDefaultOf { … LocalContext.currentValue }` gives a CompositionLocal whose default depends on another one. That's why no test had to add a provider.
+- A local `val yesterday = remember { yesterday() }` doesn't resolve (the local shadows the function), so the seam is called `thisTimeYesterday()`.
+- `expect class GlassLayer : GlassBackdrop` can be actualized by `typealias GlassLayer = LayerBackdrop`, because the supertypes match through the `GlassBackdrop = Backdrop` alias.
+
+**Open issues / integrator:**
+- `di/AppContainer.kt` still builds `CredentialManagerGoogleIdTokenProvider()` for its `googleIdTokenProvider` property, which nothing reads now. A no-argument factory function of that name, in `CredentialManagerGoogleIdTokenProvider.kt`, keeps it compiling and returns a NotConfigured provider. When merging Phase 3, delete the property from `AppContainer` (both containers), then the factory.
+- iOS status bar: `setStatusBarStyle` only takes effect with `UIViewControllerBasedStatusBarAppearance = NO` in the Info.plist (`iosApp/project.yml`, owned elsewhere). Alternatively, Phase 5's Swift host overrides `preferredStatusBarStyle`.
+- iOS needs `NSContactsUsageDescription` in the Info.plist before the picker asks for access (Phase 6 checks it on a device).
+- The release baseline profile names `ShellNavStateKt`, `NavigationKt` and others, and those classes are unchanged. Regenerate it with `:benchmark` before the next Play release anyway, since many UI classes moved.
+- Left for step C (not platform seams, but JVM-only in common):
+  - `System.currentTimeMillis()` (7 UI sites) → `Clock.System.now().toEpochMilliseconds()`.
+  - `System.identityHashCode` (`LiquidPress`).
+  - `Character.toChars`/`codePointAt` (`ContactPicker.initialsOf`).
+  - `DialogProperties(decorFitsSystemWindows)` (`FullScreenDialog`), which is Android-only.
+  - `rememberShellNavState` and its `SavedStateConfiguration`.
+
+**Tests** (`@Test` methods):
+- `app/src/test` 147 → 118: 30 moved to `shared`, and 1 is new (`percentParsingAndText_matchBigDecimal`).
+- `shared/commonTest` 177 → 207: 29 moved in, and 1 is new (`PickerDatesTest`).
+- `shared/androidHostTest` 4 → 5 (`FormattersJvmTest`).
+- 330 → 330 + 2 new. `app/src/testDebug` 1 and `app/src/androidTest` 240 are unchanged.
+- All pass: `:app:testDebugUnitTest` (119 with testDebug), `:shared:testAndroidHostTest` (212) and `:shared:iosSimulatorArm64Test` (207). `:app:compileDebugAndroidTestKotlin` is green.

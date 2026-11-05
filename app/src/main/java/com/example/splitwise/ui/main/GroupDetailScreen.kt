@@ -93,7 +93,6 @@ import com.example.splitwise.ui.format.Formatters
 import com.example.splitwise.ui.sync.PendingLabel
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
-import com.kyant.backdrop.backdrops.layerBackdrop
 
 /**
  * A group as its metro line: line badge and name on top (the gear opens [onOpenSettings]), the user's balance on one

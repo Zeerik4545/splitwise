@@ -1,5 +1,6 @@
 package com.example.splitwise.ui.auth
 
+import com.example.splitwise.ui.platform.SystemBarStyle
 import com.example.splitwise.ui.format.Formatters
 import org.jetbrains.compose.resources.StringResource
 import androidx.compose.foundation.layout.Arrangement
@@ -104,7 +105,8 @@ fun SessionGate(
 @Composable
 fun LaunchScreen(modifier: Modifier = Modifier) {
     val restoring = stringResource(Res.string.auth_restoring_session)
-    LightSystemBarIcons()
+    // Light status- and navigation-bar icons while the ink ground shows, in both themes; restored on leave.
+    SystemBarStyle(lightIcons = true)
     Column(
         modifier = modifier.fillMaxSize().background(Ink),
         verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),

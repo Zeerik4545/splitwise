@@ -37,7 +37,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -95,7 +94,7 @@ import com.example.splitwise.ui.components.SwipeActionsRow
 import com.example.splitwise.ui.components.SwipeActionsState
 import com.example.splitwise.ui.format.Formatters
 import com.example.splitwise.ui.join.joinShareText
-import com.example.splitwise.ui.join.shareText
+import com.example.splitwise.ui.platform.LocalPlatformActions
 import kotlinx.coroutines.launch
 
 /**
@@ -210,12 +209,12 @@ internal fun ExitGroupButton(isOwner: Boolean, actions: GroupMemberActions, open
 @Composable
 internal fun rememberShareJoinLink(groupName: String, actions: GroupMemberActions): () -> Unit {
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
+    val platform = LocalPlatformActions.current
     val unknownError = stringResource(Res.string.error_unknown)
     return {
         scope.launch {
             actions.joinLink().fold(
-                onSuccess = { shareText(context, joinShareText(groupName, it)) },
+                onSuccess = { platform.share(joinShareText(groupName, it)) },
                 onFailure = { actions.showMessage(it.message ?: unknownError) },
             )
         }

@@ -12,10 +12,10 @@ import androidx.compose.ui.platform.LocalDensity
 import com.example.splitwise.ui.main.GlassButton
 import com.example.splitwise.ui.main.liquidGlass
 import com.example.splitwise.ui.main.rememberGlassBackdrop
-import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
+import com.example.splitwise.ui.main.GlassBackdrop
+import com.example.splitwise.ui.main.layerBackdrop
 import com.example.splitwise.ui.main.GlassIconButton
-import androidx.activity.compose.BackHandler
+import com.example.splitwise.ui.platform.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -124,9 +124,8 @@ import com.example.splitwise.ui.expense.composer.Remainder
 import com.example.splitwise.ui.expense.composer.allocation
 import com.example.splitwise.ui.expense.composer.formFromExpense
 import com.example.splitwise.ui.format.Formatters
-import java.math.BigDecimal
-import java.text.NumberFormat
-import java.util.Locale
+import com.example.splitwise.domain.money.PlatformLocale
+import com.example.splitwise.ui.format.defaultLocale
 import kotlinx.coroutines.launch
 
 /**
@@ -147,7 +146,7 @@ fun ExpenseComposerScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val syncState by viewModel.syncState.collectAsStateWithLifecycle()
     val currentUser = uiState.currentUser
-    val locale = Locale.getDefault()
+    val locale = defaultLocale()
 
     if (currentUser == null || !uiState.isLoaded || syncState is SyncState.Loading) {
         LoadingState(Modifier.fillMaxSize())
@@ -165,16 +164,20 @@ fun ExpenseComposerScreen(
 
     val initial: () -> ComposerDraft
     val retryReason = stringResource(Res.string.m8_retry_reason)
-    if (route.retryOf != null) {
+    // Locals: smart casts don't cross modules (the nav keys are in shared).
+    val retryOf = route.retryOf
+    val expenseId = route.expenseId
+    val personId = route.personId
+    if (retryOf != null) {
         // M8: same id (idempotency key), prefilled from the rejected draft; saving again replaces the rejection.
-        val rejected = viewModel.rejectedExpense(route.retryOf) ?: return Unavailable(Res.string.m8_retry_missing, onCancel)
+        val rejected = viewModel.rejectedExpense(retryOf) ?: return Unavailable(Res.string.m8_retry_missing, onCancel)
         // Opens with the rejection reason above the form.
         initial = {
             ComposerDraft.forCreate(rejected.id, formFromExpense(rejected, currentUser.id, locale))
                 .copy(showErrors = true, saveError = retryReason)
         }
-    } else if (route.expenseId != null) {
-        val expense = viewModel.findExpense(route.expenseId)
+    } else if (expenseId != null) {
+        val expense = viewModel.findExpense(expenseId)
         when {
             expense == null -> return Unavailable(Res.string.ecomp_missing, onCancel)
             !viewModel.canModifyExpense(expense) -> return Unavailable(Res.string.ecomp_read_only, onCancel)
@@ -186,7 +189,7 @@ fun ExpenseComposerScreen(
             val group = people.group(route.groupId)
             val form = when {
                 group != null -> blank.withGroup(group.group.id, group.group.currency, group.members.map { it.id }, currentUser.id)
-                route.personId != null -> blank.withPerson(route.personId, currentUser.id)
+                personId != null -> blank.withPerson(personId, currentUser.id)
                 else -> blank
             }
             ComposerDraft.forCreate(newId(), form)
@@ -200,7 +203,7 @@ fun ExpenseComposerScreen(
 private fun ComposerContent(
     initial: () -> ComposerDraft,
     people: ComposerPeople,
-    locale: Locale,
+    locale: PlatformLocale,
     viewModel: SplitwiseViewModel,
     onSaved: (String) -> Unit,
     onCancel: () -> Unit,
@@ -371,7 +374,7 @@ private fun ComposerContent(
 private fun ConflictDialog(
     conflict: ConflictSnapshot,
     people: ComposerPeople,
-    locale: Locale,
+    locale: PlatformLocale,
     onReview: () -> Unit,
     onDiscard: () -> Unit,
 ) {
@@ -396,9 +399,9 @@ private fun ConflictDialog(
 
 /** What's left (or over) to split; a polite live region so TalkBack hears the remainder change. */
 @Composable
-private fun AllocationPill(allocation: Allocation, locale: Locale, backdrop: Backdrop) {
+private fun AllocationPill(allocation: Allocation, locale: PlatformLocale, backdrop: GlassBackdrop) {
     val money = { m: Money -> Formatters.money(m, locale) }
-    val percent = { bp: Int -> NumberFormat.getNumberInstance(locale).format(BigDecimal.valueOf(bp.toLong(), 2).stripTrailingZeros()) }
+    val percent = { bp: Int -> Formatters.percent(bp, locale) }
     // Denser glass than the bars (0.9): the status can be error red, which needs 4.5:1 over whatever scrolls by.
     Column(
         Modifier

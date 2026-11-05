@@ -1,6 +1,7 @@
 package com.example.splitwise.data.auth
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Context
 import android.util.Log
 import androidx.credentials.CredentialManager
@@ -14,14 +15,14 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 
 /**
- * [GoogleIdTokenProvider] backed by Credential Manager's "Sign in with Google" button flow.
- * Never throws: every failure maps to a [GoogleTokenResult].
+ * [GoogleIdTokenProvider] backed by Credential Manager's "Sign in with Google" button flow, shown over
+ * [activityContext] (the account picker needs an Activity). Never throws: every failure maps to a [GoogleTokenResult].
  */
-class CredentialManagerGoogleIdTokenProvider : GoogleIdTokenProvider {
+class CredentialManagerGoogleIdTokenProvider(private val activityContext: Activity) : GoogleIdTokenProvider {
 
     private val TAG = "GoogleIdTokenProvider"
 
-    override suspend fun getIdToken(activityContext: Context): GoogleTokenResult {
+    override suspend fun getIdToken(): GoogleTokenResult {
         val serverClientId = webClientId(activityContext) ?: return GoogleTokenResult.NotConfigured
         val request = GetCredentialRequest.Builder()
             .addCredentialOption(GetSignInWithGoogleOption.Builder(serverClientId).build())
@@ -65,3 +66,9 @@ class CredentialManagerGoogleIdTokenProvider : GoogleIdTokenProvider {
         return context.getString(id).takeIf { it.isNotBlank() }
     }
 }
+
+/**
+ * For di/AppContainer.kt's `googleIdTokenProvider` until it is removed: the app no longer reads it, because
+ * MainActivity builds a [CredentialManagerGoogleIdTokenProvider] with itself (docs/IOS_PORT.md, Phase 4 step B).
+ */
+fun CredentialManagerGoogleIdTokenProvider(): GoogleIdTokenProvider = GoogleIdTokenProvider { GoogleTokenResult.NotConfigured }

@@ -90,7 +90,6 @@ import com.example.splitwise.ui.contacts.NoMatches
 import com.example.splitwise.ui.contacts.PickRow
 import com.example.splitwise.ui.contacts.rememberDeviceContacts
 import com.example.splitwise.ui.expense.composer.FieldError
-import com.kyant.backdrop.backdrops.layerBackdrop
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 

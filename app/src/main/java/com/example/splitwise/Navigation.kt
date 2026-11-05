@@ -5,7 +5,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import org.jetbrains.compose.resources.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -43,10 +42,9 @@ fun MainNavigation(
 ) {
   val authViewModel = viewModel<AuthViewModel> { AuthViewModel(repository) }
   val sessionState by authViewModel.sessionState.collectAsStateWithLifecycle()
-  val activityContext = LocalContext.current
   val notConfiguredMessage = stringResource(Res.string.auth_google_not_configured)
   val onGoogleSignIn: suspend () -> AuthResult = {
-    authViewModel.signInWithGoogle(googleIdTokenProvider.getIdToken(activityContext), notConfiguredMessage)
+    authViewModel.signInWithGoogle(googleIdTokenProvider.getIdToken(), notConfiguredMessage)
   }
 
   SessionGate(

@@ -1,11 +1,7 @@
 package com.example.splitwise.ui.account
 
 import com.example.splitwise.ui.main.GlassIconButton
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.net.Uri
-import android.os.Build
-import android.provider.Settings
+import com.example.splitwise.ui.format.Formatters
 import org.jetbrains.compose.resources.StringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
@@ -53,7 +49,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.platform.LocalContext
+import com.example.splitwise.ui.platform.LocalPlatformActions
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
@@ -136,8 +132,6 @@ import com.example.splitwise.data.settings.preferredCurrency
 import com.example.splitwise.domain.money.Currencies
 import com.example.splitwise.ui.SplitwiseViewModel
 import kotlinx.coroutines.launch
-import java.text.DateFormat
-import java.util.Date
 
 /** Device-local preferences; the activity provides the persisted instance, tests and previews get in-memory. */
 val LocalAppPreferences = compositionLocalOf { AppPreferences() }
@@ -320,7 +314,7 @@ fun DefaultCurrencyScreen(member: Member, viewModel: SplitwiseViewModel, onBack:
 fun AppearanceScreen(onBack: () -> Unit) {
     val preferences = LocalAppPreferences.current
     val mode by preferences.themeMode.collectAsStateWithLifecycle()
-    val context = LocalContext.current
+    val actions = LocalPlatformActions.current
     SubScreen(Res.string.acct_appearance_title, onBack) {
         Heading(Res.string.acct_theme_heading)
         Block(Modifier.selectableGroup()) {
@@ -337,18 +331,9 @@ fun AppearanceScreen(onBack: () -> Unit) {
         Heading(Res.string.acct_language_heading)
         Text(stringResource(Res.string.acct_language_follows_device), style = MaterialTheme.typography.bodyLarge)
         Body(stringResource(Res.string.acct_language_only_english))
-        // ponytail: no AppCompat dependency, so no in-app picker; the system per-app language screen (API 33+) is the only switch.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            OutlinedButton(onClick = {
-                try {
-                    context.startActivity(
-                        Intent(Settings.ACTION_APP_LOCALE_SETTINGS, Uri.fromParts("package", context.packageName, null))
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                    )
-                } catch (_: ActivityNotFoundException) {
-                    // No handler on this device; the text above already explains the current behaviour.
-                }
-            }) { Text(stringResource(Res.string.acct_language_open_settings)) }
+        // No in-app picker: the system's per-app language screen is the only switch.
+        if (actions.hasLanguageSettings) {
+            OutlinedButton(onClick = actions::openLanguageSettings) { Text(stringResource(Res.string.acct_language_open_settings)) }
         }
     }
 }
@@ -391,7 +376,7 @@ private fun ThisDevice(info: SecurityInfo) {
         Text(stringResource(Res.string.acct_sessions_this_device), style = MaterialTheme.typography.bodyLarge)
         Body(stringResource(Res.string.acct_sessions_method, method))
         info.lastSignInAt?.let {
-            val time = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it))
+            val time = Formatters.dateTime(it)
             Body(stringResource(Res.string.acct_sessions_last_sign_in, time))
         }
     }
@@ -460,11 +445,11 @@ fun PrivacyScreen(viewModel: SplitwiseViewModel, onBack: () -> Unit) {
     // The deletion flow replaces this screen; its back returns here.
     var deleting by rememberSaveable { mutableStateOf(false) }
     if (deleting) return DeleteAccountScreen(viewModel, onBack = { deleting = false })
-    val context = LocalContext.current
+    val actions = LocalPlatformActions.current
     val privacyUrl = stringResource(Res.string.acct_privacy_policy_url)
 
     fun openUrl(url: String) {
-        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+        actions.openUrl(url)
     }
 
     SubScreen(Res.string.acct_privacy_title, onBack) {

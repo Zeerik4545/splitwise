@@ -1,7 +1,6 @@
 package com.example.splitwise.ui.account
 
-import android.widget.Toast
-import androidx.activity.compose.BackHandler
+import com.example.splitwise.ui.platform.BackHandler
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import androidx.compose.foundation.layout.Arrangement
@@ -30,7 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import com.example.splitwise.ui.platform.LocalPlatformActions
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -73,7 +72,6 @@ import com.example.splitwise.resources.delete_account_title
 import com.example.splitwise.resources.delete_account_you_owe
 import com.example.splitwise.data.AccountDeletionResult
 import com.example.splitwise.data.Reauthentication
-import com.example.splitwise.data.auth.CredentialManagerGoogleIdTokenProvider
 import com.example.splitwise.data.auth.GoogleIdTokenProvider
 import com.example.splitwise.data.auth.GoogleTokenResult
 import com.example.splitwise.data.model.Debt
@@ -83,8 +81,11 @@ import com.example.splitwise.ui.SplitwiseViewModel
 import com.example.splitwise.ui.format.Formatters
 import kotlinx.coroutines.launch
 
-/** Google re-authentication before deleting an account; UI tests provide a fake. Sign in with Apple joins it on iOS. */
-val LocalGoogleIdTokenProvider = staticCompositionLocalOf<GoogleIdTokenProvider> { CredentialManagerGoogleIdTokenProvider() }
+/**
+ * Google re-authentication before deleting an account: MainActivity provides the Activity's, UI tests a fake; without
+ * one, Google says it isn't set up. Sign in with Apple joins it on iOS.
+ */
+val LocalGoogleIdTokenProvider = staticCompositionLocalOf { GoogleIdTokenProvider { GoogleTokenResult.NotConfigured } }
 
 /**
  * Account deletion (docs/PLAN.md M9): what goes and what stays; the open balances, if any, and nothing else; otherwise
@@ -108,7 +109,7 @@ fun DeleteAccountScreen(viewModel: SplitwiseViewModel, onBack: () -> Unit) {
     val busy = fetchingToken || deleting
     val error = tokenError ?: result?.let { errorText(it, usesPassword) }?.let { stringResource(it) }
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
+    val actions = LocalPlatformActions.current
     val google = LocalGoogleIdTokenProvider.current
     val openBalances = (result as? AccountDeletionResult.Blocked)?.openBalances ?: uiState.overallDebts
     val back = { if (!busy) onBack() }
@@ -118,7 +119,7 @@ fun DeleteAccountScreen(viewModel: SplitwiseViewModel, onBack: () -> Unit) {
         tokenError = null
         val proof = if (usesPassword) Reauthentication.Password(password) else {
             fetchingToken = true
-            val token = google.getIdToken(context)
+            val token = google.getIdToken()
             fetchingToken = false
             when (token) {
                 is GoogleTokenResult.Success -> Reauthentication.Google(token.idToken)
@@ -128,10 +129,9 @@ fun DeleteAccountScreen(viewModel: SplitwiseViewModel, onBack: () -> Unit) {
             }
         }
         // The session ends on success, so this screen is gone by then: the message outlives it.
-        val app = context.applicationContext
         proof?.let {
             val done = getString(Res.string.delete_account_done)
-            viewModel.deleteAccount(it) { Toast.makeText(app, done, Toast.LENGTH_LONG).show() }
+            viewModel.deleteAccount(it) { actions.showToast(done) }
         }
     }
 

@@ -14,14 +14,18 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
+import com.example.splitwise.data.auth.CredentialManagerGoogleIdTokenProvider
 import com.example.splitwise.data.settings.AppPreferences
 import com.example.splitwise.data.sync.SharedPreferencesStore
 import com.example.splitwise.notifications.DeepLinks
+import com.example.splitwise.notifications.NOTIFICATIONS_ASKED_KEY
 import com.example.splitwise.notifications.NotificationPermissionPrompt
 import com.example.splitwise.theme.SplitwiseTheme
 import com.example.splitwise.ui.account.LocalAppPreferences
+import com.example.splitwise.ui.account.LocalGoogleIdTokenProvider
 import com.example.splitwise.ui.join.PendingJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -33,6 +37,8 @@ class MainActivity : ComponentActivity() {
   private val pendingJoin by lazy { PendingJoin(SharedPreferencesStore(settings)) }
   // A tapped notification's screen (DeepLinks) waits here until the signed-in shell opens it.
   private val pendingOpen = MutableStateFlow<NavKey?>(null)
+  // Google's account picker shows over this Activity (sign-in, and re-authentication before deleting the account).
+  private val googleIdTokenProvider by lazy { CredentialManagerGoogleIdTokenProvider(this) }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -47,18 +53,24 @@ class MainActivity : ComponentActivity() {
       SplitwiseTheme(darkTheme = themeMode.useDark(isSystemInDarkTheme())) {
         // testTagsAsResourceId: lets UiAutomator (:benchmark) find Compose nodes by testTag.
         Surface(modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }, color = MaterialTheme.colorScheme.background) {
-          CompositionLocalProvider(LocalAppPreferences provides preferences) {
+          CompositionLocalProvider(LocalAppPreferences provides preferences, LocalGoogleIdTokenProvider provides googleIdTokenProvider) {
             val joinToken by pendingJoin.token.collectAsStateWithLifecycle()
             val openLink by pendingOpen.collectAsStateWithLifecycle()
             MainNavigation(
               repository = container.splitwiseRepository,
-              googleIdTokenProvider = container.googleIdTokenProvider,
+              googleIdTokenProvider = googleIdTokenProvider,
               joinToken = joinToken,
               onJoinHandled = pendingJoin::clear,
               openLink = openLink,
               onOpenHandled = { pendingOpen.value = null },
             )
-            if (container.push != null) NotificationPermissionPrompt(container.splitwiseRepository, settings)
+            if (container.push != null) {
+              NotificationPermissionPrompt(
+                container.splitwiseRepository,
+                askedBefore = settings.getBoolean(NOTIFICATIONS_ASKED_KEY, false),
+                onAsked = { settings.edit { putBoolean(NOTIFICATIONS_ASKED_KEY, true) } },
+              )
+            }
           }
         }
       }

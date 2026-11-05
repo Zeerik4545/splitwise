@@ -1,5 +1,6 @@
 package com.example.splitwise.ui.main
 
+import com.example.splitwise.ui.format.Formatters
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -123,10 +124,8 @@ import com.example.splitwise.ui.expense.PanelMuted
 import com.example.splitwise.ui.expense.composer.FieldError
 import com.example.splitwise.ui.expense.composer.SectionLabel
 import com.example.splitwise.ui.expense.composer.panelFieldColors
-import com.kyant.backdrop.backdrops.layerBackdrop
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
-import java.util.Currency
 import kotlinx.coroutines.launch
 
 /**
@@ -496,7 +495,7 @@ private fun CurrencyPill(selected: CurrencyCode, onSelect: (CurrencyCode) -> Uni
             Currencies.supported.forEach { currency ->
                 GlassMenuItem(
                     text = currency.code,
-                    detail = Currency.getInstance(currency.code).displayName,
+                    detail = Formatters.currencyName(currency.code),
                     selected = currency == selected,
                     onClick = {
                         onSelect(currency)

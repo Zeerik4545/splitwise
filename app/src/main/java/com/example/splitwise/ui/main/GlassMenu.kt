@@ -1,6 +1,6 @@
 package com.example.splitwise.ui.main
 
-import androidx.activity.compose.BackHandler
+import com.example.splitwise.ui.platform.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.spring
@@ -85,8 +85,6 @@ import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
-import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.emptyBackdrop
 import com.example.splitwise.theme.ContinuousShape
 import kotlinx.coroutines.flow.first
 import kotlin.math.max
@@ -114,7 +112,7 @@ private val MenuCloseSpring = spring(dampingRatio = 1f, stiffness = 600f, visibi
 /** Where [GlassMenu]s draw: [GlassOverlayHost] puts the open one above its content. */
 @Stable
 internal class GlassOverlays {
-    internal var overlay by mutableStateOf<(@Composable (Backdrop) -> Unit)?>(null)
+    internal var overlay by mutableStateOf<(@Composable (GlassBackdrop) -> Unit)?>(null)
 }
 
 private val LocalGlassOverlays = staticCompositionLocalOf<GlassOverlays?> { null }
@@ -125,7 +123,7 @@ private val LocalGlassOverlays = staticCompositionLocalOf<GlassOverlays?> { null
  * accessibility services, as behind a dialog.
  */
 @Composable
-internal fun GlassOverlayHost(backdrop: Backdrop, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+internal fun GlassOverlayHost(backdrop: GlassBackdrop, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     val overlays = remember { GlassOverlays() }
     val overlay = overlays.overlay
     Box(modifier) {
@@ -175,7 +173,7 @@ internal fun GlassMenu(
     val currentDismiss by rememberUpdatedState(onDismissRequest)
     val items by rememberUpdatedState(content)
     val panel = remember(anchor) {
-        @Composable { backdrop: Backdrop -> GlassMenuPanel(open, morph, anchor, currentTitle, { currentDismiss() }, backdrop, items) }
+        @Composable { backdrop: GlassBackdrop -> GlassMenuPanel(open, morph, anchor, currentTitle, { currentDismiss() }, backdrop, items) }
     }
     val host = LocalGlassOverlays.current
     if (host != null) {
@@ -185,7 +183,7 @@ internal fun GlassMenu(
         }
     } else {
         Popup(popupPositionProvider = WindowOrigin, onDismissRequest = onDismissRequest, properties = PopupProperties(focusable = true)) {
-            panel(emptyBackdrop())
+            panel(emptyGlassBackdrop())
         }
     }
 }
@@ -202,7 +200,7 @@ private fun GlassMenuPanel(
     anchor: GlassMenuAnchor,
     title: String,
     onDismissRequest: () -> Unit,
-    backdrop: Backdrop,
+    backdrop: GlassBackdrop,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val close by rememberUpdatedState(onDismissRequest)

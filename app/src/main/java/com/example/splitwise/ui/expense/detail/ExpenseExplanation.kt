@@ -2,7 +2,8 @@ package com.example.splitwise.ui.expense.detail
 
 import com.example.splitwise.data.model.Expense
 import com.example.splitwise.ui.format.Formatters
-import java.util.Locale
+import com.example.splitwise.domain.money.PlatformLocale
+import com.example.splitwise.ui.format.defaultLocale
 
 // Pure logic behind the expense detail screen, kept free of Android so it's JVM unit-testable.
 
@@ -16,7 +17,7 @@ fun summarizeChanges(
     before: Expense,
     after: Expense,
     nameOf: (String) -> String,
-    locale: Locale = Locale.getDefault(),
+    locale: PlatformLocale = defaultLocale(),
 ): List<FieldChange> {
     fun shares(e: Expense) = e.splits.joinToString(", ") { "${nameOf(it.memberId)} ${Formatters.money(it.amount, locale)}" }
     fun date(e: Expense) = Formatters.shortDate(e.timestamp, locale)

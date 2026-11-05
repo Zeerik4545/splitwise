@@ -86,10 +86,11 @@ import com.example.splitwise.ui.main.PanelNote
 import com.example.splitwise.ui.main.loadPlaceOf
 import com.example.splitwise.ui.main.placeOf
 import com.example.splitwise.ui.main.rememberGlassBackdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
+import com.example.splitwise.ui.main.layerBackdrop
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
-import java.util.Locale
+import com.example.splitwise.domain.money.PlatformLocale
+import com.example.splitwise.ui.format.defaultLocale
 import kotlinx.coroutines.launch
 
 /**
@@ -114,7 +115,7 @@ fun SettleAllScreen(
         LoadingState(Modifier.fillMaxSize())
         return
     }
-    val locale = Locale.getDefault()
+    val locale = defaultLocale()
     val name = uiState.displayMembers.find { it.id == personId }?.name ?: stringResource(Res.string.sdetail_someone)
     val balances = personBalance(me.id, personId, uiState.overallDebts)
     val groupNameOf = { id: String -> uiState.groups.find { it.group.id == id }?.group?.name }

@@ -1,6 +1,5 @@
 package com.example.splitwise.ui.main
 
-import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -118,14 +117,6 @@ import androidx.compose.ui.unit.dp
 import com.example.splitwise.resources.Res
 import com.example.splitwise.resources.nav_show_tabs
 import com.example.splitwise.resources.search_clear
-import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.LayerBackdrop
-import com.kyant.backdrop.backdrops.emptyBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.effects.vibrancy
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
@@ -205,16 +196,6 @@ internal fun Modifier.scrollEdge(fade: Dp = 8.dp): Modifier {
     }
 }
 
-/** The content Liquid Glass samples. Put [com.kyant.backdrop.backdrops.layerBackdrop] on it; glass must sit outside it. */
-@Composable
-internal fun rememberGlassBackdrop(): LayerBackdrop {
-    val ground = MaterialTheme.colorScheme.background
-    return rememberLayerBackdrop {
-        drawRect(ground)
-        drawContent()
-    }
-}
-
 /**
  * Liquid Glass: what passes beneath is bent at the edges (lens, Android 13+), lightly blurred and saturated
  * (Android 12+), under a translucent surface. Without blur (below 12) the surface turns opaque so text stays legible.
@@ -227,7 +208,7 @@ internal fun rememberGlassBackdrop(): LayerBackdrop {
  */
 @Composable
 internal fun Modifier.liquidGlass(
-    backdrop: Backdrop,
+    backdrop: GlassBackdrop,
     shape: Shape,
     tint: Color? = null,
     surfaceAlpha: Float? = null,
@@ -236,28 +217,14 @@ internal fun Modifier.liquidGlass(
 ): Modifier {
     val scheme = MaterialTheme.colorScheme
     val dark = scheme.surface.luminance() < 0.5f
-    val opaque = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+    val opaque = !glassBlurs
     val surface = when {
         tint != null -> tint.copy(alpha = if (opaque) 1f else surfaceAlpha ?: 0.75f)
         dark -> scheme.surfaceContainerHigh.copy(alpha = if (opaque) 1f else surfaceAlpha ?: 0.7f)
         else -> scheme.surface.copy(alpha = if (opaque) 1f else surfaceAlpha ?: 0.6f)
     }
-    val glass = drawBackdrop(
-        backdrop = backdrop,
-        shape = { shape },
-        effects = {
-            vibrancy()
-            blur(4.dp.toPx())
-            lens(16.dp.toPx(), 32.dp.toPx())
-        },
-        // The swell goes through the library's layer block, so it also un-scales what the lens samples.
-        layerBlock = if (press != null) {{ swell(press) }} else layer,
-        onDrawSurface = {
-            // Hue keeps the backdrop's light and shade but takes the tint's colour, so tinted glass still looks like glass.
-            if (tint != null) drawRect(tint, blendMode = BlendMode.Hue)
-            drawRect(surface)
-        },
-    )
+    // The swell goes through the glass's layer block, so it also un-scales what the lens samples.
+    val glass = drawGlass(backdrop, shape, tint, surface, layer = if (press != null) {{ swell(press) }} else layer)
     val rimmed = if (tint == null) glass.border(1.dp, glassRim(), shape) else glass
     return if (press != null) rimmed.followPointer(press) else rimmed
 }
@@ -399,7 +366,7 @@ private fun DrawScope.drawLiquidLight(glow: Brush, radius: Float, at: Offset, pr
  */
 @Composable
 internal fun GlassTabBar(
-    backdrop: Backdrop,
+    backdrop: GlassBackdrop,
     selected: TopLevelTab,
     onSelect: (TopLevelTab) -> Unit,
     modifier: Modifier = Modifier,
@@ -539,7 +506,7 @@ internal fun GlassSegmentedRow(
  */
 @Composable
 private fun LiquidSelectionBar(
-    backdrop: Backdrop?,
+    backdrop: GlassBackdrop?,
     count: Int,
     selected: Int,
     onSelect: (Int) -> Unit,
@@ -758,7 +725,7 @@ internal fun GlassSearchField(
  */
 @Composable
 internal fun GlassFab(
-    backdrop: Backdrop,
+    backdrop: GlassBackdrop,
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -786,7 +753,7 @@ internal fun GlassFab(
 @Composable
 internal fun GlassButton(
     onClick: () -> Unit,
-    backdrop: Backdrop,
+    backdrop: GlassBackdrop,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     content: @Composable RowScope.() -> Unit,
@@ -838,7 +805,7 @@ internal fun GlassIconButton(
                 .size(40.dp)
                 .then(
                     if (inContent) Modifier.liquidPress(press, CircleShape).background(contentFill())
-                    else Modifier.liquidGlass(emptyBackdrop(), CircleShape, press = press),
+                    else Modifier.liquidGlass(emptyGlassBackdrop(), CircleShape, press = press),
                 )
                 .clip(CircleShape)
                 .clickable(enabled = enabled, interactionSource = null, indication = press, role = Role.Button, onClick = onClick),

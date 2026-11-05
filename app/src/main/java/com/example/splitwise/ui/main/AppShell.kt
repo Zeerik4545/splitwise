@@ -1,8 +1,7 @@
 package com.example.splitwise.ui.main
 
+import com.example.splitwise.ui.platform.rememberStringSetStore
 import com.example.splitwise.domain.ledger.SettlementPolicy
-import androidx.compose.ui.platform.LocalContext
-import android.content.Context
 import com.example.splitwise.ExpenseDetail
 import com.example.splitwise.ExpenseComposer
 import org.jetbrains.compose.resources.StringResource
@@ -60,7 +59,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.ui.Alignment
-import com.kyant.backdrop.backdrops.layerBackdrop
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.HazeState
 import androidx.compose.ui.unit.dp
@@ -344,8 +342,8 @@ private fun ShellNavDisplay(
         }.await()
     }
     // Payments someone else recorded as paying the user: Overview asks "Looks right" / "Not received".
-    val context = LocalContext.current
-    val confirmedPayments = remember { ConfirmedPayments(context.getSharedPreferences("settings", Context.MODE_PRIVATE)) }
+    val confirmedStore = rememberStringSetStore(ConfirmedPayments.KEY)
+    val confirmedPayments = remember { ConfirmedPayments(confirmedStore) }
     val confirmed by confirmedPayments.ids.collectAsStateWithLifecycle()
     val paymentChecks = remember(uiState.allSettlements, confirmed, currentUser.id) {
         SettlementPolicy.toConfirm(currentUser.id, uiState.allSettlements, confirmed, System.currentTimeMillis())

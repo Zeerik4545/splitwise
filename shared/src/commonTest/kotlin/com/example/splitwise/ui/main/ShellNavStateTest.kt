@@ -5,9 +5,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.navigation3.runtime.NavKey
 import com.example.splitwise.GroupDetail
 import com.example.splitwise.PersonDetail
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 class ShellNavStateTest {
     private fun newState() = ShellNavState(

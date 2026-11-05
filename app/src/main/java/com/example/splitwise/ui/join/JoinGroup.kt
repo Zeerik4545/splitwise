@@ -1,7 +1,5 @@
 package com.example.splitwise.ui.join
 
-import android.content.Context
-import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.AlertDialog
@@ -52,12 +50,6 @@ import kotlinx.coroutines.launch
 /** `Join "<group>" on <app name> to split expenses: <url>`, for the share sheet, WhatsApp or SMS. */
 suspend fun joinShareText(groupName: String, url: String): String =
     getString(Res.string.join_share_text, groupName, getString(Res.string.app_name), url)
-
-/** Opens the Android share sheet with plain [text]. */
-fun shareText(context: Context, text: String) {
-    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-    context.startActivity(Intent.createChooser(send, null))
-}
 
 /**
  * The join link waiting for a signed-in user. Kept in the "settings" prefs file so it survives sign-up,

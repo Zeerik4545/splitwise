@@ -1,7 +1,5 @@
 package com.example.splitwise.data.auth
 
-import android.content.Context
-
 sealed interface GoogleTokenResult {
     data class Success(val idToken: String) : GoogleTokenResult
     /** User dismissed the account picker. */
@@ -12,9 +10,9 @@ sealed interface GoogleTokenResult {
 }
 
 /**
- * Obtains a Google ID token via Credential Manager. Needs an Activity context because it shows
- * the system account picker.
+ * Obtains a Google ID token from the system's account picker: Credential Manager on Android (built with the Activity
+ * that shows it), Google Sign-In on iOS (Phase 5).
  */
 fun interface GoogleIdTokenProvider {
-    suspend fun getIdToken(activityContext: Context): GoogleTokenResult
+    suspend fun getIdToken(): GoogleTokenResult
 }

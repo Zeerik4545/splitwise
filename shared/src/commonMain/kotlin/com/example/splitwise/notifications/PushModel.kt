@@ -1,26 +1,26 @@
 package com.example.splitwise.notifications
 
-import androidx.annotation.StringRes
 import androidx.navigation3.runtime.NavKey
 import com.example.splitwise.Activity
 import com.example.splitwise.ExpenseDetail
 import com.example.splitwise.GroupDetail
 import com.example.splitwise.GroupsAndPeople
 import com.example.splitwise.PersonDetail
-import com.example.splitwise.R
 import com.example.splitwise.SettlementDetail
 import com.example.splitwise.ui.main.ShellNavState
 import com.example.splitwise.ui.main.TopLevelTab
 
 // Push notifications, the pure part (docs/NOTIFICATIONS.md): how a push from the relay becomes a notification, and
-// where a tap goes. What the app tells the relay (RelayEvent) is in shared commonMain. No Android framework types,
-// so it is JVM unit-tested.
+// where a tap goes. What the app tells the relay is RelayEvent. No platform types: unit-tested on both platforms.
 
-/** The notification channels. Muting a kind is the system's per-channel switch; the app has no toggles of its own. */
-enum class PushChannel(val id: String, @StringRes val label: Int, @StringRes val description: Int) {
-    EXPENSES("expenses", R.string.notif_channel_expenses, R.string.notif_channel_expenses_desc),
-    PAYMENTS("payments", R.string.notif_channel_payments, R.string.notif_channel_payments_desc),
-    GROUPS("groups", R.string.notif_channel_groups, R.string.notif_channel_groups_desc),
+/**
+ * The notification channels. Muting a kind is the system's per-channel switch; the app has no toggles of its own.
+ * Their names and descriptions are Android resources (`PushChannels.kt` in :app), read by `Push.kt`.
+ */
+enum class PushChannel(val id: String) {
+    EXPENSES("expenses"),
+    PAYMENTS("payments"),
+    GROUPS("groups"),
 }
 
 /** A data-only push from the relay as this device shows it. The relay writes the text; the app decides the rest. */
