@@ -1,0 +1,5 @@
+largetext	group_detail	see the xcresult
+largetext	expense_detail	see the xcresult
+largetext	group_composer	see the xcresult
+largetext	record_payment	see the xcresult
+rtl	search	see the xcresult
