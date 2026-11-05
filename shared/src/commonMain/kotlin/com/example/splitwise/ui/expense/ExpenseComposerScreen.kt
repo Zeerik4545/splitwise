@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import com.example.splitwise.data.firebase.userMessage
 import com.example.splitwise.ui.main.GlassButton
 import com.example.splitwise.ui.main.liquidGlass
 import com.example.splitwise.ui.main.rememberGlassBackdrop
@@ -250,7 +251,7 @@ private fun ComposerContent(
                     if (e is ExpenseConflictException) {
                         draft = draft.withConflict(e.latest, people.currentUserId, locale)
                     } else {
-                        draft = draft.copy(saveError = e.message ?: getString(Res.string.ecomp_save_failed))
+                        draft = draft.copy(saveError = e.userMessage ?: getString(Res.string.ecomp_save_failed))
                         scroll.animateScrollTo(0) // the error shows above the form
                     }
                 },

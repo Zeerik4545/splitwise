@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.jetbrains.compose.resources.getString
+import com.example.splitwise.data.firebase.userMessage
 import com.example.splitwise.resources.Res
 import com.example.splitwise.resources.ecomp_date
 import com.example.splitwise.resources.pay_char_count
@@ -147,7 +148,7 @@ fun SettleAllScreen(
                         ?.let { saved -> getString(Res.string.settle_all_saved, saved.joinToString { place(it.groupId) }) },
                     getString(
                         Res.string.settle_all_failed,
-                        result.failed.joinToString("; ") { (payment, error) -> "${place(payment.groupId)} (${error.message ?: unknown})" },
+                        result.failed.joinToString("; ") { (payment, error) -> "${place(payment.groupId)} (${error.userMessage ?: unknown})" },
                     ),
                 ).joinToString(" ")
             }

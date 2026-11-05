@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withTimeoutOrNull
+import com.example.splitwise.data.firebase.userMessage
 
 /**
  * Turns "await the server ack" into a [WriteOutcome] that never hangs (docs/PLAN.md M8).
@@ -70,7 +71,7 @@ class PendingWrites(
             val rejection = e?.takeIf { it !is CancellationException }
             if (e == null) onConfirmed(write)
             update(owner) { list ->
-                list.filterNot { it.id == write.id } + listOfNotNull(rejection?.let { write.copy(error = it.message ?: REJECTED) })
+                list.filterNot { it.id == write.id } + listOfNotNull(rejection?.let { write.copy(error = it.userMessage ?: REJECTED) })
             }
         }
         return WriteOutcome.Pending

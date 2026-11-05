@@ -1,5 +1,6 @@
 package com.example.splitwise.ui.account
 
+import com.example.splitwise.data.firebase.userMessage
 import com.example.splitwise.ui.main.GlassIconButton
 import com.example.splitwise.ui.format.Formatters
 import org.jetbrains.compose.resources.StringResource
@@ -228,7 +229,7 @@ fun ProfileScreen(
     LaunchedEffect(Unit) {
         viewModel.loadPhone().fold(
             onSuccess = { savedPhone = it.orEmpty(); phone = it.orEmpty() },
-            onFailure = { phoneError = it.message ?: failed },
+            onFailure = { phoneError = it.userMessage ?: failed },
         )
     }
     val nameChanged = clean != member.name
@@ -275,11 +276,11 @@ fun ProfileScreen(
                     saving = false
                     phoneResult?.fold(
                         onSuccess = { savedPhone = it.orEmpty(); phone = it.orEmpty() },
-                        onFailure = { phoneError = it.message ?: failed },
+                        onFailure = { phoneError = it.userMessage ?: failed },
                     )
                     val nameFailure = nameResult?.exceptionOrNull()
                     when {
-                        nameFailure != null -> showMessage(nameFailure.message ?: failed)
+                        nameFailure != null -> showMessage(nameFailure.userMessage ?: failed)
                         phoneResult?.isFailure != true -> showMessage(saved)
                     }
                 }
@@ -303,7 +304,7 @@ fun DefaultCurrencyScreen(member: Member, viewModel: SplitwiseViewModel, onBack:
             Currencies.supported.forEach { currency ->
                 RadioRow(currency.code, selected = currency == member.preferredCurrency) {
                     scope.launch {
-                        viewModel.updateDefaultCurrency(currency.code).onFailure { showMessage(it.message ?: failed) }
+                        viewModel.updateDefaultCurrency(currency.code).onFailure { showMessage(it.userMessage ?: failed) }
                     }
                 }
             }

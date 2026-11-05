@@ -11,7 +11,7 @@ internal actual val FirebaseAuthWeakPasswordException.reason: String? get() = ge
 
 internal actual val FirebaseUser.lastSignInMillis: Long? get() = android.metadata?.lastSignInTimestamp
 
-internal actual val Exception.userMessage: String? get() = message
+internal actual val Throwable.userMessage: String? get() = message
 
 internal actual suspend fun FirebaseAuth.revokeAppleToken(token: String) {
     android.revokeAccessToken(token).await()

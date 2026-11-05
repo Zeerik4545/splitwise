@@ -25,12 +25,12 @@ internal expect val FirebaseAuthWeakPasswordException.reason: String?
 internal expect val FirebaseUser.lastSignInMillis: Long?
 
 /**
- * What a catch-all auth failure tells the user, or null for the caller's generic text. Android: the exception's message,
+ * What a failure tells the user, or null for the caller's generic text. Android: the exception's message,
  * Firebase's readable English. iOS: null for GitLive's FirebaseException family, whose message is raw NSError text
  * (domain, code, userInfo); the app's own exceptions (e.g. InvitationsSource's) keep their message.
  * The log still gets the exception itself.
  */
-internal expect val Exception.userMessage: String?
+internal expect val Throwable.userMessage: String?
 
 /**
  * Revokes the signed-in user's Sign in with Apple tokens, which Apple requires when the account is deleted. [token]:

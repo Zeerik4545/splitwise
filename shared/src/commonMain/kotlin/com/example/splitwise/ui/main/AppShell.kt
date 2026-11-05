@@ -1,6 +1,7 @@
 package com.example.splitwise.ui.main
 
 import kotlin.time.Clock
+import com.example.splitwise.data.firebase.userMessage
 import com.example.splitwise.ui.platform.rememberStringSetStore
 import com.example.splitwise.domain.ledger.SettlementPolicy
 import com.example.splitwise.ExpenseDetail
@@ -353,7 +354,7 @@ private fun ShellNavDisplay(
         shellScope.launch {
             viewModel.reverseSettlement(payment.id, getString(Res.string.pcheck_reason)).fold(
                 onSuccess = { showMessage(getString(Res.string.pcheck_reversed)) },
-                onFailure = { showMessage(it.message ?: getString(Res.string.error_unknown)) },
+                onFailure = { showMessage(it.userMessage ?: getString(Res.string.error_unknown)) },
             )
         }
     }
@@ -591,7 +592,7 @@ private fun ShellNavDisplay(
                                             if (nav.currentStack.lastOrNull() == key) nav.goBack()
                                             showMessage(getString(Res.string.friend_removed, person.name))
                                         },
-                                        onFailure = { showMessage(it.message ?: getString(Res.string.error_unknown)) },
+                                        onFailure = { showMessage(it.userMessage ?: getString(Res.string.error_unknown)) },
                                     )
                                 }
                             }

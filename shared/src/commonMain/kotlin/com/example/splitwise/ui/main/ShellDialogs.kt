@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.getString
+import com.example.splitwise.data.firebase.userMessage
 import com.example.splitwise.resources.Res
 import com.example.splitwise.resources.add_friend_back
 import com.example.splitwise.resources.add_friend_body
@@ -106,7 +107,7 @@ fun ShellDialogHost(
         // M6: settle-up is the full-screen RecordPayment route now (ui/settlement), not a dialog.
         is ShellDialog.DeleteExpense -> {
             val toDelete = dialog.expense
-            suspend fun reason(error: Throwable?) = error?.message ?: getString(Res.string.expense_delete_unknown_error)
+            suspend fun reason(error: Throwable?) = error?.userMessage ?: getString(Res.string.expense_delete_unknown_error)
             DeleteExpenseConfirmationDialog(
                 expense = toDelete,
                 isDeleting = isDeletingExpense,
@@ -259,7 +260,7 @@ private fun AddFriendDialog(
                         else -> found = member
                     }
                 },
-                onFailure = { error = it.message ?: getString(Res.string.error_unknown) },
+                onFailure = { error = it.userMessage ?: getString(Res.string.error_unknown) },
             )
         }
     }
