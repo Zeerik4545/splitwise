@@ -8,3 +8,5 @@ import dev.gitlive.firebase.auth.android
 internal actual val FirebaseAuthWeakPasswordException.reason: String? get() = getReason()
 
 internal actual val FirebaseUser.lastSignInMillis: Long? get() = android.metadata?.lastSignInTimestamp
+
+internal actual val Exception.userMessage: String? get() = message

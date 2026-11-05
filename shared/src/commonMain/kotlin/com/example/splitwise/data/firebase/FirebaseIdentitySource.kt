@@ -226,7 +226,7 @@ internal class FirebaseIdentitySource(
             AuthResult.Error(OFFLINE_MESSAGE)
         } catch (e: Exception) {
             log(LogLevel.ERROR, LOG_TAG, "Signup failed", e)
-            AuthResult.Error(e.message ?: "Failed to create account. Please try again.")
+            AuthResult.Error(e.userMessage ?: "Failed to create account. Please try again.")
         }
     }
 
@@ -254,7 +254,7 @@ internal class FirebaseIdentitySource(
             AuthResult.Error(OFFLINE_MESSAGE)
         } catch (e: Exception) {
             log(LogLevel.ERROR, LOG_TAG, "Sign-in failed", e)
-            AuthResult.Error(e.message ?: "Failed to log in. Please check your credentials.")
+            AuthResult.Error(e.userMessage ?: "Failed to log in. Please check your credentials.")
         }
     }
 

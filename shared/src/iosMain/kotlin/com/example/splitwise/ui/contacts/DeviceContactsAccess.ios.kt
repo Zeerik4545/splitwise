@@ -9,6 +9,8 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.example.splitwise.data.contacts.DeviceContact
+import com.example.splitwise.data.defaultCountry
+import com.example.splitwise.iosBridges
 import com.example.splitwise.data.contacts.loadDeviceContacts
 import platform.Contacts.CNAuthorizationStatusDenied
 import platform.Contacts.CNAuthorizationStatusNotDetermined
@@ -44,10 +46,12 @@ actual fun rememberDeviceContacts(): DeviceContactsState {
     }
 }
 
-// ponytail: no grouping until Phase 5 brings PhoneNumberKit; the bidi wrap is what Android's BidiFormatter adds for an
-// LTR string in an RTL locale (RLM, LRE … PDF, RLM), and nothing in an LTR one.
+// Grouped by PhoneNumberKit (Android: PhoneNumberUtils.formatNumber, in the original format) for the device's country.
+// The bidi wrap is what Android's BidiFormatter adds for an LTR string in an RTL locale (RLM, LRE … PDF, RLM), and
+// nothing in an LTR one.
 actual fun phoneForDisplay(phone: String): String {
+    val formatted = iosBridges?.formatPhone(phone, defaultCountry()) ?: phone
     val language = NSLocale.currentLocale.languageCode
     val rtl = NSLocale.characterDirectionForLanguage(language) == NSLocaleLanguageDirectionRightToLeft
-    return if (rtl) "‏‪$phone‬‏" else phone
+    return if (rtl) "‏‪$formatted‬‏" else formatted
 }

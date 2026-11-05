@@ -1,3 +1,5 @@
 /build
 xcuserdata/
 *.xcresult
+# The Firebase console download (Phase 5): kept out of git, see docs/IOS_PORT.md
+GoogleService-Info.plist

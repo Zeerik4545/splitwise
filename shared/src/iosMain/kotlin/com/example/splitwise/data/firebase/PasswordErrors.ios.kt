@@ -12,3 +12,5 @@ internal actual val FirebaseAuthWeakPasswordException.reason: String? get() = nu
 
 internal actual val FirebaseUser.lastSignInMillis: Long?
     get() = ios.metadata().lastSignInDate()?.timeIntervalSince1970?.let { (it * 1000).toLong() }
+
+internal actual val Exception.userMessage: String? get() = null

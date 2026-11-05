@@ -11,6 +11,9 @@ packages:
     url: https://github.com/firebase/firebase-ios-sdk
     # GitLive 2.7.0 is compiled against the Firebase iOS 11.8 headers: stay on 11.8.x.
     minorVersion: 11.8.0
+  PhoneNumberKit:
+    url: https://github.com/marmelroy/PhoneNumberKit
+    minorVersion: 4.3.0
 
 targets:
   iosApp:
@@ -21,7 +24,14 @@ targets:
       path: iosApp/Info.plist
       properties:
         CFBundleDisplayName: OweOrbit
-        UILaunchScreen: {}
+        # Android's splash: the brand mark on ink (Assets.xcassets, drawn by make_icons.swift).
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+          UIImageName: LaunchMark
+        # The status bar follows SystemBarStyle (UIApplication.setStatusBarStyle), as Android's follows the window.
+        UIViewControllerBasedStatusBarAppearance: false
+        # = contacts_disclosure_body, the text Android shows before its permission dialog.
+        NSContactsUsageDescription: OweOrbit reads the contacts on this phone only to help you find people to invite. Your contacts aren't uploaded or stored.
         CADisableMinimumFrameDurationOnPhone: true
         # Debug talks to the local Firebase emulators over plain http.
         NSAppTransportSecurity:
@@ -30,6 +40,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.oweorbit.ios
         PRODUCT_NAME: OweOrbit
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # No Apple developer team yet: simulator builds only (ad-hoc signed).
         CODE_SIGN_STYLE: Automatic
         # The Kotlin run script writes into ../shared/build.
@@ -52,6 +63,8 @@ targets:
         product: FirebaseAuth
       - package: Firebase
         product: FirebaseFirestore
+      # Bridges.swift: phone numbers, as libphonenumber does on Android.
+      - package: PhoneNumberKit
 
 schemes:
   iosApp:

@@ -22,3 +22,10 @@ internal expect val FirebaseAuthWeakPasswordException.reason: String?
 
 /** When [this] user last signed in, in epoch millis. GitLive's `metaData.lastSignInTime` uses other units on iOS. */
 internal expect val FirebaseUser.lastSignInMillis: Long?
+
+/**
+ * What a catch-all auth failure tells the user, or null for the caller's generic text. Android: the exception's message,
+ * Firebase's readable English. iOS: always null, since the message there is raw NSError text (domain, code, userInfo).
+ * The log still gets the exception itself.
+ */
+internal expect val Exception.userMessage: String?

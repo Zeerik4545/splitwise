@@ -556,3 +556,59 @@ What they show: Figtree, every string (apostrophes, `&`, curly quotes, emoji), t
 - The iOS `fieldMap` conversion needs an iosTest. Cache the NSNumberFormatter and NSDateFormatter instances.
 - Regenerate the baseline profile before the next Play release.
 - The `:app` JVM tests of moved UI helpers could move to commonTest so those helpers can be internal again.
+
+## Phase 5 step A log (2026-11-05): the real iOS app shell on Firebase
+
+**What changed:**
+- **One root for both platforms:** `SplitwiseRoot` (`shared/commonMain/.../SplitwiseRoot.kt`) holds what `MainActivity.setContent` and `MainViewController` duplicated: the theme mode from `AppPreferences`, the `Surface`, `LocalAppPreferences` / `LocalGoogleIdTokenProvider`, `MainNavigation` with the join-token and open-link plumbing, and `NotificationPermissionPrompt`. The prompt shows when `notificationsAskedBefore` is non-null, which means push exists.
+- **`MainActivity` keeps only the Android parts:** the `testTagsAsResourceId` semantics (passed in as `modifier`), the `PendingJoin`/intent handling, `CredentialManagerGoogleIdTokenProvider(this)`, and the `"settings"` prefs (`notifications_asked` is still a SharedPreferences boolean; passing it in keeps the stored format). Composition order, providers and values are the same as before.
+- **iOS composition root** (`shared/iosMain/.../MainViewController.kt`), modelled on `di/AppContainer.kt`:
+  - It builds `FirestoreSplitwiseRepository(Firebase.auth, Firebase.firestore, ConnectivityMonitor().isOnline, UserDefaultsStore("sync"), push = null)` once per process.
+  - **Debug binaries** (`Platform.isDebugBinary`, which follows the Xcode configuration through `embedAndSignAppleFrameworkForXcode`) call `useFirebaseEmulators`, as Android does with `connectEmulators = BuildConfig.DEBUG`.
+  - `Currencies.default` comes from the region (`defaultCountry()`). Android uses network, then SIM, then region; iOS has no carrier API. `PhoneNumbers.country` already defaults to the same region.
+  - `MailDomainChecker` and `PeopleLookup` are common objects and need no wiring.
+- **Release without a plist:** `FirebaseSetup.swift` (Release) calls `FirebaseApp.configure()` only when `GoogleService-Info.plist` is in the bundle. Without it, it logs, and Kotlin sees `Firebase.apps()` is empty. The root then shows a one-line "This build has no Firebase configuration (GoogleService-Info.plist), so OweOrbit can't start." screen instead of crashing, or of showing the fake ledger as if it were real. Debug is unchanged: emulator options for project `splitwise-9d8c08`, no plist.
+- **Swift bridges:** `interface IosBridges` (iosMain, beside `MainViewController`), implemented by `iosApp/iosApp/Bridges.swift` (an `NSObject` subclass, which Obj-C protocols require) and passed in as `MainViewController(bridges:)`. It has three members:
+  - `nationalToE164(number, countryIso)`: PhoneNumberKit `parse(_:withRegion:)` (which validates the number) → `.e164`. This is the iOS actual of `nationalToE164`, so `PhoneNumbers.toE164` now reads national numbers on iOS, as `PhoneNumberUtils.formatNumberToE164` does on Android.
+  - `formatPhone(phone, countryIso)`: PhoneNumberKit with `ignoreType: true`, international when typed with "+", else national. This is Android's `formatNumber` (`formatInOriginalFormat`). `phoneForDisplay` uses it, then adds the RTL bidi wrap it already had.
+  - `googleIdTokenProvider`: `NotConfiguredGoogleIdTokenProvider` until step B. The Google button shows the existing `auth_google_not_configured` message. Step B adds the Apple slot here.
+
+  The bridge sits in an `@Volatile internal var iosBridges`, set before the first frame. It is null in `iosTest`, where national numbers stay unread as before.
+- **SPM:** PhoneNumberKit 4.3.0 (`minorVersion: 4.3.0`, pinned in `Package.resolved`).
+- **iOS auth error text:** the three catch-alls that showed `e.message` (`signUp`, `signIn` in `FirebaseIdentitySource`, `addFriend` in `UsersSource`) now use `e.userMessage ?: <generic text>`. `internal expect val Exception.userMessage` lives in `PasswordErrors.kt`. Android: `message`, so the text is identical. iOS: `null`, so the generic English fallback shows instead of raw NSError text. The `log(…, e)` calls still get the exception.
+- **`project.yml`:**
+  - `NSContactsUsageDescription` is `contacts_disclosure_body` word for word.
+  - `UIViewControllerBasedStatusBarAppearance: false`, so `SystemBarStyle`'s `setStatusBarStyle` takes effect.
+  - `UILaunchScreen` is `LaunchBackground` (ink `#101820`) with `LaunchMark`, like Android's splash.
+  - `ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon`.
+  - `CFBundleDisplayName` was already OweOrbit.
+  - `iosApp.xcodeproj` is regenerated.
+- **Icon and launch mark:** `design-assets/` has no app icon, only the brand-mark SVGs, so `iosApp/make_icons.swift` (CoreGraphics, `cd iosApp && swift make_icons.swift`) draws mark A2 (`brand_mark.xml` = `mark_A2_colour.svg`) into `Assets.xcassets`. The output is a 1024 px opaque `AppIcon` on ink, at the Android adaptive icon's proportion (the 48-unit box at 91.5 %), and a 160 pt `LaunchMark` @2x/@3x (the splash's 22 % inset of 288 dp).
+- **Deleted:** `debug/FirebaseSmoke.kt` and its `-firebaseSmoke` hook in `FirebaseSetup.swift`. The real app now covers that path end to end.
+
+**Verified** (iPhone 17, iOS 26.5, Debug, against the running emulators: Auth 9099, Firestore 8080; screenshots in `docs/screenshots/ios-phase5/`). A throwaway XCUITest bundle in a scratch project outside the repo drove `app.oweorbit.ios`, as in Phase 4 step C:
+- Launch → the sign-in screen (`02`), with light status-bar icons over the auth backdrop. Signed in as `demo@test.dev` → Overview with the real emulator ledger (`03`), after the debug "Demo data" seeding had run on Android: 4 groups, 20 expenses. The icons are dark on the light pages and light in dark mode (`12`), so the status-bar flip works with `UIViewControllerBasedStatusBarAppearance = NO`.
+- Created group "iOS Phase 5" with Sara (`04`, `05`). It appeared **live** on the Android emulator signed in as demo (`13`). That screenshot also shows Android's notification prompt firing as the circle grew, which is the prompt path in `SplitwiseRoot`. Added "Dinner from iOS", AED 42.50, split equally (`06`, `07`). The Android app shows the expense in the group (`14`). The currency is AED because the simulator's region is AE.
+- Signed out (`08`), signed in again, and the group and expense came back from Firestore (`09`).
+- PhoneNumberKit:
+  - Profile → phone "050 123 4567" was saved as `+971501234567` and reread after a relaunch (`10`).
+  - Add friend → "0527654321" shows "+971 52 765 4321 isn't on OweOrbit yet" (`11`).
+- Launch screen (`00`) and home-screen icon (`01`).
+- No-Firebase fallback (`15`): a Debug build with `FirebaseSetup` skipped temporarily (reverted, not committed) showed the explanatory screen and didn't crash. The Release configuration itself wasn't built (see below).
+- Tests (`@Test` methods, before = after): `app/src/test` 85, `app/src/testDebug` 1, `app/src/androidTest` 240, `shared/commonTest` 241, `shared/androidHostTest` 5. None were added: `SplitwiseRoot` is wiring, covered by the device run below and the manual Android sign-in; the bridge logic is Swift, covered by the simulator run above.
+- Green: `:app:testDebugUnitTest` (86), `:shared:testAndroidHostTest` (246), `:shared:iosSimulatorArm64Test` (241), `:app:compileDebugAndroidTestKotlin`, and the iosApp simulator `xcodebuild build`.
+- Android: `:app:installDebug` on emulator-5554 → signed in as demo, the shell, the Demo data seeding, the live update and the notification prompt all work through `SplitwiseRoot`.
+- Device (emulator-5554, after a restart for 589 qemu zombies): `AuthScreenTest`, `AuthNavigationTest`, `AppShellTest`, `DeleteAccountFlowTest` 34/34 passed (11 min, host swapping). These compose `MainNavigation` in a test Activity, so they guard the navigation the root hosts. `MainActivity` → `SplitwiseRoot` itself was checked by hand, as above.
+
+**Blocked on the user's Apple / Firebase console steps** (nothing here needs code first):
+1. **Firebase iOS app** for bundle id `app.oweorbit.ios`: download `GoogleService-Info.plist` into `iosApp/iosApp/` (`sources: [iosApp]` bundles it; xcodegen again). `iosApp/.gitignore` ignores it. Android's `google-services.json` is committed. The regenerated `project.pbxproj` will then list the plist, so either commit the plist too (it holds no secret beyond the API key Android already ships) or keep that pbxproj change local. Then verify: a **Release** simulator build (`-configuration Release`, the release K/N link, not run here for memory) signs in against the production project. Also check that Debug still uses the emulators (it ignores the plist).
+2. **Apple Developer team id:** set `DEVELOPMENT_TEAM` in `project.yml`, then build to a device. On device, check Firebase Auth's keychain, PhoneNumberKit, the contacts prompt text, and the ICU ld warning / deployment target (gap 9).
+3. **Google sign-in (step B):** the iOS OAuth client id plus the reversed client id URL scheme, then the `GIDSignIn` bridge in `Bridges.swift`.
+4. **Sign in with Apple (step B):** the capability/entitlement (needs the team), the Firebase Apple provider (Services ID, key, team id, the Android return URL), and an `ASAuthorizationController` bridge with a nonce (`rawNonce`, gap 5).
+
+**Open issues:**
+- Other `e.message` paths can still show raw NSError text on iOS. They are outside this step's auth catch-alls: sync `ErrorState` (`SyncState.Failed.message`), the Profile phone/name failures (`AccountSubScreens`), and `SettleAll`'s per-payment errors. Map them as they come up in Phase 8.
+- `make_icons.swift` draws the mark itself (no SVG renderer on the Mac). If the brand mark changes, update its paths too.
+- Still open from the plan: delete `iosApp/spike-emulator/` and `spike-screenshots/`; decide the deployment target (16.0 vs 17.2).
+- **Emulators from an agent:** an Android emulator started from an agent's background shell dies with that shell. Start it with `nohup … & disown`. Right after a restart the device is very slow (ANRs while typing). `cmd package compile -m speed -f app.oweorbit.android` makes the debug app usable.
+- **XCUITest on Compose:** `app.textViews["X"]` matches the accessibility identifier (the test tag). For fields without a tag, match the label with a predicate, and type with `app.typeText` after tapping: the focused field's label changes.

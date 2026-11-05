@@ -1,5 +1,6 @@
 package com.example.splitwise.data
 
+import com.example.splitwise.iosBridges
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.addressOf
@@ -15,8 +16,8 @@ import platform.Foundation.currentLocale
 
 internal actual fun defaultCountry(): String = NSLocale.currentLocale.countryCode.orEmpty()
 
-// ponytail: national numbers ("0300 ...") aren't read on iOS yet; Phase 5 passes PhoneNumberKit in as `national`.
-internal actual fun nationalToE164(number: String, countryIso: String): String? = null
+// PhoneNumberKit, from the Swift app (MainViewController's IosBridges); validates like Android's PhoneNumberUtils.
+internal actual fun nationalToE164(number: String, countryIso: String): String? = iosBridges?.nationalToE164(number, countryIso)
 
 @OptIn(ExperimentalForeignApi::class)
 actual fun sha256Hex(text: String): String {
