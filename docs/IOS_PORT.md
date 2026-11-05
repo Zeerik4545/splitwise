@@ -269,3 +269,87 @@ Plan amendments:
 - `app/src/androidTest` stays at 240, and `app/src/testDebug` (`DemoDataTest`) at 1.
 - `ListenerHelpersTest` and `ContactSearchTest` stay in `:app`: half of each tests code that hasn't moved (`normalizeInviteEmails`/`groupInvitation`, `filterContacts`).
 - `AccountSettingsTest` stays too, since it checks `theme_mode` through a fake `SharedPreferences`.
+
+## Phase 3 log (2026-11-05): the Firebase layer on GitLive
+
+**What moved** (`git mv` in a move-only commit, same packages, then ported): `data/firebase/**` (the six sources, `LedgerListeners`, `IdempotentCreate`, `PasswordErrors`, `dto/**`) and `data/FirestoreSplitwiseRepository.kt` to `shared/src/commonMain`, on GitLive `firebase-auth`/`firebase-firestore` 2.7.0 (`api` deps, since the app builds the repository). `DtoMappersTest` (29) and `ListenerHelpersTest` (4) moved to `commonTest` (kotlin.test, messages last).
+- **Not moved: `di/AppContainer.kt`.** It is the Android composition root (Context, BuildConfig, `CredentialManagerGoogleIdTokenProvider`, `Push`, `ConnectivityMonitor(context)`), so it stays in `:app`. Its emulator wiring moved to common `di/FirebaseEmulators.kt`: `useFirebaseEmulators(auth, firestore)` plus `expect val emulatorHost` ("10.0.2.2" / "localhost"). Its auth and firestore parameters are now GitLive's `Firebase.auth` / `Firebase.firestore` (wrappers of the same `getInstance()` objects); `Push` gets `auth.android` / `firestore.android`.
+- `GroupDto`, `WriteBatch.eraseAccount` and `passwordChangeError` are public now, because the androidTest rules suites call them.
+
+**How the GitLive port maps the old calls:**
+
+| Was (Android SDK) | Now (GitLive, common) |
+|---|---|
+| `doc.data`, `getData(ESTIMATE)`, `getString`, `getBoolean` | `doc.fieldMap(behavior)` plus the existing `string()` / `field<T>()` readers. `fieldMap` is the spike's expect: Android = `getData()` unchanged, with `Timestamp` wrapped; iOS = `dataWithServerTimestampBehavior`, with NSNumber → Long/Double/Boolean by `objCType`. `millis()` reads GitLive's `Timestamp` (`seconds * 1000 + nanos / 1e6`, which is `toDate().time`). |
+| `whereEqualTo` / `whereArrayContains` | `where { f equalTo v }` / `where { f contains v }`. On Android these are `where(Filter.equalTo / arrayContains)`, which is what the old calls do. |
+| `batch.update(ref, field, value[, field, value])`, `ref.update(field, value)` | `update(ref, mapOf(...))` (same top-level field paths) |
+| `set(ref, map, SetOptions.merge())` | `set(ref, map, merge = true)` |
+| `FieldValue.serverTimestamp()` / `delete()` | `FieldValue.serverTimestamp` / `delete` (properties) |
+| `runTransaction { tx -> }.await()` | `runTransaction { get(ref); update(ref, map); set(ref, map) }` |
+| `task.await()` | The suspend call itself. GitLive on Android awaits the same Task, so the exceptions are the same SDK classes (GitLive's exception types are typealiases on Android). |
+| `addSnapshotListener(MetadataChanges.INCLUDE)` + `ListenerRegistration.remove()` | One `snapshots(includeMetadataChanges = true).collect` job per `LiveQuery` on `Dispatchers.Main`, removed with `Job.cancel()`. The error branch is a `catch (FirebaseFirestoreException)` with the same `PERMISSION_DENIED` / `UNAVAILABLE` / `dropOnDenied` handling. |
+| `AuthStateListener` | `auth.authStateChanged.collect(::handleAuthState)` in the repository's Main.immediate scope, cancelled in `close()` |
+| `Handler(Looper.getMainLooper()).post` | `appScope.launch(Dispatchers.Main)` |
+| `android.util.Log` | `expect fun log(level, tag, message, error)`. Android: `Log.i/w/e`, the 2-argument form when there is no error. iOS: `println`. |
+| `UserProfileChangeRequest(displayName)` | `updateProfile(displayName, photoUrl = photoURL)`: GitLive always sets the photo too, and null would clear it. |
+| `auth.signOut()` | `runBlocking { auth.signOut() }`: GitLive made it `suspend`, but both SDKs sign out synchronously. |
+| `e.localizedMessage` | `e.message` (Firebase exceptions don't override `getLocalizedMessage`) |
+| `GoogleAuthProvider.PROVIDER_ID` / `EmailAuthProvider.PROVIDER_ID` | `"google.com"` / `"password"` |
+| `FirebaseAuthWeakPasswordException.reason` | `expect val reason`. Android: `getReason()`. iOS: null, so the generic "too weak" text shows. |
+| `metadata.lastSignInTimestamp` | `expect val lastSignInMillis`. **GitLive's iOS `metaData.lastSignInTime` is in seconds since 2001** (`timeIntervalSinceReferenceDate`); Android's is millis since 1970. The iOS actual reads `lastSignInDate.timeIntervalSince1970 * 1000`. |
+| `System.currentTimeMillis()` | `Clock.System.now().toEpochMilliseconds()` |
+
+**Push:** the repository talks to a common `notifications/PushNotifier` (`register`, `unregister`, `confirmed(write)`, `expenseChanged`, `memberAdded`). The Android `Push` implements it by calling the `RelayEvent` factories in `PushModel.kt`, which stays in `:app`. iOS passes no notifier until Phase 6. `httpPostJson` was not added: `Push.notify` stays in `:app` with its `HttpURLConnection`, so nothing needs it yet. Add it with the iOS relay call in Phase 6.
+
+**Dependency bumps forced by GitLive** (`:app:dependencies --configuration releaseRuntimeClasspath`, before → after):
+- Firebase BoM 33.10.0 → 34.18.0:
+  - firebase-auth 23.2.0 → 24.2.0, firestore 25.1.2 → 26.6.0, messaging 24.1.0 → 25.1.2, installations 18.0.0 → 19.1.2, installations-interop 17.1.1 → 17.3.0.
+  - common 21.0.0 → 22.2.0, components 18.0.0 → 19.0.0, annotations 16.2.0 → 17.0.0, protolite-well-known-types 18.0.0 → 18.0.1.
+  - `firebase-common-ktx` is gone: BoM 34 dropped KTX. Nothing imported `com.google.firebase.ktx`. Only the generated baseline profiles list `FirebaseCommonLegacyRegistrar`, which is harmless.
+- play-services-base/basement 18.5.0 → 18.9.0, -tasks 18.2.0 → 18.4.0, -cloud-messaging 17.2.0 → 17.4.0; protobuf-javalite 3.25.1 → 3.25.5.
+- kotlinx-serialization (bom, core, json) 1.7.3 → 1.9.0.
+- New:
+  - the GitLive artifacts (`dev.gitlive:firebase-{app,auth,common,common-internal,firestore}` 2.7.0, plus `-android`);
+  - `androidx.datastore:*` 1.1.7 and `kotlin-parcelize-runtime` / `kotlin-android-extensions-runtime` 1.9.22 (from firebase-common 22);
+  - `com.google.re2j:re2j` 1.6 (from firestore 26).
+
+**iOS app:**
+- `project.yml` has the `Firebase` SwiftPM package back (11.8.x; `Package.resolved` still pins 11.8.1), with FirebaseAuth and FirebaseFirestore.
+- `iosApp/iosApp/FirebaseSetup.swift` configures Firebase from `iOSApp.init`. **Debug only:** emulator options without a plist, for project `splitwise-9d8c08` (the Android app's), so both apps see the same emulator data. Release has no Firebase config until Phase 5 brings the real `GoogleService-Info.plist`.
+
+**iOS tests and Firebase:** GitLive's cinterop klibs carry `linkerOpts=-framework FirebaseAuth|FirebaseCore|FirebaseFirestore|FirebaseFirestoreInternal`. With GitLive in commonMain, the test executable failed with `framework 'FirebaseCore' not found`. The test binary now links iosApp's own Debug simulator build:
+- `packFirebaseForIosTests` packs `iosApp/build/DerivedData/Build/Products/Debug-iphonesimulator/*.o` into one static archive, named as the three frameworks. (SwiftPM builds FirebaseAuth, FirebaseCore, FirebaseFirestore and their dependencies as plain objects.)
+- The link adds `-F` to the products folder, where FirebaseFirestoreInternal, absl, grpc, grpcpp and openssl_grpc are real static frameworks. It also adds the Swift libs, `-lc++ -lz -lsqlite3`, Security and SystemConfiguration.
+- **Build the iOS app once before `:shared:iosSimulatorArm64Test`.** Otherwise the task fails with a message saying so.
+- The DTO tests then run on iOS against the real FIRTimestamp and FIRFieldValue.
+
+**Verified:**
+- JVM: `:app:testDebugUnitTest` 114 (113 + DemoDataTest), `:shared:testAndroidHostTest` 213. iOS: `:shared:iosSimulatorArm64Test` 210, including DtoMappersTest 29 and ListenerHelpersTest 4. `:app:compileDebugAndroidTestKotlin` is green.
+- **Device gate:** `:app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.package=com.example.splitwise.data` on emulator-5554, against the local Auth/Firestore emulators: 21 suites, 95 tests, 0 failures. They now run the GitLive-backed repository and the `eraseAccount` batch on Android.
+- **iOS smoke** (iPhone 17, iOS 26.5, Debug build, same local emulators): `xcrun simctl launch --console-pty booted app.oweorbit.ios -firebaseSmoke demo@test.dev demo1234` runs `shared/src/iosMain/.../debug/FirebaseSmoke.kt` and prints `SMOKE` lines. It:
+  - signed in as the seeded demo user (`tools/seed_test_accounts.py`);
+  - synced from the server (`Synced(fromCache=false)`, 159 members);
+  - created a group with a guest (batch + serverTimestamp + group event) and an expense (`createOnce`), and got both back through the listeners (`1000 [600, 400] v1`, `createdAt` set);
+  - edited the expense in a transaction (v2) and read its revision (`2 EDITED 'Smoke dinner'`);
+  - saw the GROUP_CREATED event;
+  - got a correct `lastSignInAt` (millis) from `securityInfo()`;
+  - signed out.
+
+  At launch, a stale session left by the Phase 0 spike logged "client is offline" and fell back to the Auth profile, as Android does.
+
+**Gotchas:**
+- GitLive's Android constructors (`FirebaseAuth(native)`, `FirebaseFirestore(native)`, `DocumentSnapshot(native)`) are `internal`. Use `Firebase.auth` / `Firebase.firestore` (the same singletons) or GitLive queries.
+- `Query.where { }` is a member. The `dev.gitlive.firebase.firestore.where` extension is the deprecated `where(field, equalTo = …)`.
+- `NSDate.timeIntervalSince1970` is a category property: `import platform.Foundation.timeIntervalSince1970`.
+- Snapshots now arrive one main-loop hop later (GitLive's callbackFlow). A cancelled job never sees a buffered snapshot (prompt cancellation), which matches `ListenerRegistration.remove()`.
+
+**Open issues:**
+- `FirebaseSetup.swift` and the `iOSApp.init` call were in neither agent's owned list. Phase 5 replaces the Debug options with the real plist.
+- On iOS, `FirebaseAuthWeakPasswordException.reason` is null, so the generic message shows. Map GitLive's iOS NSError userInfo if the exact reason matters.
+- Push on iOS (APNs/FCM, and `httpPostJson` for the relay) is Phase 6.
+- `GroupDto`, `eraseAccount` and `passwordChangeError` became public only for androidTest. The Phase 2 `internal → public` list could shrink once `:app` no longer needs them.
+
+**Tests** (`@Test` methods):
+- Before: `app/src/test` 146, `shared/commonTest` 177, `shared/androidHostTest` 3, `app/src/androidTest` 240, `app/src/testDebug` 1.
+- After: `app/src/test` 113, `shared/commonTest` 210, `shared/androidHostTest` 3, `app/src/androidTest` 240, `app/src/testDebug` 1.
+- 33 moved, none lost.
