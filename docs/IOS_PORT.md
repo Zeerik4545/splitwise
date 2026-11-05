@@ -11,8 +11,8 @@ The plan is `~/.claude/plans/twinkling-baking-mist.md`. This file records what t
 | `shared/src/iosMain/.../MainViewController.kt` | `ComposeUIViewController` the Swift app hosts. Phase 1: a placeholder that parses and splits a `Money` | yes (Phase 5 swaps in the real root) |
 | `iosApp/project.yml` | XcodeGen spec (the source of truth). The generated `iosApp.xcodeproj` is committed too, so it opens without XcodeGen. | yes |
 | `iosApp/iosApp/iOSApp.swift` | SwiftUI `@main`, hosts `MainViewControllerKt.MainViewController()` | yes |
-| `iosApp/spike-emulator/` | Own emulator config: auth 9199, firestore 8180, no UI, permissive rules except `spike_denied/` | delete with the spike |
-| `iosApp/spike-screenshots/` | Evidence screenshots from the simulator | delete with the spike |
+| `iosApp/spike-emulator/` | Own emulator config: auth 9199, firestore 8180, no UI, permissive rules except `spike_denied/` | removed in Phase 8 part A (in git history at `c0cd71e`) |
+| `iosApp/spike-screenshots/` | Evidence screenshots from the simulator | removed in Phase 8 part A (in git history at `c0cd71e`) |
 
 Phase 1 deleted the spike's Kotlin (`spike/`, `fieldMap()` actuals, `composeResources`), `SpikeFirebase.swift` and `SpikeUITests/`. They are in git history at `ios-port` before Phase 1 (`git show 9c74eb4:shared/src/androidMain/kotlin/com/example/splitwise/spike/FieldMap.android.kt`); Phase 3 restores `fieldMap()` from there.
 
@@ -41,7 +41,7 @@ The keys are in `gradle/libs.versions.toml` (`composeMultiplatform`, `cmp*`, `gi
 
 ## Results (iPhone 17 simulator, iOS 26.5, Xcode 26.6)
 
-The Firebase lines are the app's own console output (`xcrun simctl launch --console-pty … app.oweorbit.ios`, prefix `SPIKE`), against `iosApp/spike-emulator`. Final run: 18/18 PASS.
+The Firebase lines are the app's own console output (`xcrun simctl launch --console-pty … app.oweorbit.ios`, prefix `SPIKE`), against `iosApp/spike-emulator`. Final run: 18/18 PASS. (`spike-emulator/` and `spike-screenshots/` were removed in Phase 8 part A; they are in git history at `c0cd71e`.)
 
 | # | Check | Result | Evidence |
 |---|---|---|---|
@@ -90,7 +90,7 @@ The Firebase lines are the app's own console output (`xcrun simctl launch --cons
 6. **The emulator host differs per platform:** `localhost` (iOS simulator) vs `10.0.2.2` (Android emulator). Pass it in from the host app, or as an `expect val`.
 7. **Firebase Android BoM moves 33.10.0 → 34.18.0, and serialization 1.7.3 → 1.9.0, as soon as `:app` depends on `:shared`** (GitLive's Android variant pins them). BoM 34 removed the `-ktx` artifacts; the app uses the non-ktx ones, so it should be a no-op. Phase 1 should bump `firebaseBom` and `serializationJson` explicitly and run the 21 Firestore-emulator suites.
 8. **Simulator Firebase Auth needs a signed build.** With `CODE_SIGNING_ALLOWED=NO`, every Auth call fails with keychain error -34018. Xcode's default ad-hoc "Sign to Run Locally" works without a team. Device builds need the Apple team (Phase 5).
-9. **ld warning:** Compose's bundled ICU data is built for iOS 17.2, while the deployment target is 16.0. It is harmless on the simulator. Phase 5 decides between raising the target to 17.2 and keeping 16.0 with a device test on iOS 16.
+9. **ld warning:** Compose's bundled ICU data is built for iOS 17.2, while the deployment target is 16.0. It is harmless on the simulator. Phase 5 decides between raising the target to 17.2 and keeping 16.0 with a device test on iOS 16. **Resolved in Phase 8 part A: the target is 17.2.**
 
 No GitLive call needed an `expect/actual` beyond `fieldMap()`.
 
@@ -112,11 +112,6 @@ xcodebuild build -project iosApp.xcodeproj -scheme iosApp -configuration Debug \
   -derivedDataPath build/DerivedData -clonedSourcePackagesDirPath build/SourcePackages
 xcrun simctl boot "iPhone 17"
 xcrun simctl install booted build/DerivedData/Build/Products/Debug-iphonesimulator/OweOrbit.app
-
-# Spike: own emulators (auth 9199, firestore 8180, no UI), then read the PASS/FAIL lines
-~/.npm/_npx/7750544ccf494d8b/node_modules/.bin/firebase emulators:start \
-  --project demo-spike --config iosApp/spike-emulator/firebase.json --only auth,firestore &
-xcrun simctl launch --console-pty --terminate-running-process booted app.oweorbit.ios | grep SPIKE
 
 # Nav3 / swipe-back / haze UI test (screenshots in the .xcresult)
 xcodebuild test -project iosApp.xcodeproj -scheme iosApp \
@@ -748,3 +743,43 @@ What they show: Figtree, every string (apostrophes, `&`, curly quotes, emoji), t
   - Shared helper `reauthFailure` maps Firebase failures for both paths, so the mapping is unchanged.
 - **Tests:** `AppleSignInTest`'s two deletion tests call `reauthenticateWithApple` and then `deleteAccount(Reauthentication.Apple)`. `WebFlowAppleSignInProvider` itself still has no test, because it needs a browser and the real Apple provider. It is on the go-live list in `docs/GOOGLE_SIGN_IN_SETUP.md` (rotation and "Don't keep activities" during the web flow, for both sign-in and deletion).
 - **Verified:** `:app:testDebugUnitTest` 88 and `:shared:testAndroidHostTest` 246 pass, and `:app:compileDebugAndroidTestKotlin` is green. On device: `AppleSignInTest` 9, `FirebaseAuthRepositoryTest` 4 and `DeleteAccountFlowTest` 4, so 17/17. iOS: the simulator Debug `xcodebuild build` is green, and `:shared:iosSimulatorArm64Test` 249 passes. The `@Test` counts are unchanged (87 / 251 / 254).
+
+## Phase 8 part A log (2026-11-05): iOS code-level hardening
+
+**What changed:**
+- **No raw NSError text in the UI.** `userMessage` (`PasswordErrors.kt`) now extends `Throwable`, not `Exception`. Every user-visible `it.message ?: <fallback>` in `commonMain` uses it: the expense composer, join group, record payment, settlement detail (reverse), settle all (per-payment reasons), Profile phone/name/currency (`AccountSubScreens`), the delete-expense and Add friend dialogs, group members, contacts invite, the group composer, the people hub, the two `AppShell` snackbars, `DefaultSplitwiseRepository.addFriend`'s invitation fallback and `PendingWrites`' rejection text.
+  - Android's actual is still `message`, so Android text is byte-identical. On iOS, GitLive's `FirebaseException` family gives `null`, so the screen's generic text shows. The app's own exceptions (`IllegalStateException`, `ExpenseConflictException`, `ExpensesSource.readable`'s permission and offline wrappers) keep their text.
+  - `SyncState.Failed` / `ErrorState` needed nothing: `SyncTracker.onError` already builds fixed text from the error kind. The `log(…)` calls are unchanged.
+- **Cached iOS formatters.** `Formatters.ios.kt` and `PlatformLocale.ios.kt` used to make an `NSNumberFormatter` / `NSDateFormatter` on every call, which is slow in scrolling lists. Now `cachedFormatter(vararg key) { make }` (in `PlatformLocale.ios.kt`) keeps one per key in a map behind an atomicfu lock. The key holds everything the formatter depends on:
+  - the `NSLocale` itself (compared with `isEqual:`), the style, and the currency code, digits or date pattern;
+  - for dates, `NSTimeZone.defaultTimeZone`, which is also set explicitly on the formatter.
+  - The map is cleared on `NSCurrentLocaleDidChangeNotification`, so a changed setting that might not change the locale's equality (24-hour time, number format) still gets new formatters.
+  - A formatter is never changed after it is made. Formatting from several threads is safe on iOS 7+, and mutating is not.
+  - `percent` and `numberSymbols` share the plain decimal formatter, and `count` uses the ungrouped 0-digit one, which gives the same output for an `Int`.
+- **`fieldMap()` iOS conversion is tested.** The pure part is now `internal fun fieldMapOf(Map<Any?, *>?)` in `FieldMap.ios.kt`, with no behaviour change. `FieldMapIosTest` (iosTest, 7 tests) feeds it a real `NSDictionary` and checks:
+  - `NSNumber` int64/int32 → `Long`, double/float → `Double`;
+  - BOOL → `Boolean` while an integer 1 stays `Long` (the `objCType` "c" trap);
+  - `NSString` → `String`, `NSNull` → a present null;
+  - `FIRTimestamp` → GitLive `Timestamp` (seconds and nanos);
+  - a nested `NSDictionary` and an `NSArray` holding a map, a BOOL, an `NSNull` and a string;
+  - a missing document → an empty map.
+- **Apple sign-in in flight** (`Bridges.swift`). A second `signInWithApple` used to replace `appleFlow`. The first `AppleFlow` was then released, and its controller holds the delegate weakly, so the first caller's continuation was never resumed. Now `AppleFlow` answers once (`finish`), and a new request first finishes the pending one with `ASAuthorizationError(.canceled)`, which Kotlin maps to `Cancelled`. Re-authentication goes through the same `signInWithApple` bridge (`IosAppleSignIn.authorize`), so it is covered too. The `ASAuthorizationError` mapping is unchanged. **Error 1000 (`unknown`) → `NotConfigured` remains an assumption** (it is what a build without the capability or team gets) until a device test with the paid team shows what a real failure returns.
+- **Deployment target 16.0 → 17.2** (gap 9). These are the minimums of what the app links:
+  - Firebase iOS 11.8 SPM `.iOS(.v12)`, and the `FirebaseFirestoreInternal` binary is built with `minos 13.0`;
+  - gRPC binaries 10.0, GoogleSignIn 8.0, PhoneNumberKit 4.3, GoogleUtilities and AppCheck: 12;
+  - Kotlin/Native 2.3.20 `minVersion.ios = 14.0`, and skiko's static libraries are `minos 12.0`/`14.0`;
+  - but skiko's `libicu.icudtl_dat.o` (the ICU data inside `Shared.framework`) is built for **17.2**.
+
+  17.2 is the lowest target that links without the ld warning. At 16.0 the Debug build prints `object file (…Shared[1809](libicu.icudtl_dat.o)) was built for newer 'iOS-simulator' version (17.2) than being linked (16.0)`. At 17.2 it builds and links with no linker warning. Only `project.yml` sets a target: there is no Kotlin `osVersionMin` / `-mios-version-min` override, and K/N's 14.0 objects link into a 17.2 app without a warning. `iosApp.xcodeproj` is regenerated (just the two `IPHONEOS_DEPLOYMENT_TARGET` lines change).
+- **Deleted:** `iosApp/spike-emulator/` and `iosApp/spike-screenshots/`. No build file referred to them. This file's mentions now say they were removed, and the stale spike-emulator commands are gone from "Build and run".
+
+**Verified:**
+- `:shared:iosSimulatorArm64Test` 256/256 (+7 `FieldMapIosTest`; `FormattersTest` 11 and `UserMessageIosTest` 2 still pass).
+- `:shared:testAndroidHostTest` 246 and `:app:testDebugUnitTest` 88, all passing.
+- The iosApp simulator Debug `xcodebuild build` (iPhone 17) succeeds with no ld warning.
+- `@Test` count: `shared/iosTest` 8 → 15. Every other source set is unchanged.
+
+**Open issues:**
+- 17.2 drops iOS 16 devices. The ICU object holds only data, so 16.0 would most likely run; 17.2 was chosen for a warning-free link. Revisit if iOS 16 users matter.
+- The cancelled earlier Apple request's system sheet isn't dismissed in code (no `ASAuthorizationController.cancel()`). The UI disables the button while a request runs, so two requests at once should not happen in practice.
+- `UserMessageIosTest` didn't need a new case: the widened receiver is still an exception at every call site.
