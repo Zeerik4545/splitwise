@@ -37,6 +37,14 @@ targets:
         # = contacts_disclosure_body, the text Android shows before its permission dialog.
         NSContactsUsageDescription: OweOrbit reads the contacts on this phone only to help you find people to invite. Your contacts aren't uploaded or stored.
         CADisableMinimumFrameDurationOnPhone: true
+        # Android's activity rotates freely (no screenOrientation): the same here, and all four on iPad (multitasking).
+        UISupportedInterfaceOrientations:
+          [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
         # Debug talks to the local Firebase emulators over plain http.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true

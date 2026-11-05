@@ -1,5 +1,7 @@
 package com.example.splitwise.ui.account
 
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.autofill.ContentType
 import com.example.splitwise.ui.platform.BackHandler
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
@@ -180,7 +182,7 @@ fun DeleteAccountScreen(viewModel: SplitwiseViewModel, onBack: () -> Unit) {
                 enabled = !busy,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Password },
             )
         } else {
             Body(stringResource(if (usesApple) Res.string.delete_account_apple_body else Res.string.delete_account_google_body))

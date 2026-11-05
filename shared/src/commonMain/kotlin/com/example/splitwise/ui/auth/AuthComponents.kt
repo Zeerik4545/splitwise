@@ -1,5 +1,6 @@
 package com.example.splitwise.ui.auth
 
+import com.example.splitwise.ui.platform.autofillImeOptions
 import com.example.splitwise.ui.platform.SystemBarStyle
 import org.jetbrains.compose.resources.StringResource
 import androidx.compose.foundation.Image
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Info
@@ -164,6 +166,8 @@ internal fun AuthScaffold(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                // The keyboard shrinks the scrolling viewport, which keeps the focused field in sight above it.
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .safeDrawingPadding()
                 .padding(horizontal = 16.dp, vertical = 24.dp)
@@ -236,6 +240,7 @@ internal fun PasswordField(
     onDone: () -> Unit,
 ) {
     var visible by rememberSaveable { mutableStateOf(false) }
+    val autofill = if (isNewPassword) ContentType.NewPassword else ContentType.Password
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
@@ -261,12 +266,16 @@ internal fun PasswordField(
                 )
             }
         },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Password,
+            imeAction = ImeAction.Done,
+            platformImeOptions = autofillImeOptions(autofill),
+        ),
         keyboardActions = KeyboardActions(onDone = { onDone() }),
         modifier = Modifier
             .fillMaxWidth()
             .testTag(AuthTags.PASSWORD)
-            .semantics { contentType = if (isNewPassword) ContentType.NewPassword else ContentType.Password },
+            .semantics { contentType = autofill },
     )
 }
 

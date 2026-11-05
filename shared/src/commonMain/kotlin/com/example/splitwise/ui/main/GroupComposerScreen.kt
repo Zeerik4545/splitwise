@@ -1,5 +1,6 @@
 package com.example.splitwise.ui.main
 
+import com.example.splitwise.ui.platform.BackHandler
 import com.example.splitwise.ui.format.Formatters
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -220,6 +221,8 @@ fun GroupComposerScreen(
     var nameError by rememberSaveable { mutableStateOf(false) }
     var formError by rememberSaveable { mutableStateOf<String?>(null) }
     var isSubmitting by rememberSaveable { mutableStateOf(false) }
+    // While creating, back (and iOS's edge swipe) waits, like the disabled close button.
+    BackHandler(enabled = isSubmitting) {}
     var created by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) } // id, name; while "Let them know" shows
     // The people list: friends and co-members, or with the button beside the search, the phone's contacts.
     var query by rememberSaveable { mutableStateOf("") }
@@ -329,13 +332,16 @@ fun GroupComposerScreen(
             contacts = deviceContacts.takeIf { showContacts },
             listPeople = !showContacts,
         )
+        val typingInset = keyboardDockInset(dockHeight)
         Box(Modifier.fillMaxSize()) {
             // One list from the panel to the last person, so a long contacts list scrolls with the form, under the
             // glass top bar and the floating dock; its last row still clears the dock.
             LazyColumn(
                 state = list,
-                modifier = Modifier.fillMaxSize().hazeSource(topBarHaze).layerBackdrop(backdrop),
-                contentPadding = PaddingValues(start = 16.dp, top = padding.calculateTopPadding() + 16.dp, end = 16.dp, bottom = dockHeight + 16.dp),
+                modifier = Modifier.fillMaxSize().padding(bottom = typingInset).hazeSource(topBarHaze).layerBackdrop(backdrop),
+                contentPadding = PaddingValues(
+                    start = 16.dp, top = padding.calculateTopPadding() + 16.dp, end = 16.dp, bottom = dockHeight - typingInset + 16.dp,
+                ),
             ) {
                 formError?.let { message -> item(key = "error") { Box(Modifier.padding(bottom = 8.dp)) { FieldError(message) } } }
                 item(key = "name") {

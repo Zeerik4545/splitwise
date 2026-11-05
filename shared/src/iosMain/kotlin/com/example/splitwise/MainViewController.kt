@@ -2,6 +2,8 @@
 
 package com.example.splitwise
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,6 +14,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.uikit.OnFocusBehavior
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ComposeUIViewController
 import com.example.splitwise.data.FirestoreSplitwiseRepository
@@ -34,6 +40,7 @@ import dev.gitlive.firebase.auth.auth
 import dev.gitlive.firebase.firestore.firestore
 import kotlin.concurrent.Volatile
 import kotlin.experimental.ExperimentalNativeApi
+import kotlin.math.abs
 import kotlin.native.Platform
 import platform.Foundation.NSError
 import platform.UIKit.UIViewController
@@ -95,12 +102,42 @@ fun MainViewController(bridges: IosBridges): UIViewController {
     Currencies.forCountry(defaultCountry())?.let { Currencies.default = it }
     val google = IosGoogleIdTokenProvider(bridges)
     val apple = IosAppleSignIn(bridges)
-    return ComposeUIViewController {
+    // The screens pad for the keyboard themselves (ime insets, keyboardDockInset), as on Android. CMP's default,
+    // FocusableAboveKeyboard, would also pan the whole view: the top bar under the status bar, the dock lifted twice.
+    return ComposeUIViewController(configure = { onFocusBehavior = OnFocusBehavior.DoNothing }) {
         val repository = repository
         if (repository != null) {
-            SplitwiseRoot(repository, preferences, google, apple)
+            SplitwiseRoot(repository, preferences, google, apple, modifier = Modifier.dismissKeyboardOnTapOrScroll())
         } else {
             NotConfigured()
+        }
+    }
+}
+
+/**
+ * iOS has no key that hides the keyboard (Android's back does), and its number pads have no return key: a tap that
+ * nothing else handled, or a vertical drag, clears the focus, like UIScrollView's keyboardDismissMode. It watches the
+ * finger, not nested scrolling: a focused field brought into view scrolls too.
+ */
+@Composable
+private fun Modifier.dismissKeyboardOnTapOrScroll(): Modifier {
+    val focus = LocalFocusManager.current
+    return pointerInput(focus) {
+        awaitEachGesture {
+            // Final pass: buttons and text fields have consumed their taps by then.
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
+            while (true) {
+                val change = awaitPointerEvent(PointerEventPass.Final).changes.firstOrNull { it.id == down.id } ?: break
+                val moved = change.position - down.position
+                if (abs(moved.y) > viewConfiguration.touchSlop && abs(moved.y) > abs(moved.x)) {
+                    focus.clearFocus()
+                    break
+                }
+                if (!change.pressed) {
+                    if (!change.isConsumed) focus.clearFocus()
+                    break
+                }
+            }
         }
     }
 }

@@ -22,11 +22,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
@@ -784,6 +786,16 @@ internal fun GlassButton(
         }
     }
 }
+
+/**
+ * How far short of the bottom a form that scrolls under a floating [GlassButton] dock must stop. The dock rides the
+ * keyboard, so [dockHeight] includes it. Keyboard down: nothing (the form scrolls under the glass and pads its end by
+ * the dock instead). Keyboard up: the whole dock, because a scroll container keeps its focused field in sight when it
+ * shrinks, so the field being typed in ends above the dock rather than under it.
+ */
+@Composable
+internal fun keyboardDockInset(dockHeight: Dp): Dp =
+    if (WindowInsets.ime.getBottom(LocalDensity.current) > 0) dockHeight else 0.dp
 
 /**
  * Round glass button for top bars (close, back, more), like Liquid Glass toolbar buttons: a 40dp lens with a rim
