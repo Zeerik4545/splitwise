@@ -27,7 +27,9 @@ class WebFlowAppleSignInProvider(
     }
 
     override suspend fun reauthenticate(user: FirebaseUser) = run {
-        user.android.startActivityForReauthenticateWithProvider(activity, apple(OAuthProvider.newBuilder(APPLE)))
+        // The pending result also covers re-authentication; the app only uses the default FirebaseAuth instance.
+        com.google.firebase.auth.FirebaseAuth.getInstance().pendingAuthResult
+            ?: user.android.startActivityForReauthenticateWithProvider(activity, apple(OAuthProvider.newBuilder(APPLE)))
     }
 
     private fun apple(builder: OAuthProvider.Builder) = builder.setScopes(listOf("email", "name")).build()

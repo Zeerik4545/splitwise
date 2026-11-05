@@ -628,7 +628,7 @@ What they show: Figtree, every string (apostrophes, `&`, curly quotes, emoji), t
   - Apple counts as a verified email provider in `isVerified` (Apple's tokens say `email_verified: true`, relay addresses included).
   - `SecurityInfo.usesApple` is new (default false). Security shows "You sign in with Apple" and "Signed in with Apple".
 - **Deletion:**
-  - `Reauthentication.Apple(provider)` runs Apple's sheet or page after the balance gate. A closed sheet gives `NeedsReauth` ("Confirm with the Apple ID you use for this app").
+  - `reauthenticateWithApple(provider)` runs Apple's sheet or page in the screen's scope, then `deleteAccount(Reauthentication.Apple)` (see "review fixes 2"). A closed sheet gives `NeedsReauth` ("Confirm with the Apple ID you use for this app").
   - The `revocationToken` is revoked in `deleteSignIn`, just before `user.delete()`, through `expect suspend fun FirebaseAuth.revokeAppleToken`.
     - iOS: `revokeTokenWithAuthorizationCode(authorizationCode)` (Firebase iOS 11.8, reached through GitLive's public `FirebaseAuth.ios`).
     - Android: `revokeAccessToken(<the web flow OAuthCredential's accessToken>)`, which firebase-auth 24.2.0 has. That is what Firebase's Android Apple guide passes.
@@ -739,3 +739,12 @@ What they show: Figtree, every string (apostrophes, `&`, curly quotes, emoji), t
 - **`@Test` count:** `app/src/androidTest` 246 → 251. Every other source set is unchanged. None were lost.
 - **Blocked (added to the list above):** Android with `APPLE_SIGN_IN = true` against the real project, including the disabled-provider error, before the flag ships. iOS Google with the plist present and the scheme missing or added.
 
+### Phase 5 step B review fixes 2 (2026-11-05)
+
+- **Apple re-authentication no longer runs in `viewModelScope`.** Before, `Reauthentication.Apple(provider)` carried `WebFlowAppleSignInProvider(MainActivity)` into `SplitwiseViewModel.deleteAccount`'s `viewModelScope` job. If the Activity was recreated while the Custom Tab was open, that job kept the old Activity, and a Firebase Task that never completed would leave `deleting` true for the life of the ViewModel.
+  - Now: `AuthenticationRepository.reauthenticateWithApple(provider)` (→ `FirebaseIdentitySource.reauthenticateWithApple`) runs from `DeleteAccountScreen`'s `rememberCoroutineScope`, as Google's token fetch already did. A failure shows its text in the screen. Only the proof `Reauthentication.Apple` (now a `data object`) goes to the ViewModel. The revocation token stays in the identity source until `deleteSignIn`, as before.
+  - Order change, Apple only: the sheet or page now comes before the balance gate (as Google's picker always did). The screen hides the button while balances are open, so in practice nothing changes.
+  - `WebFlowAppleSignInProvider.reauthenticate` checks `FirebaseAuth.getInstance().pendingAuthResult` first, as `signIn` does. Firebase's pending result covers sign-in, link and re-authentication. The app only uses the default `FirebaseAuth`.
+  - Shared helper `reauthFailure` maps Firebase failures for both paths, so the mapping is unchanged.
+- **Tests:** `AppleSignInTest`'s two deletion tests call `reauthenticateWithApple` and then `deleteAccount(Reauthentication.Apple)`. `WebFlowAppleSignInProvider` itself still has no test, because it needs a browser and the real Apple provider. It is on the go-live list in `docs/GOOGLE_SIGN_IN_SETUP.md` (rotation and "Don't keep activities" during the web flow, for both sign-in and deletion).
+- **Verified:** `:app:testDebugUnitTest` 88 and `:shared:testAndroidHostTest` 246 pass, and `:app:compileDebugAndroidTestKotlin` is green. On device: `AppleSignInTest` 9, `FirebaseAuthRepositoryTest` 4 and `DeleteAccountFlowTest` 4, so 17/17. iOS: the simulator Debug `xcodebuild build` is green, and `:shared:iosSimulatorArm64Test` 249 passes. The `@Test` counts are unchanged (87 / 251 / 254).

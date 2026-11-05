@@ -52,7 +52,7 @@ Code: `AppleSignInProvider` (`shared/.../data/auth/AppleSignIn.kt`).
 
 Until the steps below are done:
 - iOS: the button shows *"Sign in with Apple isn't set up yet"* while `DEVELOPMENT_TEAM` is empty.
-- Android: there is no Apple button. `BuildConfig.APPLE_SIGN_IN` (`app/build.gradle.kts`) is `false`, which makes `AppleSignInProvider.available` false. After steps 1-4, set it to `"true"` and try the web flow on a device against the real project before a Play release. Nobody has yet seen what the web flow shows for a disabled provider; the code assumes `ERROR_OPERATION_NOT_ALLOWED`, which maps to "isn't set up yet".
+- Android: there is no Apple button. `BuildConfig.APPLE_SIGN_IN` (`app/build.gradle.kts`) is `false`, which makes `AppleSignInProvider.available` false. After steps 1-4, set it to `"true"` and try the web flow on a device against the real project before a Play release. Nobody has yet seen what the web flow shows for a disabled provider; the code assumes `ERROR_OPERATION_NOT_ALLOWED`, which maps to "isn't set up yet". Also check, for both sign-in and Delete account: rotate the phone while the Custom Tab is open, and repeat with Developer options → "Don't keep activities" on. The flow should finish, or a second tap should pick up `pendingAuthResult`, and the screen must not stay stuck on its progress indicator.
 
 | | |
 |---|---|

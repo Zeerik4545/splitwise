@@ -203,6 +203,7 @@ class FirestoreSplitwiseRepository(
     override suspend fun updateDefaultCurrency(code: String) = identity.updateDefaultCurrency(code)
     override fun securityInfo() = identity.securityInfo()
     override suspend fun reauthenticate(currentPassword: String) = identity.reauthenticate(currentPassword)
+    override suspend fun reauthenticateWithApple(apple: AppleSignInProvider) = identity.reauthenticateWithApple(apple)
     override suspend fun changePassword(currentPassword: String, newPassword: String) =
         identity.changePassword(currentPassword, newPassword)
 

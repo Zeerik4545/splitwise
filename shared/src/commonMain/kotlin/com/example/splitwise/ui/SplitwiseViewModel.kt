@@ -10,6 +10,7 @@ import com.example.splitwise.data.PhoneNumbers
 import com.example.splitwise.data.Reauthentication
 import com.example.splitwise.data.SplitwiseRepository
 import com.example.splitwise.data.SyncState
+import com.example.splitwise.data.auth.AppleSignInProvider
 import com.example.splitwise.data.model.Debt
 import com.example.splitwise.data.model.Expense
 import com.example.splitwise.data.model.ExpenseRevision
@@ -299,6 +300,9 @@ class SplitwiseViewModel(
     private val _deletion = MutableStateFlow<AccountDeletionResult?>(null)
     /** The last attempt's outcome; null before one, or once cleared. */
     val deletion: StateFlow<AccountDeletionResult?> = _deletion.asStateFlow()
+
+    /** In the caller's scope, not this one: Android's web flow holds the Activity. Null once proven. */
+    suspend fun reauthenticateWithApple(apple: AppleSignInProvider) = authenticationRepository.reauthenticateWithApple(apple)
 
     /** [onDone] runs once the account is gone; the screen has left by then, so it must not hold the Activity. */
     fun deleteAccount(proof: Reauthentication, onDone: () -> Unit) {

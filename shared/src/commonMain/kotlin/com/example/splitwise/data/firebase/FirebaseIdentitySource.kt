@@ -491,7 +491,6 @@ internal class FirebaseIdentitySource(
     /** Null once [proof] re-authenticated the signed-in user (Firebase then allows delete()); else the result to return. */
     suspend fun reauthenticateForDeletion(proof: Reauthentication): AccountDeletionResult? {
         val user = auth.currentUser ?: return AccountDeletionResult.Failed(PasswordChangeError.OTHER, dataRemoved = false)
-        appleRevocationToken = null
         val credential = when (proof) {
             is Reauthentication.Password -> {
                 val email = user.email
@@ -499,19 +498,30 @@ internal class FirebaseIdentitySource(
                 EmailAuthProvider.credential(email, proof.password)
             }
             is Reauthentication.Google -> GoogleAuthProvider.credential(proof.idToken, proof.accessToken)
-            is Reauthentication.Apple -> null // the provider re-authenticates itself
+            Reauthentication.Apple -> return null // reauthenticateWithApple did it (and kept the revocation token)
         }
-        return try {
-            if (credential != null) {
-                user.reauthenticate(credential)
-                return null
-            }
-            when (val outcome = (proof as Reauthentication.Apple).provider.reauthenticate(user)) {
+        appleRevocationToken = null
+        return reauthFailure { user.reauthenticate(credential); null }
+    }
+
+    /** Apple's re-authentication before [reauthenticateForDeletion] with [Reauthentication.Apple]; null once proven. */
+    override suspend fun reauthenticateWithApple(apple: AppleSignInProvider): AccountDeletionResult? {
+        val user = auth.currentUser ?: return AccountDeletionResult.Failed(PasswordChangeError.OTHER, dataRemoved = false)
+        appleRevocationToken = null
+        return reauthFailure {
+            when (val outcome = apple.reauthenticate(user)) {
                 is AppleSignInResult.Success -> null.also { appleRevocationToken = outcome.revocationToken }
                 AppleSignInResult.Cancelled -> AccountDeletionResult.NeedsReauth
                 AppleSignInResult.NotConfigured, is AppleSignInResult.Error ->
                     AccountDeletionResult.Failed(PasswordChangeError.OTHER, dataRemoved = false)
             }
+        }
+    }
+
+    /** [reauthenticate]'s result, or what its Firebase failure means for the deletion. */
+    private suspend fun reauthFailure(reauthenticate: suspend () -> AccountDeletionResult?): AccountDeletionResult? =
+        try {
+            reauthenticate()
         } catch (e: CancellationException) {
             throw e
         } catch (e: FirebaseAuthInvalidUserException) {
@@ -522,7 +532,6 @@ internal class FirebaseIdentitySource(
                 else -> AccountDeletionResult.Failed(error, dataRemoved = false)
             }
         }
-    }
 
     /**
      * The signed-in [user]'s profile is a tombstone: the app stopped after the deletion batch. Finishes the deletion

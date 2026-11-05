@@ -529,7 +529,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
         val proven = when (proof) {
             is Reauthentication.Password -> reauthenticate(proof.password) == PasswordChangeResult.Success
             is Reauthentication.Google -> Invitation.normalize(proof.idToken) == Invitation.normalize(user.email)
-            is Reauthentication.Apple -> false // the fake has no Apple sign-in (signInWithApple: NotConfigured)
+            Reauthentication.Apple -> false // the fake has no Apple sign-in (signInWithApple: NotConfigured)
         }
         if (!proven) return AccountDeletionResult.NeedsReauth
         _members.value = _members.value.map { m ->

@@ -111,6 +111,10 @@ interface AuthenticationRepository {
      */
     suspend fun deleteAccount(proof: Reauthentication): AccountDeletionResult =
         AccountDeletionResult.Failed(PasswordChangeError.OTHER, dataRemoved = false)
+
+    /** Apple's sheet or web flow for deleting the account: null once proven (then [Reauthentication.Apple]); else the result. */
+    suspend fun reauthenticateWithApple(apple: AppleSignInProvider): AccountDeletionResult? =
+        AccountDeletionResult.Failed(PasswordChangeError.OTHER, dataRemoved = false)
 }
 
 /** A fresh sign-in, which deleting an account needs. */
@@ -118,8 +122,11 @@ sealed interface Reauthentication {
     data class Password(val password: String) : Reauthentication
     /** An ID token from [com.example.splitwise.data.auth.GoogleIdTokenProvider], for the same Google account. */
     data class Google(val idToken: String, val accessToken: String? = null) : Reauthentication
-    /** Apple's sheet (iOS) or web flow (Android) runs during the deletion, after the balance check. */
-    data class Apple(val provider: AppleSignInProvider) : Reauthentication
+    /**
+     * Apple already re-authenticated through [AuthenticationRepository.reauthenticateWithApple]. Its sheet or web flow
+     * runs in the screen's scope, not the deletion's: on Android it holds the Activity, which must not outlive the screen.
+     */
+    data object Apple : Reauthentication
 }
 
 sealed interface AccountDeletionResult {

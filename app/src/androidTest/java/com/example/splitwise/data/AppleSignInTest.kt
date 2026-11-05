@@ -223,7 +223,8 @@ class AppleSignInTest {
         val uid = auth.currentUser!!.uid
         awaitServerConfirmed()
 
-        val result = repo.deleteAccount(Reauthentication.Apple(apple))
+        assertNull(repo.reauthenticateWithApple(apple))
+        val result = repo.deleteAccount(Reauthentication.Apple)
 
         assertEquals(AccountDeletionResult.Done, result)
         assertEquals(1, apple.reauthentications)
@@ -246,7 +247,7 @@ class AppleSignInTest {
             override suspend fun reauthenticate(user: FirebaseUser) = AppleSignInResult.Cancelled
         }
 
-        assertEquals(AccountDeletionResult.NeedsReauth, repo.deleteAccount(Reauthentication.Apple(closed)))
+        assertEquals(AccountDeletionResult.NeedsReauth, repo.reauthenticateWithApple(closed))
 
         assertEquals(uid, auth.currentUser?.uid)
         assertEquals("Ada Lovelace", profileName(uid))

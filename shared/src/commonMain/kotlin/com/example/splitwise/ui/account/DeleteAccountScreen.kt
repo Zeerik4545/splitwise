@@ -126,7 +126,14 @@ fun DeleteAccountScreen(viewModel: SplitwiseViewModel, onBack: () -> Unit) {
 
     fun delete() = scope.launch {
         tokenError = null
-        val proof = if (usesPassword) Reauthentication.Password(password) else if (usesApple) Reauthentication.Apple(apple) else {
+        // Apple's sheet or web flow and Google's picker run in this scope, which ends with the screen: on Android they
+        // hold the Activity. Only the proof goes on to the ViewModel.
+        val proof = if (usesPassword) Reauthentication.Password(password) else if (usesApple) {
+            fetchingToken = true
+            val failure = viewModel.reauthenticateWithApple(apple)
+            fetchingToken = false
+            if (failure == null) Reauthentication.Apple else null.also { tokenError = errorText(failure, usesPassword, usesApple)?.let { getString(it) } }
+        } else {
             fetchingToken = true
             val token = google.getIdToken()
             fetchingToken = false
