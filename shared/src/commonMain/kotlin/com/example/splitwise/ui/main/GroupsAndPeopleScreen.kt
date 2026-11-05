@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.splitwise.data.firebase.userMessage
 import com.example.splitwise.resources.Res
 import com.example.splitwise.resources.app_name
 import com.example.splitwise.resources.balance_settled_up
@@ -163,7 +164,7 @@ fun GroupsAndPeopleScreen(
         scope.launch {
             action(invitation).fold(
                 onSuccess = { invitationActions.showMessage(success) },
-                onFailure = { invitationActions.showMessage(it.message ?: unknownError) },
+                onFailure = { invitationActions.showMessage(it.userMessage ?: unknownError) },
             )
         }
     }

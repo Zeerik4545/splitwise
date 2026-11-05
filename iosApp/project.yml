@@ -2,8 +2,10 @@
 name: iosApp
 options:
   bundleIdPrefix: app.oweorbit
+  # The highest minimum among what the app links: Compose's (skiko's) ICU data object is built for 17.2. Firebase 11.8
+  # needs 13, Kotlin/Native 14, GoogleSignIn 8.0 and PhoneNumberKit 4.3 need 12 (docs/IOS_PORT.md, Phase 8 part A).
   deploymentTarget:
-    iOS: "16.0"
+    iOS: "17.2"
   createIntermediateGroups: true
 
 packages:

@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.getPluralString
+import com.example.splitwise.data.firebase.userMessage
 import com.example.splitwise.resources.Res
 import com.example.splitwise.resources.action_cancel
 import com.example.splitwise.resources.action_ok
@@ -215,7 +216,7 @@ internal fun rememberShareJoinLink(groupName: String, actions: GroupMemberAction
         scope.launch {
             actions.joinLink().fold(
                 onSuccess = { platform.share(joinShareText(groupName, it)) },
-                onFailure = { actions.showMessage(it.message ?: unknownError) },
+                onFailure = { actions.showMessage(it.userMessage ?: unknownError) },
             )
         }
     }
@@ -231,7 +232,7 @@ internal fun rememberDeleteInvite(actions: GroupMemberActions): (Invitation) -> 
         scope.launch {
             actions.deleteInvite(invitation.id).fold(
                 onSuccess = { actions.showMessage(deleted) },
-                onFailure = { actions.showMessage(it.message ?: unknownError) },
+                onFailure = { actions.showMessage(it.userMessage ?: unknownError) },
             )
         }
     }
@@ -324,7 +325,7 @@ fun GroupMemberDialogs(
     val group = groupUi.group
     val scope = rememberCoroutineScope()
     val unknownError = stringResource(Res.string.error_unknown)
-    val failed = { e: Throwable -> e.message ?: unknownError }
+    val failed = { e: Throwable -> e.userMessage ?: unknownError }
     val shareLink = rememberShareJoinLink(group.name, actions)
     var letThemKnow by remember { mutableStateOf<LetThemKnow?>(null) }
     letThemKnow?.let {
@@ -475,7 +476,7 @@ private fun EditGroupDialog(
                         busy = true
                         onSave(name, category).fold(
                             onSuccess = { onDismiss() },
-                            onFailure = { error = it.message ?: getString(Res.string.error_unknown) },
+                            onFailure = { error = it.userMessage ?: getString(Res.string.error_unknown) },
                         )
                         busy = false
                     }

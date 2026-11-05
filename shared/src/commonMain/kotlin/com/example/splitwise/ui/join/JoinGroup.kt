@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.getString
+import com.example.splitwise.data.firebase.userMessage
 import com.example.splitwise.resources.Res
 import com.example.splitwise.resources.action_ok
 import com.example.splitwise.resources.app_name
@@ -110,7 +111,7 @@ fun JoinGroupPrompt(
             },
             onFailure = {
                 state = if (it is InvalidJoinLinkException) JoinState.Invalid
-                else JoinState.Failed(it.message ?: getString(Res.string.error_unknown))
+                else JoinState.Failed(it.userMessage ?: getString(Res.string.error_unknown))
             },
         )
     }
@@ -153,7 +154,7 @@ fun JoinGroupPrompt(
                                     showMessage(joined)
                                     onDone()
                                 },
-                                onFailure = { state = current.copy(error = it.message ?: getString(Res.string.error_unknown)) },
+                                onFailure = { state = current.copy(error = it.userMessage ?: getString(Res.string.error_unknown)) },
                             )
                         }
                     },

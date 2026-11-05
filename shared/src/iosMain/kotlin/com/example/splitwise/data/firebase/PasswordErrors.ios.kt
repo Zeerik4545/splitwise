@@ -19,7 +19,7 @@ internal actual val FirebaseUser.lastSignInMillis: Long?
     get() = ios.metadata().lastSignInDate()?.timeIntervalSince1970?.let { (it * 1000).toLong() }
 
 // GitLive's Firebase exceptions (auth, firestore) carry the NSError description; the app's own exceptions are readable.
-internal actual val Exception.userMessage: String? get() = if (this is FirebaseException) null else message
+internal actual val Throwable.userMessage: String? get() = if (this is FirebaseException) null else message
 
 internal actual suspend fun FirebaseAuth.revokeAppleToken(token: String) = suspendCancellableCoroutine { done ->
     ios.revokeTokenWithAuthorizationCode(token) { error ->

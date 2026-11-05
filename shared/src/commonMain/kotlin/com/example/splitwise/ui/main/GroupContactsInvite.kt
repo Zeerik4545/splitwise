@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.example.splitwise.data.firebase.userMessage
 import com.example.splitwise.ui.format.Formatters
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -95,7 +96,7 @@ internal fun SendInviteDialog(
                     if (!open(text)) platform.share(text) // no email / WhatsApp / SMS app: let the user pick one
                     onDismiss()
                 },
-                onFailure = { error = it.message ?: getString(Res.string.error_unknown) },
+                onFailure = { error = it.userMessage ?: getString(Res.string.error_unknown) },
             )
             busy = false
         }

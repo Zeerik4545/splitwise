@@ -1,5 +1,6 @@
 package com.example.splitwise.ui.main
 
+import com.example.splitwise.data.firebase.userMessage
 import com.example.splitwise.ui.format.Formatters
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -286,7 +287,7 @@ fun GroupComposerScreen(
             result.fold(
                 onSuccess = { if (draft.inviteEmails.isEmpty() && phoneGuests.isEmpty()) onCreated(it.id) else created = it.id to it.name },
                 onFailure = {
-                    formError = it.message ?: getString(Res.string.composer_error_generic)
+                    formError = it.userMessage ?: getString(Res.string.composer_error_generic)
                     list.animateScrollToItem(0) // the error shows above the form
                 },
             )

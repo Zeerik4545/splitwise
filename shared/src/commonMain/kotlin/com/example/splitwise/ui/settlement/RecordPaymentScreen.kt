@@ -12,6 +12,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.TextField
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import com.example.splitwise.data.firebase.userMessage
 import com.example.splitwise.ui.expense.composer.DateCapsules
 import com.example.splitwise.ui.expense.composer.panelFieldColors
 import com.example.splitwise.ui.expense.money
@@ -186,7 +187,7 @@ fun RecordPaymentScreen(
             saving = false
             result.fold(
                 onSuccess = { onSaved(it.id) },
-                onFailure = { draft = draft.copy(saveError = it.message ?: getString(Res.string.pay_save_failed)) },
+                onFailure = { draft = draft.copy(saveError = it.userMessage ?: getString(Res.string.pay_save_failed)) },
             )
         }
     }

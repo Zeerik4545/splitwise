@@ -67,14 +67,14 @@ final class Bridges: NSObject, IosBridges {
 
     private var appleFlow: AppleFlow? // the controller holds its delegate weakly
 
+    /// Sign-in and re-authentication both come here. A request still pending when the next one starts ends as
+    /// cancelled, so its caller isn't left waiting (its controller drops the released delegate and never answers).
     func signInWithApple(hashedNonce: String, onResult: @escaping (String?, String?, String?, Error?) -> Void) {
+        appleFlow?.finish(nil, nil, nil, ASAuthorizationError(.canceled))
         let request = ASAuthorizationAppleIDProvider().createRequest()
         request.requestedScopes = [.fullName, .email]
         request.nonce = hashedNonce
-        let flow = AppleFlow { [weak self] idToken, code, name, error in
-            self?.appleFlow = nil
-            onResult(idToken, code, name, error)
-        }
+        let flow = AppleFlow(done: onResult)
         appleFlow = flow
         let controller = ASAuthorizationController(authorizationRequests: [request])
         controller.delegate = flow
@@ -96,11 +96,18 @@ final class Bridges: NSObject, IosBridges {
 }
 
 /// One Apple request: Apple's ID token, authorization code and (first time only) name, or the error, to Kotlin.
+/// It answers once: whichever of Apple or a newer request finishes it first.
 private final class AppleFlow: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
-    private let done: (String?, String?, String?, Error?) -> Void
+    private var done: ((String?, String?, String?, Error?) -> Void)?
 
     init(done: @escaping (String?, String?, String?, Error?) -> Void) {
         self.done = done
+    }
+
+    func finish(_ idToken: String?, _ code: String?, _ name: String?, _ error: Error?) {
+        let done = self.done
+        self.done = nil
+        done?(idToken, code, name, error)
     }
 
     func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
@@ -108,11 +115,11 @@ private final class AppleFlow: NSObject, ASAuthorizationControllerDelegate, ASAu
         let idToken = credential?.identityToken.flatMap { String(data: $0, encoding: .utf8) }
         let code = credential?.authorizationCode.flatMap { String(data: $0, encoding: .utf8) }
         let name = credential?.fullName.map { PersonNameComponentsFormatter().string(from: $0) }
-        done(idToken, code, name, nil)
+        finish(idToken, code, name, nil)
     }
 
     func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
-        done(nil, nil, nil, error)
+        finish(nil, nil, nil, error)
     }
 
     func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {

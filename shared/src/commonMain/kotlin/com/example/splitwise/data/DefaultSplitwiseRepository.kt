@@ -2,6 +2,7 @@
 
 package com.example.splitwise.data
 
+import com.example.splitwise.data.firebase.userMessage
 import com.example.splitwise.data.model.ExpenseConflictException
 import com.example.splitwise.data.model.ExpenseRevision
 import com.example.splitwise.data.model.RevisionKind
@@ -588,7 +589,7 @@ class DefaultSplitwiseRepository : SplitwiseRepository {
             // No account yet: an invitation, never a placeholder user.
             existing == null -> runCatching {
                 upsertInvitation(Invitation.friendInviteId(current.id, cleanEmail), cleanEmail, null, current)
-            }.fold({ AddFriendResult.Invited(it) }, { AddFriendResult.Error(it.message ?: "Couldn't send the invitation") })
+            }.fold({ AddFriendResult.Invited(it) }, { AddFriendResult.Error(it.userMessage ?: "Couldn't send the invitation") })
             existing.id in current.friendIds -> AddFriendResult.AlreadyFriends(existing)
             else -> {
                 linkFriends(current.id, existing.id)

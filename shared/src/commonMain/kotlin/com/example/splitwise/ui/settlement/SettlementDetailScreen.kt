@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.jetbrains.compose.resources.getString
+import com.example.splitwise.data.firebase.userMessage
 import com.example.splitwise.resources.Res
 import com.example.splitwise.resources.action_cancel
 import com.example.splitwise.resources.m8_waiting_to_sync
@@ -352,7 +353,7 @@ private fun SettlementDetailContent(
                             val result = viewModel.reverseSettlement(settlement.id, reason)
                             reversing = false
                             onDismissConfirm()
-                            reverseError = result.exceptionOrNull()?.let { it.message ?: getString(Res.string.sdetail_reverse_failed) }
+                            reverseError = result.exceptionOrNull()?.let { it.userMessage ?: getString(Res.string.sdetail_reverse_failed) }
                             if (result.isSuccess) reason = ""
                         }
                     },
