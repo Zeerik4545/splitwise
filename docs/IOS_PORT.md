@@ -404,3 +404,5 @@ The UI code is still in `:app`, but it no longer calls Android or the JVM for an
 - `shared/androidHostTest` 4 → 5 (`FormattersJvmTest`).
 - 330 → 330 + 2 new. `app/src/testDebug` 1 and `app/src/androidTest` 240 are unchanged.
 - All pass: `:app:testDebugUnitTest` (119 with testDebug), `:shared:testAndroidHostTest` (212) and `:shared:iosSimulatorArm64Test` (207). `:app:compileDebugAndroidTestKotlin` is green.
+- The iOS app builds (`xcodebuild build`, iPhone 17 / iOS 26.5). The release runtime classpath resolves the same 240 artifacts as step A (diffed `:app:dependencies --configuration releaseRuntimeClasspath`).
+- Not run here: connected androidTests on a device. The ones to run before merging are `AppShellTest`, `DeleteAccountFlowTest`, `PeopleTest` and the contact-picker and composer UI tests.
