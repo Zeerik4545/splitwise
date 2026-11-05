@@ -70,5 +70,12 @@ class CredentialManagerGoogleIdTokenProvider(private val activityContext: Activi
 /**
  * For di/AppContainer.kt's `googleIdTokenProvider` until it is removed: the app no longer reads it, because
  * MainActivity builds a [CredentialManagerGoogleIdTokenProvider] with itself (docs/IOS_PORT.md, Phase 4 step B).
+ * It shares the class's name only so di/AppContainer.kt (owned by Phase 3) compiles untouched; the deprecation makes every call
+ * show up as a build warning, because a call here never shows the Google picker.
  */
+@Deprecated(
+    "Always answers NotConfigured (no Google sign-in). Phase 4 step B: MainActivity owns the provider; " +
+        "delete AppContainer.googleIdTokenProvider, then this function.",
+    level = DeprecationLevel.WARNING,
+)
 fun CredentialManagerGoogleIdTokenProvider(): GoogleIdTokenProvider = GoogleIdTokenProvider { GoogleTokenResult.NotConfigured }
