@@ -7,6 +7,74 @@
   "client": [
     {
       "client_info": {
+        "mobilesdk_app_id": "1:53410438047:android:ef1f7d6f7c7a6604927baa",
+        "android_client_info": {
+          "package_name": "app.oweorbit.android"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "53410438047-3codps0q4q7ejptur0ceotd0iv8646nf.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "app.oweorbit.android",
+            "certificate_hash": "eb5d6186585977f91bf21066a696cff785dcc8be"
+          }
+        },
+        {
+          "client_id": "53410438047-6acreoucmbo3sicsagmfqo6pbmjf7hnk.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "app.oweorbit.android",
+            "certificate_hash": "7e3499ad38131dc14c3a266e534bcab001167a40"
+          }
+        },
+        {
+          "client_id": "53410438047-c886ddhlicf18b66hjcsrvj303tbgb35.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "app.oweorbit.android",
+            "certificate_hash": "98d2702b44e045a9612c6049b97dd9c99a31e679"
+          }
+        },
+        {
+          "client_id": "53410438047-vc25f6pbbccddkr25im70e0ces4vj7dt.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "app.oweorbit.android",
+            "certificate_hash": "67c7f0325204726fc5e924f46a0cbff4aa214eb9"
+          }
+        },
+        {
+          "client_id": "53410438047-2m72b2fqo44der83f6b2dh8ah9fip28b.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBtR5VpG87PxpFDhB0kootXRQNqwquioKc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "53410438047-2m72b2fqo44der83f6b2dh8ah9fip28b.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "53410438047-i7kbog77bo8d2j7b4hrhpknqvi2e8bf2.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "app.oweorbit.ios"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
         "mobilesdk_app_id": "1:53410438047:android:4d0360e7df64a999927baa",
         "android_client_info": {
           "package_name": "com.example.splitwise"
@@ -37,6 +105,65 @@
             {
               "client_id": "53410438047-2m72b2fqo44der83f6b2dh8ah9fip28b.apps.googleusercontent.com",
               "client_type": 3
+            },
+            {
+              "client_id": "53410438047-i7kbog77bo8d2j7b4hrhpknqvi2e8bf2.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "app.oweorbit.ios"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:53410438047:android:7d92f5159d11b279927baa",
+        "android_client_info": {
+          "package_name": "com.nexanod.bill_buddy"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "53410438047-g4dltcmmr4k8j8fb1sctd8lra347p1bl.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.nexanod.bill_buddy",
+            "certificate_hash": "4f53ccf83901769df66cba5b1846c05c4c7c81d3"
+          }
+        },
+        {
+          "client_id": "53410438047-lunqq3il08s6bhpfmc93lo51psr2eo6h.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.nexanod.bill_buddy",
+            "certificate_hash": "eb5d6186585977f91bf21066a696cff785dcc8be"
+          }
+        },
+        {
+          "client_id": "53410438047-2m72b2fqo44der83f6b2dh8ah9fip28b.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBtR5VpG87PxpFDhB0kootXRQNqwquioKc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "53410438047-2m72b2fqo44der83f6b2dh8ah9fip28b.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "53410438047-i7kbog77bo8d2j7b4hrhpknqvi2e8bf2.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "app.oweorbit.ios"
+              }
             }
           ]
         }
