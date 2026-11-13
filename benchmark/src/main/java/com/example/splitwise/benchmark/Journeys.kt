@@ -7,7 +7,7 @@ import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 
-const val PACKAGE = "com.example.splitwise"
+const val PACKAGE = "com.nexanod.bill_buddy"
 
 // Matches the Compose testTag (exposed as a resource id by MainActivity's testTagsAsResourceId).
 private val ACTIVITY_LIST = By.res("activity_list")

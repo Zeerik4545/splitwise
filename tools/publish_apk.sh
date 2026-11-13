@@ -10,10 +10,10 @@ apk=app/build/outputs/apk/release/app-release.apk
 [ "$(wc -c < "$apk")" -lt 26214400 ] || { echo "APK is over Cloudflare's 25 MiB per-file limit" >&2; exit 1; }
 out=$(mktemp -d)
 cp "$apk" "$out/splitwise.apk"
-printf '/splitwise.apk\n  Content-Type: application/vnd.android.package-archive\n  Content-Disposition: attachment; filename="Splitwise.apk"\n  Cache-Control: no-cache\n' > "$out/_headers"
+printf '/splitwise.apk\n  Content-Type: application/vnd.android.package-archive\n  Content-Disposition: attachment; filename="BillBuddy.apk"\n  Cache-Control: no-cache\n' > "$out/_headers"
 printf '<!doctype html><meta http-equiv="refresh" content="0;url=https://splitwise-9d8c08.web.app">\n' > "$out/index.html"
 # From the APK's folder: in relay/ wrangler would pick up the relay's own config.
 wrangler="$PWD/relay/node_modules/.bin/wrangler"
 (cd "$out" && "$wrangler" deploy --name splitwise-app --assets . --compatibility-date 2026-10-01)
-cp "$apk" "$HOME/Downloads/Splitwise-$(date +%F).apk"
+cp "$apk" "$HOME/Downloads/BillBuddy-$(date +%F).apk"
 rm -r "$out"

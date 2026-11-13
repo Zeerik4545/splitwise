@@ -1,4 +1,4 @@
-// Splitwise notification relay (docs/NOTIFICATIONS.md). Cloudflare Worker, free plan.
+// Bill Buddy notification relay (docs/NOTIFICATIONS.md). Cloudflare Worker, free plan.
 //
 // POST /notify, Authorization: Bearer <Firebase ID token>, body { type, ...ids }. The app says only what it just did;
 // the relay reads the documents with a service account, checks the caller really did it and that it is recent, picks

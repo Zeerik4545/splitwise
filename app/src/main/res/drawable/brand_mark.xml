@@ -1,25 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Brand mark A2 (design-assets/incoming/brand_mark/mark_A2_colour.svg): two lines crossing at one interchange.
-     Drawn for the ink ground: the station ring is white. -->
+<!-- Bill Buddy mark (design-assets/brand/bill_buddy_mark.svg): a B drawn as two metro lines, the cobalt upper bowl and
+     the orange lower bowl, meeting at one interchange on the stem. The lines stop at the ring, so its centre is a true
+     hole (monochrome icon, notification silhouette). Drawn for the ink ground: the ring is white. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="48dp"
     android:height="48dp"
     android:viewportWidth="48"
     android:viewportHeight="48">
     <path
-        android:pathData="M10,38 L14,38 L18.34,29.66 M29.66,18.34 L34,14 L38,14"
-        android:strokeColor="#1F5FBF"
-        android:strokeWidth="6"
+        android:pathData="M20.7,24 L28,24 A7.5,7.5 0 0 1 28,39 L15,39 L15,29.7"
+        android:strokeColor="#E0561A"
+        android:strokeWidth="5"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
-        android:pathData="M10,10 L14,10 L18.34,18.34 M29.66,29.66 L34,34 L38,34"
-        android:strokeColor="#C8480F"
-        android:strokeWidth="6"
+        android:pathData="M15,18.3 L15,9 L25,9 A7.5,7.5 0 0 1 25,24 L20.7,24"
+        android:strokeColor="#2D6FD6"
+        android:strokeWidth="5"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
-        android:pathData="M24,18 A6,6 0 1,1 24,30 A6,6 0 1,1 24,18 Z"
+        android:pathData="M10.6,24 A4.4,4.4 0 1,1 19.4,24 A4.4,4.4 0 1,1 10.6,24 Z"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="4" />
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
 </vector>

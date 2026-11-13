@@ -113,7 +113,7 @@ class GroupsAndPeopleM4Test {
     click("GBP")
     composeTestRule.onNodeWithContentDescription("Currency: GBP, change").assertExists()
     // One list in place: a friend (listed already), a typed name (a guest) and a typed address (an invitation).
-    composeTestRule.onNodeWithText("On Splitwise").assertExists()
+    composeTestRule.onNodeWithText("On Bill Buddy").assertExists()
     tapRow("Sarah Chen")
     addTyped("Sam", "Add “Sam” as a guest")
     addTyped("zoe@example.com", "Invite “zoe@example.com”")
@@ -184,7 +184,7 @@ class GroupsAndPeopleM4Test {
     click("New group")
 
     // Friends and co-members load at once.
-    composeTestRule.onNodeWithText("On Splitwise").assertExists()
+    composeTestRule.onNodeWithText("On Bill Buddy").assertExists()
     scrollTo(hasText("Sarah Chen"))
 
     // The button beside the search swaps them for the phone's contacts (test installs grant READ_CONTACTS).
@@ -192,7 +192,7 @@ class GroupsAndPeopleM4Test {
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithContentDescription("Show friends").assertExists()
     composeTestRule.onNodeWithText("Contacts").assertExists()
-    composeTestRule.onNodeWithText("On Splitwise").assertDoesNotExist()
+    composeTestRule.onNodeWithText("On Bill Buddy").assertDoesNotExist()
 
     // A search there still offers a friend who matches, picked like one: a member, not an invitation.
     field("Name, email or phone").performTextInput("Sarah Ch")
@@ -202,7 +202,7 @@ class GroupsAndPeopleM4Test {
     composeTestRule.onNodeWithContentDescription("Show friends").performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithText("Contacts").assertDoesNotExist()
-    composeTestRule.onNodeWithText("On Splitwise").assertExists()
+    composeTestRule.onNodeWithText("On Bill Buddy").assertExists()
   }
 
   @Test
@@ -363,7 +363,7 @@ class GroupsAndPeopleM4Test {
     scrollTo(hasContentDescription("Send the invite to priya@example.com again"))
     composeTestRule.onNodeWithContentDescription("Send the invite to priya@example.com again").performSemanticsAction(SemanticsActions.OnClick)
     composeTestRule.waitForIdle()
-    composeTestRule.onNode(hasText("priya@example.com isn't on Splitwise yet", substring = true) and hasAnyAncestor(isDialog())).assertExists()
+    composeTestRule.onNode(hasText("priya@example.com isn't on Bill Buddy yet", substring = true) and hasAnyAncestor(isDialog())).assertExists()
     click("Not now")
     composeTestRule.onNode(isDialog()).assertDoesNotExist()
   }

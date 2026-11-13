@@ -73,7 +73,7 @@ class FindPeopleTest {
     field("Email or phone").performTextInput("+1 650 555 0100")
     click("Add Friend")
 
-    rule.onNodeWithText("isn't on Splitwise yet. Send them an invite on WhatsApp or by text.", substring = true).assertExists()
+    rule.onNodeWithText("isn't on Bill Buddy yet. Send them an invite on WhatsApp or by text.", substring = true).assertExists()
     rule.onNodeWithText("WhatsApp").assertExists()
     rule.onNodeWithText("Text message").assertExists()
     assertEquals(invitationsBefore, repository.invitations.value)

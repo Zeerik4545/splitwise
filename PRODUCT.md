@@ -35,7 +35,7 @@ The ledger never fakes or hides anything. Every balance traces back to its expen
 
 ## Brand Commitments
 
-- **The name is a placeholder.** "Splitwise" is another company's trademark and will be renamed before any public release. Design brand-neutral: no logo or app icon tied to the current name, and the name must be swappable via `app_name`.
+- **The name is Bill Buddy** (Play package `com.nexanod.bill_buddy`). The mark is a B drawn as two metro lines (cobalt upper bowl, orange lower bowl) meeting at one interchange: two people, one settled bill (`design-assets/brand/bill_buddy_mark.svg`, `_light` for white grounds; `drawable/brand_mark.xml`). No currency symbol or wallet in the brand: the app never holds money, and users split in many currencies. Code, the Firebase project and its `*.web.app` hosts keep the old `splitwise` id; only users never see it.
 - No binding colours, fonts or references from the team lead. The previous "Azure Ledger" direction was rejected (in git history at `75f0642`).
 - The team lead wants a premium feel.
 
