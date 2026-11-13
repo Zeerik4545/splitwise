@@ -68,4 +68,17 @@
     <string name="acct_privacy_export">Export my data</string>
     <string name="acct_privacy_delete">Delete my account</string>
     <string name="acct_coming_soon">Coming soon</string>
+    <!-- Account deletion (Privacy & data). Deleted people keep their name on shared expenses, marked "(deleted)" -->
+    <string name="acct_privacy_policy">Read the full privacy policy</string>
+    <string name="acct_delete_heading">Delete your account</string>
+    <string name="acct_delete_body">Your email address, phone number and friend list are erased and you\'re signed out. Expenses and payments you shared stay with the other people in them, under your name marked (deleted), so their balances still add up. This can\'t be undone.</string>
+    <string name="acct_delete_password">Your password</string>
+    <string name="acct_delete_confirm_title">Delete your account?</string>
+    <string name="acct_delete_confirm_body">You\'ll be signed out and can\'t sign in to this account again. Your name stays on shared expenses, marked (deleted).</string>
+    <string name="acct_delete_confirm">Delete account</string>
+    <string name="acct_delete_deleting">Deleting…</string>
+    <string name="acct_delete_cancel">Cancel</string>
+    <string name="acct_delete_recent_sign_in">For your security, sign out and sign back in, then delete your account within 4 minutes.</string>
+    <string name="acct_delete_offline">You\'re offline. Deleting your account needs a connection.</string>
+    <string name="acct_delete_failed">Couldn\'t delete your account. Please try again.</string>
 </resources>

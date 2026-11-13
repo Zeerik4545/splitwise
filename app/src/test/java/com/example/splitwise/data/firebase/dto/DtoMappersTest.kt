@@ -51,6 +51,12 @@ class DtoMappersTest {
     }
 
     @Test
+    fun deletedUserKeepsNameMarkedDeleted() {
+        assertEquals("Ada (deleted)", UserDto.fromMap("doc", mapOf("name" to "Ada", "deleted" to true))?.name)
+        assertEquals("Ada", UserDto.fromMap("doc", mapOf("name" to "Ada", "deleted" to false))?.name)
+    }
+
+    @Test
     fun malformedUserIsNull() {
         assertNull(UserDto.fromMap("doc", mapOf("email" to "a@b.c")))           // no name
         assertNull(UserDto.fromMap("doc", mapOf("name" to 42L)))                 // wrong type

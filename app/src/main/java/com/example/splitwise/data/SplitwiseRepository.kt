@@ -79,6 +79,13 @@ interface AuthenticationRepository {
     suspend fun changePassword(currentPassword: String, newPassword: String): PasswordChangeResult =
         PasswordChangeResult.Failure(PasswordChangeError.OTHER)
 
+    /**
+     * Deletes the signed-in account (docs/FIRESTORE_SCHEMA.md "Deleted accounts"). [password] re-authenticates a
+     * password account (ignored for Google-only ones). Fails with [ReauthFailedException], [RecentSignInRequiredException]
+     * or [com.example.splitwise.data.sync.OfflineException]; on success the session is signed out.
+     */
+    suspend fun deleteAccount(password: String): Result<Unit> = unsupportedM9()
+
     // ---- Phone lookup (docs/FIRESTORE_SCHEMA.md "Phone lookup") ----
 
     /** The signed-in user's phone number (E.164), readable only by them; null when none is saved. */

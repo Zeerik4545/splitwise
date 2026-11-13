@@ -10,7 +10,11 @@ internal object UserDto {
 
     private const val ID = "id"
     private const val NAME = "name"
-    private const val EMAIL = "email"
+    const val EMAIL = "email"
+    /** True once the account is deleted: the doc stays so shared expenses keep a name. */
+    const val DELETED = "deleted"
+    // ponytail: English only, the DTO has no Context; move to a string resource when the app is translated.
+    const val DELETED_SUFFIX = " (deleted)"
     private const val AVATAR_COLOR = "avatarColorHex"
     const val DEFAULT_CURRENCY = "defaultCurrency"
     const val NAME_FIELD = "name"
@@ -26,7 +30,7 @@ internal object UserDto {
         val name = data.string(NAME)
         if (name == null) null else Member(
             id = id,
-            name = name,
+            name = if (data[DELETED] == true) name + DELETED_SUFFIX else name,
             email = data.string(EMAIL) ?: "",
             avatarColorHex = data.long(AVATAR_COLOR) ?: DEFAULT_COLOR,
             friendIds = data.stringList(FRIEND_IDS),

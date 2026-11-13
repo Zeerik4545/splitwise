@@ -2,6 +2,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Lets macrobenchmark find the target app on API 30+. -->
     <queries>
-        <package android:name="com.example.splitwise" />
+        <package android:name="com.nexanod.bill_buddy" />
     </queries>
 </manifest>

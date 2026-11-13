@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 DATE="${1:-$(date +%F)}"
 OUT="docs/screenshots/$DATE"
 LOCK=/private/tmp/claude-501/splitwise-emulator.lock
-PKG=com.example.splitwise
+PKG=com.nexanod.bill_buddy
 REMOTE="/sdcard/Android/data/$PKG/files/screenshots"
 VARIANTS=(light dark rtl font200 w320)
 
@@ -38,7 +38,7 @@ fi
 {
   cat <<'HTML'
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Splitwise screenshots</title>
+<title>Bill Buddy screenshots</title>
 <style>
 body{font:14px system-ui,sans-serif;margin:16px;background:#f4f4f4;color:#111}
 table{border-collapse:collapse}th,td{border:1px solid #ccc;padding:6px;vertical-align:top;background:#fff}
@@ -46,7 +46,7 @@ th{position:sticky;top:0;background:#eee;z-index:1}td.n{font-weight:600;white-sp
 img{width:180px;display:block;cursor:zoom-in}td.miss{color:#b00;text-align:center}
 #big{display:none;position:fixed;inset:0;background:#000d;overflow:auto;cursor:zoom-out;z-index:9}
 #big img{width:auto;max-width:none;margin:16px auto;cursor:zoom-out}
-</style></head><body><h1>Splitwise screenshots</h1>
+</style></head><body><h1>Bill Buddy screenshots</h1>
 <p>Variants: light, dark, rtl (right-to-left), font200 (font scale 2.0), w320 (320dp width). Click to enlarge.</p>
 <table><tr><th>screen</th>
 HTML

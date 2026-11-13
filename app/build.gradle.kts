@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
@@ -10,15 +12,27 @@ android {
     namespace = "com.example.splitwise"
     compileSdk = 36
     defaultConfig {
-        applicationId = "com.example.splitwise"
+        applicationId = "com.nexanod.bill_buddy"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 1 // bump on every Play upload
+        versionName = "1.0.0"
         // M10: true only in the baseline-profile plugin's benchmark variants (see androidComponents below).
         buildConfigField("boolean", "BENCHMARK", "false")
         // Push relay (relay/, docs/NOTIFICATIONS.md). "" = no relay: the app sends no events (benchmark variants too).
         buildConfigField("String", "RELAY_URL", "\"\"")
+    }
+
+    // Play upload key, from keystore.properties at the repo root (gitignored; see docs/RELEASE.md).
+    val keystoreProps = rootProject.file("keystore.properties").takeIf { it.exists() }
+        ?.let { f -> Properties().apply { f.inputStream().use(::load) } }
+    signingConfigs {
+        if (keystoreProps != null) create("upload") {
+            storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
+            storePassword = keystoreProps.getProperty("storePassword")
+            keyAlias = keystoreProps.getProperty("keyAlias")
+            keyPassword = keystoreProps.getProperty("keyPassword")
+        }
     }
 
     buildTypes {
@@ -30,9 +44,8 @@ android {
         release {
             // The deployed Worker (relay/, `npx wrangler deploy`), no trailing slash.
             buildConfigField("String", "RELAY_URL", "\"https://splitwise-relay.tahirniacci009.workers.dev\"")
-            // ponytail: signed with the debug key so testers' installs keep Google sign-in and App Links (both
-            // registered for it); switch to a Play upload key + its SHAs in Firebase and assetlinks before publishing.
-            signingConfig = signingConfigs.getByName("debug")
+            // The upload key when keystore.properties exists; otherwise the debug key, for sideloaded tester builds.
+            signingConfig = signingConfigs.findByName("upload") ?: signingConfigs.getByName("debug")
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }

@@ -1,4 +1,4 @@
-// Splitwise notification relay (docs/NOTIFICATIONS.md). Free plan: no paid bindings.
+// Bill Buddy notification relay (docs/NOTIFICATIONS.md). Free plan: no paid bindings.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "splitwise-relay",

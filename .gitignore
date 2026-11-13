@@ -26,3 +26,8 @@ docs/screenshots/20*/
 
 # Firebase emulator logs
 *-debug.log
+
+# Play upload key (docs/RELEASE.md)
+keystore.properties
+*.jks
+*.keystore

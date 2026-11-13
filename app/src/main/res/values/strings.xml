@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Splitwise</string>
+    <string name="app_name">Bill Buddy</string>
 
     <!-- Auth: launch -->
     <string name="auth_restoring_session">Restoring your session</string>
@@ -102,7 +102,7 @@
     <!-- Shell dialogs -->
     <string name="error_unknown">Unknown error</string>
     <string name="add_friend_title">Add a Friend</string>
-    <string name="add_friend_body">Enter your friend\'s email or phone number. If they already use Splitwise, you can add them right away. If not, you can send them an invite by email, WhatsApp or text.</string>
+    <string name="add_friend_body">Enter your friend\'s email or phone number. If they already use Bill Buddy, you can add them right away. If not, you can send them an invite by email, WhatsApp or text.</string>
     <string name="add_friend_email_label">Email or phone</string>
     <string name="add_friend_email_placeholder">friend@example.com</string>
     <string name="add_friend_error_email_required">Enter an email or phone number</string>
