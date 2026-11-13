@@ -25,6 +25,15 @@ Status: target for M3. The app, security rules and tests must all agree with thi
 | friendIds | list<string> | ≤ 200 |
 | createdAt | number | optional |
 | creatorId | string | optional, for placeholder people created by another user (replaced by invitations in M4) |
+| deleted | bool | optional, only ever `true`: see "Deleted accounts" |
+
+### Deleted accounts
+
+Deleting an account (Account → Privacy & data) keeps `users/{uid}` so everyone who shared expenses or payments with
+the person still sees a name: the app shows it as "Name (deleted)". In one update the owner sets `deleted: true`,
+`email: ""` and `friendIds: []` and removes `defaultCurrency`; the phone number and its `userLookup` doc are deleted
+first, then the Firebase Auth user. Expenses, settlements and group memberships are untouched, so balances still add
+up. Nobody can add a deleted user as a friend (rules).
 
 ## groups/{groupId}
 

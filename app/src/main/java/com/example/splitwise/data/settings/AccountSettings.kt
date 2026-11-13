@@ -27,6 +27,12 @@ sealed interface PasswordChangeResult {
     data class Failure(val error: PasswordChangeError) : PasswordChangeResult
 }
 
+/** Account deletion: re-entering the password failed with [error]. */
+class ReauthFailedException(val error: PasswordChangeError) : Exception(error.name)
+
+/** Account deletion: Firebase only deletes a user who signed in a few minutes ago, and this session is older. */
+class RecentSignInRequiredException : Exception("Recent sign-in required")
+
 /** What the signed-in session knows about itself. Firebase client SDKs can't list other devices' sessions. */
 data class SecurityInfo(val usesPassword: Boolean, val usesGoogle: Boolean, val lastSignInAt: Long?)
 

@@ -13,6 +13,7 @@ object OnlineOnly {
     const val INVITATION = "You're offline. Answering an invitation needs a connection."
     const val PHONE = "You're offline. Saving your phone number needs a connection."
     const val LOOKUP = "You're offline. Finding people by phone needs a connection."
+    const val ACCOUNT = "You're offline. Deleting your account needs a connection."
 }
 
 /** [block] when [online]; otherwise fails at once with [OfflineException]([message]). */

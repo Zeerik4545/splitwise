@@ -284,6 +284,7 @@ class SplitwiseViewModel(
     suspend fun updateDefaultCurrency(code: String) = authenticationRepository.updateDefaultCurrency(code)
     fun securityInfo() = authenticationRepository.securityInfo()
     suspend fun changePassword(current: String, new: String) = authenticationRepository.changePassword(current, new)
+    suspend fun deleteAccount(password: String) = authenticationRepository.deleteAccount(password)
 
     // ---- Phone lookup ----
     suspend fun loadPhone() = authenticationRepository.loadPhone()

@@ -1,5 +1,7 @@
 package com.example.splitwise.data.firebase
 
+import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
+import com.google.firebase.firestore.FieldValue
 import android.util.Log
 import com.example.splitwise.data.AuthResult
 import com.example.splitwise.data.AuthenticationRepository
@@ -14,6 +16,7 @@ import com.example.splitwise.data.settings.MIN_PASSWORD_LENGTH
 import com.example.splitwise.data.settings.PROFILE_NAME_MAX
 import com.example.splitwise.data.settings.PasswordChangeError
 import com.example.splitwise.data.settings.PasswordChangeResult
+import com.example.splitwise.data.settings.RecentSignInRequiredException
 import com.example.splitwise.data.settings.SecurityInfo
 import com.example.splitwise.data.settings.cleanProfileName
 import com.example.splitwise.domain.money.Currencies
@@ -417,5 +420,53 @@ internal class FirebaseIdentitySource(
         }
     }
 
+    /**
+     * Firebase deletes only a user who signed in recently. A password account proves it with [password]; a Google-only
+     * one must have signed in within [RECENT_SIGN_IN_MS] (checked up front, so nothing is erased and then refused).
+     */
+    fun requireRecentSignIn(): Result<Unit> {
+        val last = securityInfo().lastSignInAt ?: 0L
+        return if (System.currentTimeMillis() - last < RECENT_SIGN_IN_MS) Result.success(Unit)
+        else Result.failure(RecentSignInRequiredException())
+    }
+
+    /**
+     * Last step of account deletion: users/{uid} stays, marked [UserDto.DELETED], so the people this user shared
+     * expenses with still see a name ("Sam (deleted)"); the email, friend list and currency are erased. Then the
+     * Firebase user is deleted and the session ends.
+     */
+    suspend fun deleteAccount(): Result<Unit> {
+        val user = auth.currentUser ?: return Result.failure(IllegalStateException("No user logged in"))
+        return try {
+            firestore.collection(UserDto.COLLECTION).document(user.uid).update(
+                mapOf(
+                    UserDto.DELETED to true,
+                    UserDto.EMAIL to "",
+                    UserDto.FRIEND_IDS to emptyList<String>(),
+                    UserDto.DEFAULT_CURRENCY to FieldValue.delete(),
+                ),
+            ).await()
+            // ponytail: if this throws after the profile write, the account is marked deleted but still signs in;
+            // deleting again finishes it (both steps are idempotent).
+            user.delete().await()
+            signOut()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FirebaseAuthRecentLoginRequiredException) {
+            Result.failure(RecentSignInRequiredException())
+        } catch (e: FirebaseNetworkException) {
+            offline(e)
+        } catch (e: Exception) {
+            Log.e(LOG_TAG, "Deleting the account failed", e)
+            Result.failure(e)
+        }
+    }
+
     private fun <T> offline(cause: Exception): Result<T> = Result.failure(Exception(OFFLINE_MESSAGE, cause))
+
+    private companion object {
+        /** Firebase's window is 5 minutes; a margin for the time the rest of the deletion takes. */
+        const val RECENT_SIGN_IN_MS = 4 * 60_000L
+    }
 }

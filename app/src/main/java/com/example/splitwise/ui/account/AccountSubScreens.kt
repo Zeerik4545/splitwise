@@ -1,5 +1,12 @@
 package com.example.splitwise.ui.account
 
+import com.example.splitwise.data.JoinLinks
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.TextButton
+import com.example.splitwise.data.settings.ReauthFailedException
+import com.example.splitwise.data.settings.RecentSignInRequiredException
+import com.example.splitwise.data.sync.OfflineException
 import com.example.splitwise.ui.main.GlassIconButton
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -395,7 +402,7 @@ private fun ChangePasswordForm(viewModel: SplitwiseViewModel, showMessage: (Stri
 // ---- Privacy & data ----
 
 @Composable
-fun PrivacyScreen(onBack: () -> Unit) {
+fun PrivacyScreen(viewModel: SplitwiseViewModel, onBack: () -> Unit) {
     SubScreen(R.string.acct_privacy_title, onBack) {
         listOf(
             R.string.acct_privacy_profile_heading to R.string.acct_privacy_profile_body,
@@ -408,11 +415,92 @@ fun PrivacyScreen(onBack: () -> Unit) {
                 Body(stringResource(body), Modifier.padding(top = 4.dp))
             }
         }
-        // Public-beta items: shown as disabled rather than faked.
-        listOf(R.string.acct_privacy_export, R.string.acct_privacy_delete).forEach { label ->
-            OutlinedButton(onClick = {}, enabled = false, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()) {
-                Text("${stringResource(label)} (${stringResource(R.string.acct_coming_soon)})")
-            }
+        val context = LocalContext.current
+        OutlinedButton(
+            onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_POLICY_URL))) } },
+            shape = MaterialTheme.shapes.small,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.acct_privacy_policy)) }
+        // Shown as disabled rather than faked.
+        OutlinedButton(onClick = {}, enabled = false, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()) {
+            Text("${stringResource(R.string.acct_privacy_export)} (${stringResource(R.string.acct_coming_soon)})")
         }
+        Heading(R.string.acct_delete_heading)
+        DeleteAccountForm(viewModel)
+    }
+}
+
+/** Also the Play listing's privacy policy link (hosting/public/privacy/). */
+private val PRIVACY_POLICY_URL = "${JoinLinks.HOME}/privacy/"
+
+/** Play's account-deletion requirement. On success the session signs out, which leaves the signed-in shell. */
+@Composable
+private fun DeleteAccountForm(viewModel: SplitwiseViewModel) {
+    val usesPassword = remember { viewModel.securityInfo().usesPassword }
+    // Plain remember, not rememberSaveable: passwords must not land in saved instance state.
+    var password by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<Int?>(null) }
+    var confirming by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    Body(stringResource(R.string.acct_delete_body))
+    if (usesPassword) {
+        OutlinedTextField(
+            value = password,
+            onValueChange = { password = it; error = null },
+            label = { Text(stringResource(R.string.acct_delete_password)) },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    error?.let {
+        Text(
+            stringResource(it),
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    }
+    OutlinedButton(
+        onClick = { confirming = true },
+        enabled = (!usesPassword || password.isNotEmpty()) && !busy,
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+        shape = MaterialTheme.shapes.small,
+        modifier = Modifier.fillMaxWidth(),
+    ) { Text(stringResource(R.string.acct_privacy_delete)) }
+
+    if (confirming) {
+        AlertDialog(
+            onDismissRequest = { if (!busy) confirming = false },
+            title = { Text(stringResource(R.string.acct_delete_confirm_title)) },
+            text = { Text(stringResource(R.string.acct_delete_confirm_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        busy = true
+                        scope.launch {
+                            viewModel.deleteAccount(password).onFailure { e ->
+                                error = when (e) {
+                                    is ReauthFailedException -> e.error.messageRes()
+                                    is RecentSignInRequiredException -> R.string.acct_delete_recent_sign_in
+                                    is OfflineException -> R.string.acct_delete_offline
+                                    else -> R.string.acct_delete_failed
+                                }
+                                confirming = false
+                                busy = false
+                            }
+                        }
+                    },
+                    enabled = !busy,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text(stringResource(if (busy) R.string.acct_delete_deleting else R.string.acct_delete_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirming = false }, enabled = !busy) { Text(stringResource(R.string.acct_delete_cancel)) }
+            },
+        )
     }
 }

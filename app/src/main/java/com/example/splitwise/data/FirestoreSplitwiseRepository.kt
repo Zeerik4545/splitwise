@@ -1,5 +1,7 @@
 package com.example.splitwise.data
 
+import com.example.splitwise.data.settings.PasswordChangeResult
+import com.example.splitwise.data.settings.ReauthFailedException
 import android.os.Handler
 import android.os.Looper
 import com.example.splitwise.data.firebase.ExpensesSource
@@ -208,6 +210,21 @@ class FirestoreSplitwiseRepository(
     override suspend fun reauthenticate(currentPassword: String) = identity.reauthenticate(currentPassword)
     override suspend fun changePassword(currentPassword: String, newPassword: String) =
         identity.changePassword(currentPassword, newPassword)
+
+    /** Proves a recent sign-in, frees the phone number, drops this device's push token, then [identity] finishes. */
+    override suspend fun deleteAccount(password: String): Result<Unit> = online(OnlineOnly.ACCOUNT) {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("No user logged in"))
+        val recent = if (identity.securityInfo().usesPassword) {
+            when (val r = identity.reauthenticate(password)) {
+                PasswordChangeResult.Success -> Result.success(Unit)
+                is PasswordChangeResult.Failure -> Result.failure(ReauthFailedException(r.error))
+            }
+        } else identity.requireRecentSignIn()
+        recent.onFailure { return Result.failure(it) }
+        usersSource.setPhone("").onFailure { return Result.failure(it) }
+        push?.unregister(uid, online = true)
+        identity.deleteAccount()
+    }
 
     // ---- Phone lookup: server reads, so refused up front offline ----
     override suspend fun loadPhone(): Result<String?> = usersSource.phone()
